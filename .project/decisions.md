@@ -122,3 +122,4 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 
 ## 2026-12-04 - Q-121: 0.3.0 release (run fleet-2026-12-04-2010)
 - Q-121 claimed (logged as B-REL-030). Verifier PASS on 8804f1f (PR 67, record .project/verification/67.md via PR 69, ecf5107). Release card WS-18 raised (pending). Not tagged, not dispatched: awaits answer.decided_by_owner on WS-18, then tag v0.3.0 and dispatch Deploy Production; the production review click stays with the owner.
+- 2026-12-04 [approval] WS-18: decided_by_owner true, decided_at 2026-12-04T20:34:32Z, channel chat, quote "website 3.0 can ship." Q-121 done: v0.3.0 tagged at 8804f1f, Deploy Production run 47420115995 succeeded (all four jobs incl. Production Smoke); coordinator made the two environment review approvals by CLI at the owner's chat request. Post-release private-window consent check on ericreilly.com still owed.

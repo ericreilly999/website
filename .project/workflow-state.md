@@ -290,3 +290,8 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 ### RESUME (latest - 0.3.0 verified, release card WS-18 pending)
 - Done: verifier PASS on 8804f1f (67.md). Card WS-18 (kind release) raised.
 - Next: when WS-18 has answer.decided_by_owner true (coordinator records the chat go-ahead), tag v0.3.0 on 8804f1f, dispatch Deploy Production with the 67.md sign-off reference, leave the run waiting for the owner's review click, then browser-check ericreilly.com for the consent banner. Update deployment-log.
+
+### RESUME (latest - 0.3.0 LIVE in production)
+- Done: v0.3.0 (8804f1f) live via Deploy Production run 47420115995, Production Smoke green. WS-18 closed, Q-121 done. deployment-log updated.
+- Next: private-window check on https://ericreilly.com (consent banner shows; no googletagmanager request before Accept), record result in test-signoff.md/deployment-log. Rollback if needed: Deploy Production with tag v0.2.1.
+- Worktrees: none opened this run.

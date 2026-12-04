@@ -4,6 +4,17 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2026-12-04 - v0.3.0 - Production
+
+**Deployed by:** GitHub Actions `Deploy Production` run 47420115995 (dispatch, tag `v0.3.0`, signoff 67); verify, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded (20:35:24Z to 20:38:30Z). The coordinator made the two `production` environment review approvals by CLI at the owner's chat request.
+**Commit:** 8804f1fd7186600b19586df78dea3caf07abe9c7 (tag `v0.3.0`)
+**Approval:** release card WS-18, `decided_by_owner` true, `decided_at` 2026-12-04T20:34:32Z, channel chat, quote "website 3.0 can ship."
+**Staging:** `Deploy Staging` run 46069134012 on the same commit, E2E 262 passed / 2 skipped. Verifier PASS: `.project/verification/67.md` (PR 69).
+**Contents:** PRs 65, 67 (/links, /privacy, hero A/B test, consent-gated Google Analytics).
+**Status:** Live. Owed: post-release private-window check on ericreilly.com (banner shows, no googletagmanager request before Accept).
+
+---
+
 ## 2026-11-27 - v0.2.1 - Production
 
 **Deployed by:** GitHub Actions `Deploy Production` run 46058213548 (dispatch, tag `v0.2.1`, signoff 63); owner approved the `production` environment review.
