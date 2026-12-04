@@ -285,3 +285,8 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Open: second approval clicks on the smoke jobs of runs 46053086283 and 46058213548 (sites are live either way). Owner: turn off GA4 enhanced measurement (or ask for a wider privacy page); look at hero B on staging (`/?hero=b`); say when 0.3.0 should go to production.
 - Next: (1) verifier on 8804f1f, including the mapped-hostname Analytics check (no automated test covers the shipped config on an allowlisted host). (2) Release card for 0.3.0 only after a verifier PASS and only when the owner asks for production. (3) Spec lines 105, 403, 444 still say "empty id". (4) B-REL-01, B-REL-02, B-A11Y-01.
 - Q-43 unchanged. Waiting on a local session: none. Worktrees to remove: C:\dev\gitrepos\website-wt-1127, website-030, website-verify-57, website-verify-63.
+
+## Session - 2026-12-04 (`fleet-2026-12-04-2010`)
+### RESUME (latest - 0.3.0 verified, release card WS-18 pending)
+- Done: verifier PASS on 8804f1f (67.md). Card WS-18 (kind release) raised.
+- Next: when WS-18 has answer.decided_by_owner true (coordinator records the chat go-ahead), tag v0.3.0 on 8804f1f, dispatch Deploy Production with the 67.md sign-off reference, leave the run waiting for the owner's review click, then browser-check ericreilly.com for the consent banner. Update deployment-log.
