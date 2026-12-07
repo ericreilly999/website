@@ -295,3 +295,10 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Done: v0.3.0 (8804f1f) live via Deploy Production run 47420115995, Production Smoke green. WS-18 closed, Q-121 done. deployment-log updated.
 - Next: private-window check on https://ericreilly.com (consent banner shows; no googletagmanager request before Accept), record result in test-signoff.md/deployment-log. Rollback if needed: Deploy Production with tag v0.2.1.
 - Worktrees: none opened this run.
+
+## Session - 2026-12-07 (`website-2026-12-07-1318`)
+### RESUME (latest - relay R-fleet-20261202-1 done)
+- Done: PR 70 merged (61df890; Production Smoke no longer needs a second approval; B-REL-01 b). PR 71 merged (324f47b; axe a11y spec in staging E2E gate; B-A11Y-01). Both reviewer-approved (FC-14). Relay R-fleet-20261202-1 answered done.
+- Open: new row B-A11Y-02 (contact link target size). Both changes are untested live: next Deploy Staging must run the axe spec green, next prod deploy must show smoke without a second click. Owner items unchanged: 0.3.0 private-window consent check, GA4 enhanced measurement off.
+- Next: dispatch Deploy Staging when owner wants; B-A11Y-02; rest of B-REL-01 (a,c-f), B-REL-02.
+- Standards: 8 pass, 0 fail, 1 waived (CI-01). Waiting on a local session: none. Skipped: fleet-state steps.
