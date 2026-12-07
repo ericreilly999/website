@@ -73,7 +73,7 @@ These will NOT re-theme automatically via the `:root[data-theme="light"]` overri
 
 ### 5.4 Proposed light palette
 
-All dark-mode values are unchanged (existing `:root` block). Proposed light-mode override values, with WCAG 2.1 contrast ratios computed against the actual adjacent surface (not just against white) using the standard relative-luminance formula:
+All dark-mode values are unchanged (existing `:root` block), except `--fg-dimmer`, raised to `#7D828B` so dark-theme dim labels meet 4.5:1. `e2e/a11y.spec.js` (axe WCAG A/AA, both themes) guards this palette against regression. Proposed light-mode override values, with WCAG 2.1 contrast ratios computed against the actual adjacent surface (not just against white) using the standard relative-luminance formula:
 
 | Variable | Dark (unchanged) | Light (proposed) | Contrast check |
 |---|---|---|---|
@@ -81,7 +81,7 @@ All dark-mode values are unchanged (existing `:root` block). Proposed light-mode
 | `--bg-2` | `#111317` | `#F3F4F6` | card/input surface — slightly *darker* than `--bg`, mirroring dark mode's elevation direction (there, `--bg-2` is slightly *lighter* than `--bg`) |
 | `--fg` | `#E6E8EB` | `#14161A` | ~19.8:1 vs `--bg` (far exceeds AA) |
 | `--fg-dim` | `#8A8F98` | `#5B6068` | ~6.3:1 vs `--bg` (passes AA for normal text) |
-| `--fg-dimmer` | `#565A62` | `#6B7178` | ~4.9:1 vs `--bg` (passes AA — this token is used for small text like `.side dt` labels and `.row .n`, so 4.5:1 was required, not just the 3:1 large-text minimum) |
+| `--fg-dimmer` | `#7D828B` (was `#565A62`, ~2.8:1, which failed AA; raised in PR #60) | `#6B7178` | Dark: ~5.1:1 vs `--bg`, ~4.8:1 vs `--bg-2`. Light: ~4.9:1 vs `--bg`. Both pass AA — this token is used for small text like `.side dt` labels and `.row .n`, so 4.5:1 was required, not just the 3:1 large-text minimum |
 | `--line` | `#1E2127` | `#E4E6EA` | decorative border, no text contrast requirement |
 | `--line-2` | `#2A2E36` | `#D6D9DF` | decorative border, no text contrast requirement |
 | `--accent` | `#6AA6FF` | `#1B5FC7` | ~6.0:1 vs `--bg` used as text/link/icon color. **Note:** the dark-mode accent (`#6AA6FF`) would only be ~2.3:1 on white — fails AA — hence a darker, more saturated blue for light mode rather than reusing the same hex. Same hue family, adjusted lightness, so it still reads as "the same brand blue." |

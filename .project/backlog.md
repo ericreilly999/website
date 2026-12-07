@@ -199,7 +199,7 @@
 
 - **ID**: B-A11Y-01
 - **Type**: Test
-- **Status**: Ready
+- **Status**: In PR (#71, 2026-12-07, run website-2026-12-07-1318; one documented exclusion: `target-size` on the /contact sidebar social links, needs a follow-up fix)
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: reviewer warnings on PRs 60 and 61; verifier record 61.md
