@@ -9,7 +9,8 @@ name: Deploy Production
 #   2. The `production` GitHub environment requires a reviewer (and optionally a
 #      wait timer) before any deploy job starts. Configure that in
 #      Settings > Environments > production; without it this workflow has no
-#      approval gate.
+#      approval gate. Only the deploy jobs use that environment; the smoke job
+#      does not, so it needs no second approval.
 #
 # Everything environment-specific comes from the GitHub `production` environment
 # (set from the envs/prod Terraform outputs). THIS REPOSITORY IS PUBLIC and a
@@ -106,6 +107,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
+    outputs:
+      site_url: ${{ steps.urls.outputs.site_url }}
     # Never cancel an in-flight `s3 sync --delete`.
     concurrency:
       group: deploy-prod-site
@@ -157,6 +160,12 @@ jobs:
           CF_DIST_ID: ${{ vars.CF_DIST_ID }}
         run: aws cloudfront create-invalidation --distribution-id "$CF_DIST_ID" --paths "/*"
 
+      - name: Export site URL for smoke
+        id: urls
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: echo "site_url=${SITE_URL}" >> "$GITHUB_OUTPUT"
+
       - name: Job summary
         env:
           SITE_URL: ${{ vars.SITE_URL }}
@@ -176,6 +185,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
+    outputs:
+      prompted_url: ${{ steps.urls.outputs.prompted_url }}
     concurrency:
       group: deploy-prod-prompted
       cancel-in-progress: false
@@ -208,6 +219,12 @@ jobs:
           PROMPTED_CF_DIST_ID: ${{ vars.PROMPTED_CF_DIST_ID }}
         run: aws cloudfront create-invalidation --distribution-id "$PROMPTED_CF_DIST_ID" --paths "/*"
 
+      - name: Export prompted URL for smoke
+        id: urls
+        env:
+          PROMPTED_URL: ${{ vars.PROMPTED_URL }}
+        run: echo "prompted_url=${PROMPTED_URL}" >> "$GITHUB_OUTPUT"
+
       - name: Job summary
         env:
           PROMPTED_URL: ${{ vars.PROMPTED_URL }}
@@ -226,16 +243,21 @@ jobs:
     needs: [deploy-site, deploy-prompted]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment: production
+    # No `environment:` here: it would cost a second reviewer approval. The
+    # public site URLs (not secrets) come from the deploy jobs' outputs, since
+    # vars.* set on the production environment are not visible to this job.
     permissions:
       contents: read
     steps:
       - name: Check both sites respond
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
-          PROMPTED_URL: ${{ vars.PROMPTED_URL }}
+          SITE_URL: ${{ needs.deploy-site.outputs.site_url }}
+          PROMPTED_URL: ${{ needs.deploy-prompted.outputs.prompted_url }}
         run: |
           set -euo pipefail
+          if [ -z "$SITE_URL" ] || [ -z "$PROMPTED_URL" ]; then
+            echo "::error::site URL outputs are empty"; exit 1
+          fi
           for url in "$SITE_URL" "$SITE_URL/contact" "$PROMPTED_URL"; do
             curl --fail --silent --show-error --location --retry 5 --retry-delay 10 \
               --retry-all-errors --max-time 20 --output /dev/null "$url"
