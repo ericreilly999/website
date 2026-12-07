@@ -244,3 +244,13 @@
   - terraform/envs/{staging,prod} and the legacy freeze moved from PRs 39-41; no Terraform apply from the public repo
   - runbook updated to WM-FR-33 to WM-FR-39 (platform spec pl1-website-account-migration.md v1.1.0)
   - relay answered with the moved paths
+
+## Follow-up: /contact link target size (WCAG 2.2 2.5.8)
+
+- **ID**: B-A11Y-02
+- **Type**: Fix
+- **Status**: Ready
+- **Estimate**: XS
+- **Created**: 2026-12-07 by PM
+- **Source**: PR 71 axe spec (documented `target-size` exclusion on /contact)
+- **Outcome**: the linkedin and github links in the contact sidebar (`.side dd a`) meet 24px target size or spacing; the exclusion in `e2e/a11y.spec.js` is deleted (the spec fails if left stale). First confirm the new spec is green on the next Deploy Staging run.
