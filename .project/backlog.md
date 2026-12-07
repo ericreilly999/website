@@ -213,7 +213,7 @@
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: run website-2026-11-27-1701
-- **Outcome**: (a) bump Playwright and return the staging E2E job to `ubuntu-latest`; (b) `Production Smoke` should not need a second environment approval; (c) document the real rollback path (v0.1.8 cannot be re-dispatched); (d) `sitemap.xml` lastmod and its test still say 2026-10-18; (e) reword the home-tile test ban on "live in production"; (f) the contact API still lacks the honeypot handler, and staging forms post to the production API.
+- **Outcome**: (a) bump Playwright and return the staging E2E job to `ubuntu-latest`; (b) `Production Smoke` should not need a second environment approval (done in the PR for run website-2026-12-07-1318: smoke job drops `environment: production`, reads URLs from deploy job outputs); (c) document the real rollback path (v0.1.8 cannot be re-dispatched); (d) `sitemap.xml` lastmod and its test still say 2026-10-18; (e) reword the home-tile test ban on "live in production"; (f) the contact API still lacks the honeypot handler, and staging forms post to the production API.
 
 ## Follow-up: findings from the 0.2.1 and 0.3.0 reviews
 
