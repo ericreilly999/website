@@ -31,3 +31,7 @@ project-status/
 terraform/envs/*/platform.auto.tfvars
 terraform/envs/*/backend.hcl
 terraform/modules/contact_form/build/
+
+# Interim mail forwarder (T-05): Lambda zip built by archive_file, Python caches
+terraform/modules/mail_forwarder/build/
+__pycache__/
