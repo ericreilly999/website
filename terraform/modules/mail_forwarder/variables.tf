@@ -61,7 +61,7 @@ variable "existing_rule_set_name" {
 }
 
 variable "activate_rule_set" {
-  description = "Whether to make the module's own rule set the region's active one. Only used when existing_rule_set_name is null. Activating a set deactivates whichever set was active before; the plan's check block warns when another set is active."
+  description = "Whether to make the module's own rule set the region's active one. Only used when existing_rule_set_name is null. Activating a set deactivates whichever set was active before; the calling root must gate this on what is actually active (the interim root's active_rule_set_observed), and the check block warns when another set is active. Once applied, the activation has prevent_destroy: turning this off later needs a terraform state rm first (see ses.tf)."
   type        = bool
   default     = true
 }

@@ -40,10 +40,27 @@ resource "aws_ses_receipt_rule_set" "this" {
   rule_set_name = local.rule_set_name
 }
 
+# Activation is one-shot and never undone by Terraform. With AWS provider 5.x
+# the delete of this resource calls SetActiveReceiptRuleSet with no name, which
+# deactivates WHATEVER set is active at that moment (not just ours), and its
+# Read reports whichever set is active. So:
+# - prevent_destroy: any plan that would delete it (a later
+#   existing_rule_set_name, activate_rule_set = false, a teardown, a move)
+#   fails instead. The way out is to drop it from state without touching SES:
+#   `terraform state rm 'module.mail_forwarder.aws_ses_active_receipt_rule_set.this[0]'`
+#   (runbook step 8), or a `removed { lifecycle { destroy = false } }` block in
+#   the PR that deletes this resource block.
+# - ignore_changes: if another set is activated later, a plan does not switch
+#   SES back to ours (the check block below still warns).
 resource "aws_ses_active_receipt_rule_set" "this" {
   count = local.create_rule_set && var.activate_rule_set ? 1 : 0
 
   rule_set_name = aws_ses_receipt_rule_set.this[0].rule_set_name
+
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [rule_set_name]
+  }
 }
 
 # Without an `after`, SES inserts the rule at the top of the set, so a rule set
@@ -75,13 +92,14 @@ resource "aws_ses_receipt_rule" "forward" {
   ]
 }
 
-# The management account's active rule set is not known to the repo (T-04: no
-# credential reached it). Activating our set switches off any other active set
-# in the region, so the plan warns when one is active. A check block only
-# warns: the runbook's first step reads the active set, and a set found there
-# goes into existing_rule_set_name. With no set active at all the data source
-# itself reports that no active rule set exists; that warning is the expected
-# one for a fresh account.
+# Second layer only. The hard gate is the calling root's required
+# active_rule_set_observed variable, whose validation fails the plan when it
+# would create and activate a set while the owner observed another one active.
+# This check re-reads SES at plan time and warns (a check block cannot fail a
+# plan) when the live state differs from that observation, for example when
+# another set was activated after the owner's read. With no set active at all
+# the data source itself reports that no active rule set exists; that warning
+# is the expected one for a fresh account.
 check "active_receipt_rule_set" {
   data "aws_ses_active_receipt_rule_set" "current" {}
 
