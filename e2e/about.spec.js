@@ -224,8 +224,16 @@ test.describe('About page (moved from homepage)', () => {
 
   test('no White Glove, no availability line, no em dash', async ({ page }) => {
     const text = await page.locator('body').innerText();
-    expect(text).not.toMatch(/white glove|part-time|open for selective/i);
+    expect(text).not.toMatch(/part-time|open for selective/i);
     expect(text).not.toContain('—');
+    // T-07 / WS-19: the footer names the legal entity "White Glove Integrated Solutions LLC";
+    // the White Glove check excludes the footer only (e2e/footer-llc.spec.js pins the footer).
+    const outsideFooter = await page.locator('body').evaluate((b) => {
+      const c = b.cloneNode(true);
+      c.querySelectorAll('footer').forEach((n) => n.remove());
+      return c.innerText;
+    });
+    expect(outsideFooter).not.toMatch(/white glove/i);
   });
 
   test('closing CTA points to the contact form', async ({ page }) => {

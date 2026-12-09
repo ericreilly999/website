@@ -49,7 +49,15 @@ test.describe('/privacy page', () => {
     expect(text).toContain('Event data is kept for 2 months.');
     expect(text).toContain('Nothing is sent to Google Analytics until you click Accept, and nothing is sent if you decline.');
     expect(text).toMatch(/Last updated [^\n]*\d{4}/);
-    expect(text).not.toMatch(/—|white glove/i);
+    expect(text).not.toMatch(/—/);
+    // T-07 / WS-19: the footer names the legal entity "White Glove Integrated Solutions LLC";
+    // the White Glove check excludes the footer only (e2e/footer-llc.spec.js pins the footer).
+    const outsideFooter = await page.locator('body').evaluate((b) => {
+      const c = b.cloneNode(true);
+      c.querySelectorAll('footer').forEach((n) => n.remove());
+      return c.innerText;
+    });
+    expect(outsideFooter).not.toMatch(/white glove/i);
     await expect(page.locator('main a[href="/contact"], section a[href="/contact"]').first()).toBeVisible();
   });
 
