@@ -8,8 +8,8 @@
 // Solutions LLC". The year is filled by script and is NOT asserted here; the
 // © sign and the exact LLC name are. prompted.ericreilly.com is out of scope.
 //
-// Acceptance criteria (no spec file exists for T-07; ids defined here, see
-// the T-07 delivery note to the PM):
+// Acceptance criteria (spec: spec/footer-llc.md, which is authoritative; the
+// summaries below are copied from it):
 //   LLC-AC-01  The footer of each of the six pages shows the exact name
 //              "White Glove Integrated Solutions LLC" once, on the line that
 //              starts with the © sign, rendered in that exact case.
