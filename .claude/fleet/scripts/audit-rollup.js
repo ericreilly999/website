@@ -20,6 +20,11 @@
 // agent short names -> full names); the append-only check reads git through two `cat-file` batches.
 // Tests for these: fleet/scripts/audit-rollup.test.js; the FR-18 suite is in fleet-console.
 //
+// 2026-11-25 (usage version 2): a usage line may carry `usage_version: 2` with the tokens spent across the
+// run (tokens_input, tokens_cache_write, tokens_cache_read, tokens_output, tokens_total, api_turns; the list
+// and its meaning are in hooks/lib/ledger-optional.js): all seven keys or none. They are validated only; every
+// aggregate still reads `tokens`, the context size at the last turn. tokens_total is a volume, not a cost.
+//
 // 2026-10-22 (session audit): gate-event lines (`outcome: "gate_block"`, written by the hooks when they
 // block; reason codes in hooks/lib/common.js GATE_REASONS) validate by their own schema, stay out of
 // every DM-12 aggregate, and add `ledger_summary.gate_blocks` plus a fifth status-block line only when
@@ -39,6 +44,8 @@ const { execFileSync } = require('child_process');
 const { T_ID_RE, B_ID_RE, TASK_ID_RE } = require('../../hooks/lib/task-id');
 // Gate-event reason codes and hook names: one list, in the hooks' common module (session audit).
 const { GATE_REASONS, GATE_HOOKS } = require('../../hooks/lib/common');
+// The version 2 usage keys: one list, shared with the ledger hook that writes them.
+const { USAGE_OPTIONAL_KEYS } = require('../../hooks/lib/ledger-optional');
 
 // ---------------------------------------------------------------------------------------------
 // Argument parsing (FR-18.3(a)) — every flag is parsed now, even though only --validate acts on
@@ -154,7 +161,15 @@ function validateHygiene(h) {
 const USAGE_REQUIRED = ['ts', 'run_id', 'project', 'task', 'agent', 'model', 'tokens', 'tool_uses', 'minutes', 'outcome', 'source', 'agent_id'];
 // `cumulative: true` marks a per-project session's own (PM) line: its tokens are the session's
 // context at that turn end, so only the last line per (run_id, agent_id) counts (joinUsage).
-const USAGE_ALLOWED = USAGE_REQUIRED.concat(['backlog', 'size', 'pr', 'stage', 'notes', 'supersedes', 'cumulative']);
+// `usage_version: 2` and the six counts beside it (USAGE_OPTIONAL_KEYS): tokens spent across the run, summed
+// over the transcript's API responses. All seven or none; `tokens` is unchanged and still what is aggregated.
+// LEDGER_USAGE_VERSIONS is the list of usage line versions this copy accepts (1 = no marker). The ledger hook
+// reads the next line as text from each copy that will read a ledger (hooks/lib/ledger-optional.js
+// USAGE_VERSIONS_DECL; it never loads a project's copy), and writes version 2 keys only where 2 is listed. Keep
+// it one line, in this form, at the start of the line. validateUsageLine takes its versions from it, so the
+// line cannot say one thing and the validator do another.
+const LEDGER_USAGE_VERSIONS = [1, 2];
+const USAGE_ALLOWED = USAGE_REQUIRED.concat(['backlog', 'size', 'pr', 'stage', 'notes', 'supersedes', 'cumulative'], USAGE_OPTIONAL_KEYS);
 
 function validateUsageLine(obj) {
   for (const k of Object.keys(obj)) if (!USAGE_ALLOWED.includes(k)) return { key: k, message: `unknown key "${k}" on a usage line` };
@@ -171,6 +186,16 @@ function validateUsageLine(obj) {
   }
   if (!(obj.minutes === null || (typeof obj.minutes === 'number' && Number.isFinite(obj.minutes) && obj.minutes >= 0))) return { key: 'minutes', message: 'minutes must be a non-negative number or null' };
   if ('cumulative' in obj && typeof obj.cumulative !== 'boolean') return { key: 'cumulative', message: 'cumulative must be true or false' };
+  const v2 = USAGE_OPTIONAL_KEYS.filter((k) => k in obj);
+  if (v2.length) {
+    if (!('usage_version' in obj)) return { key: v2[0], message: `${v2[0]} needs usage_version 2 (all seven version 2 keys or none)` };
+    const marked = LEDGER_USAGE_VERSIONS.filter((v) => v > 1);
+    if (!marked.includes(obj.usage_version)) return { key: 'usage_version', message: `usage_version must be ${marked.join(' or ') || 'absent'}, got ${JSON.stringify(obj.usage_version)}` };
+    for (const k of USAGE_OPTIONAL_KEYS) {
+      if (!(k in obj)) return { key: k, message: `missing key "${k}" on a usage_version 2 line` };
+      if (k !== 'usage_version' && !(Number.isInteger(obj[k]) && obj[k] >= 0)) return { key: k, message: `${k} must be a non-negative integer` };
+    }
+  }
   return null;
 }
 
@@ -1219,4 +1244,5 @@ if (require.main === module) main();
 module.exports = {
   splitLines, readFileOrEmpty, parseLedgerLines, keptLines, joinUsage, isSessionUsage, validateLedgerLine,
   validateGateLine, gateBlockSummary, roundHalfAwayFromZero, validTs, QUALIFYING_OUTCOMES, REWORK_OUTCOMES,
+  LEDGER_USAGE_VERSIONS, closedTodoIds,
 };

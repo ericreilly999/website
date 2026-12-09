@@ -1,0 +1,66 @@
+# Example wiring for tools/request-gate v1.0.0 (spec pl1-fleet-agent-access 12.74.2 and 12.74.9). Copy to
+# .github/workflows/<workflow>.yml; the file name, the branch filter and the gate's `workflow` input name the same
+# <workflow> (here: deploy). Wire it only after CI-01 accepts the `run/**` trigger (12.74.1, S-163).
+name: deploy
+on:
+  push:
+    branches: [ 'run/deploy/*/*' ]
+permissions: {}
+concurrency:
+  group: run-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      env: ${{ steps.gate.outputs.env }}
+      sha: ${{ steps.gate.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: gate
+        uses: ./.github/actions/request-gate
+        with:
+          workflow: deploy
+          environments: dev staging
+          authorized-actors: example-bot
+  deploy:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: run-deploy-env-${{ needs.gate.outputs.env }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # A credential (OIDC role, secret) does not belong in this direct form: use the credentialed form
+      # (request-workflow-call.example.yml and request-workflow-gated.example.yml, spec 12.74.10).
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - name: Deploy
+        env:
+          TARGET_ENV: ${{ needs.gate.outputs.env }}
+          TARGET_SHA: ${{ needs.gate.outputs.sha }}
+        run: echo "deploy $TARGET_SHA to $TARGET_ENV"
+  cleanup:
+    needs: [ gate, deploy ]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: ./.github/actions/request-cleanup

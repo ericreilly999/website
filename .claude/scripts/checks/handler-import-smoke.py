@@ -10,6 +10,8 @@ install. Stdlib only.
 
 Exit: 0 all handlers import, 1 any import failure, 2 usage, 3 not run (no artifact, no handlers,
 docker unavailable, or every failure was inconclusive because of a native-wheel platform mismatch).
+An import failure in any bundle is exit 1 even when another bundle could not run; that bundle is listed
+under "notRun".
 """
 
 from __future__ import annotations
@@ -77,6 +79,15 @@ class UsageError(Exception):
 
 class NotRun(Exception):
     pass
+
+
+class UsageParser(argparse.ArgumentParser):
+    """Raises UsageError so the JSON summary carries argparse's message (it also goes to stderr)."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        sys.stderr.write(f"{self.prog}: error: {message}\n")
+        raise UsageError(f"invalid arguments: {message} (see --help)")
 
 
 def finish(result: dict, out: str | None) -> None:
@@ -228,11 +239,55 @@ def interpreter_info(python: str) -> dict:
     return info
 
 
+DOCKER_ENV = "HANDLER_SMOKE_DOCKER"
+
+
+def docker_cmd() -> list[str]:
+    """The docker command as an argv prefix. HANDLER_SMOKE_DOCKER overrides it (tests only): a binary path, or a
+    JSON array such as ["python", "fake_docker.py"]. main() records an override in the summary and the JSON."""
+    raw = (os.environ.get(DOCKER_ENV) or "").strip()
+    if not raw:
+        return ["docker"]
+    if raw.startswith("["):
+        try:
+            argv = json.loads(raw)
+        except json.JSONDecodeError as e:
+            raise UsageError(f"{DOCKER_ENV} is not a valid JSON array: {e}")
+        if not (isinstance(argv, list) and argv and all(isinstance(a, str) and a for a in argv)):
+            raise UsageError(f"{DOCKER_ENV} must be a binary path or a non-empty JSON array of strings")
+        return argv
+    return [raw]
+
+
+def docker_overridden() -> bool:
+    return bool((os.environ.get(DOCKER_ENV) or "").strip())
+
+
+def docker_preflight(docker: list[str], timeout: int = 60) -> None:
+    """Raise NotRun unless `docker info` succeeds (T-4706), as run-in-linux.sh does before its run.
+
+    This is the only place a missing daemon is decided. It runs before any probe of the bundle, so nothing a
+    handler prints inside the container can be read as a missing daemon: once it passes, a probe that dies is a
+    failure. (The docker binary vanishing between the preflight and a probe is the one other not-run path.)
+    """
+    try:
+        p = subprocess.run([*docker, "info"], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except FileNotFoundError:
+        raise NotRun(f"not run (no Docker): '{docker[0]}' not found")
+    except OSError as e:
+        raise NotRun(f"not run (no Docker): cannot start '{docker[0]}': {e}")
+    except subprocess.TimeoutExpired:
+        raise NotRun(f"not run (no Docker): `docker info` did not answer within {timeout}s")
+    if p.returncode != 0:
+        detail = (p.stderr or p.stdout or "").strip()[:300] or f"`docker info` exited {p.returncode}"
+        raise NotRun(f"not run (no Docker): {detail}")
+
+
 def run_probe(handler: str, *, root: Path, opt: Path | None, env: dict, allowed: list[str], python: str,
-              timeout: int, docker_image: str | None, site_dirs: list[str]) -> dict:
+              timeout: int, docker_image: str | None, site_dirs: list[str], docker: list[str] | None = None) -> dict:
     if docker_image:
         paths = lambda_paths(root, opt, "/var/task", "/opt")
-        cmd = ["docker", "run", "--rm", "-v", f"{root}:/var/task:ro", "-w", "/var/task"]
+        cmd = [*(docker or docker_cmd()), "run", "--rm", "-v", f"{root}:/var/task:ro", "-w", "/var/task"]
         if opt is not None:
             cmd += ["-v", f"{opt}:/opt:ro"]
         for k, v in env.items():
@@ -251,17 +306,20 @@ def run_probe(handler: str, *, root: Path, opt: Path | None, env: dict, allowed:
     except subprocess.TimeoutExpired:
         return {"ok": False, "kind": "Timeout", "error": f"import did not finish within {timeout}s"}
     except FileNotFoundError as e:
-        raise NotRun(f"cannot start {cmd[0]}: {e}")
+        raise NotRun(f"{'not run (no Docker): ' if docker_image else ''}cannot start {cmd[0]}: {e}")
     for line in p.stdout.split("\n"):  # not splitlines(): it also splits on the \x1e marker
         if line.startswith(RESULT_MARK):
             return json.loads(line[len(RESULT_MARK):].strip())
-    if docker_image and p.returncode != 0 and ("docker daemon" in p.stderr.lower() or "cannot connect" in p.stderr.lower()):
-        raise NotRun(f"docker unavailable: {p.stderr.strip()[:300]}")
     return {"ok": False, "kind": "ProbeCrashed", "error": f"exit {p.returncode}: {(p.stderr or p.stdout).strip()[-1500:]}"}
 
 
 def bundles_from(args, cfg: dict, project: Path) -> list[dict]:
     section = cfg.get("handlers") or {}
+    if isinstance(section, str):
+        # "none" is the documented opt-out, the same as null; any other string is a config error.
+        if section.strip().lower() != "none":
+            raise UsageError(f'"handlers" in .project/checks.json must be an object, a list, null or "none", not "{section}"')
+        section = {}
     if args.artifact:
         section = {**(section if isinstance(section, dict) else {}), "artifact": args.artifact}
         if args.handler:
@@ -281,7 +339,7 @@ def bundles_from(args, cfg: dict, project: Path) -> list[dict]:
             "fromTerraform": list(b.get("fromTerraform") or []),
             "glob": b.get("glob"),
             "function": b.get("function", "lambda_handler"),
-            "layers": [str((project / l).resolve()) if not os.path.isabs(l) else l for l in b.get("layers") or []],
+            "layers": [str((project / ly).resolve()) if not os.path.isabs(ly) else ly for ly in b.get("layers") or []],
             "env": {**DEFAULT_ENV, **(b.get("env") or {})},
             "runtimeProvided": b.get("runtimeProvided", DEFAULT_RUNTIME_PROVIDED),
             "dockerImage": b.get("dockerImage"),
@@ -313,33 +371,51 @@ def run_bundle(b: dict, args, project: Path, work: Path) -> dict:
     docker_image = args.docker_image or b["dockerImage"]
     natives = {} if docker_image else native_index([root] + ([opt] if opt else []))
     info = {"site": [], "version": None, "platform": "linux"} if docker_image else interpreter_info(args.python)
+    docker = docker_cmd() if docker_image else None
+    if docker:
+        docker_preflight(docker)
     results = []
     for h in handlers:
         r = run_probe(h, root=root, opt=opt, env=env, allowed=allowed, python=args.python, timeout=args.timeout,
-                      docker_image=docker_image, site_dirs=info["site"])
+                      docker_image=docker_image, site_dirs=info["site"], docker=docker)
         status = classify(r, natives, info["platform"], info["version"]) if natives else ("pass" if r.get("ok") else "fail")
         results.append({"handler": h, "status": status, **{k: v for k, v in r.items() if k != "ok"}})
     version = None if docker_image else ".".join(map(str, info["version"]))
-    return {"artifact": b["artifact"], "layers": b["layers"], "docker": docker_image, "python": version, "results": results}
+    report = {"artifact": b["artifact"], "layers": b["layers"], "docker": docker_image, "python": version, "results": results}
+    if docker and docker_overridden():
+        report["dockerCommand"] = docker
+    return report
 
 
 def main(argv=None) -> None:
-    ap = argparse.ArgumentParser(
+    ap = UsageParser(
         prog="handler-import-smoke.py",
+        allow_abbrev=False,  # `--env dev` must never silently mean `--env-var dev`; unknown flags fail
         description=__doc__.split("\n\n")[0] + " See docs/agent-conventions/verification-checks.md.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            'Config: .project/checks.json "handlers" (an object, or a list of them for several artifacts):\n'
+            'Config: .project/checks.json "handlers" (an object, or a list of them for several artifacts;\n'
+            'null or "none" means the project has no handlers to check):\n'
             '  {"artifact": "backend/dist/lambda.zip", "layers": ["backend/dist/deps-layer.zip"],\n'
             '   "handlers": ["app.series.handler.lambda_handler"],          # explicit list, and/or\n'
             '   "fromTerraform": ["backend/terraform/**/*.tf"],              # every handler = "..." in these\n'
             '   "glob": "app/**/handler.py", "function": "lambda_handler",   # discovery inside the artifact\n'
             '   "env": {"TABLE_NAME": "smoke"}, "runtimeProvided": ["boto3", "botocore"],\n'
             '   "dockerImage": "public.ecr.aws/lambda/python:3.12"}\n'
+            "--env <name> is accepted for parity with iam-simulate/env-leak-scan and recorded in the summary; "
+            "the config has no per-env section yet. Abbreviated flags (e.g. --env-v) are rejected.\n"
+            "With --docker-image/dockerImage, `docker info` must succeed first; if it does not the bundle is not run.\n"
+            f"Env: {DOCKER_ENV} replaces the docker command (a binary path or a JSON argv array). It is for this\n"
+            'check\'s own tests: when set it is recorded as "dockerCommand" and in the summary, and a record that\n'
+            "carries it is not release evidence.\n"
+            "An import failure in any bundle is exit 1 even when another bundle could not run (listed under notRun).\n"
             "Exit: 0 pass, 1 import failure, 2 usage, 3 not run."
         ),
     )
     ap.add_argument("--project", default=".", help="project root holding .project/checks.json (\"handlers\" section)")
+    ap.add_argument("--env", help="target environment name (dev, staging, ...), as the other release-smoke checks take it; "
+                    "recorded as \"env\" in the JSON summary. It selects nothing and sets no import variables: "
+                    "the artifact is already built for one env; use --env-var for import variables")
     ap.add_argument("--config", help="explicit checks.json path")
     ap.add_argument("--artifact", help="zip or directory to test (overrides handlers.artifact)")
     ap.add_argument("--handler", action="append", help="module.function (repeatable; overrides config discovery)")
@@ -352,34 +428,50 @@ def main(argv=None) -> None:
     ap.add_argument("--out", help="also write <out>/handler-import-smoke.json")
     try:
         args = ap.parse_args(argv)
-    except SystemExit as e:
-        if e.code in (0, None):
-            raise
-        finish({"exitCode": EXIT_USAGE, "summary": "invalid arguments (see --help)"}, None)
+    except UsageError as e:
+        finish({"exitCode": EXIT_USAGE, "summary": str(e), "env": None}, None)
         return
     project = Path(args.project).resolve()
     try:
         cfg = load_config(str(project), args.config)
         bundles = bundles_from(args, cfg, project)
-        reports = []
+        uses_docker = any(args.docker_image or b["dockerImage"] for b in bundles)
+        override = docker_cmd() if uses_docker and docker_overridden() else None
+        reports, not_run = [], []
         for i, b in enumerate(bundles):
             work = Path(tempfile.mkdtemp(prefix=f"handler-smoke-{i}-"))
             try:
                 reports.append(run_bundle(b, args, project, work))
+            except NotRun as e:
+                # Keep going and keep what ran: a bundle that cannot run must never hide another bundle's failure.
+                not_run.append({"artifact": b["artifact"], "reason": str(e)})
             finally:
                 shutil.rmtree(work, ignore_errors=True)
     except UsageError as e:
-        finish({"exitCode": EXIT_USAGE, "summary": str(e)}, args.out)
+        finish({"exitCode": EXIT_USAGE, "summary": str(e), "env": args.env}, args.out)
         return
-    except NotRun as e:
-        finish({"exitCode": EXIT_NOT_RUN, "summary": str(e)}, args.out)
-        return
+    extra = {}
+    if reports or not not_run:
+        extra["bundles"] = reports
+    if not_run:
+        extra["notRun"] = not_run
+    note = ""
+    if override:
+        extra["dockerCommand"] = override
+        note = f" (docker command overridden by {DOCKER_ENV})"
     all_results = [r for rep in reports for r in rep["results"]]
     failed = [r for r in all_results if r["status"] == "fail"]
     inconclusive = [r for r in all_results if r["status"] == "inconclusive"]
     if failed:
         code = EXIT_FAIL
         summary = f"{len(failed)}/{len(all_results)} handler(s) failed to import: " + ", ".join(r["handler"] for r in failed[:5])
+        if not_run:
+            summary += f"; {len(not_run)} bundle(s) not run: {not_run[0]['reason']}"
+    elif not_run:
+        code = EXIT_NOT_RUN
+        summary = not_run[0]["reason"]
+        if len(not_run) > 1:
+            summary += f" (and {len(not_run) - 1} more bundle(s) not run)"
     elif inconclusive:
         code = EXIT_NOT_RUN
         summary = (f"{len(inconclusive)} handler(s) inconclusive: native extensions built for another platform/Python; "
@@ -387,7 +479,7 @@ def main(argv=None) -> None:
     else:
         code = EXIT_PASS
         summary = f"all {len(all_results)} handler(s) imported"
-    finish({"exitCode": code, "summary": summary, "bundles": reports}, args.out)
+    finish({"exitCode": code, "summary": summary + note, "env": args.env, **extra}, args.out)
 
 
 if __name__ == "__main__":

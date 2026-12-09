@@ -132,6 +132,7 @@ The rules behind these items are `docs/standards/ci-cd.md` (CI-) and `testing.md
 - [ ] Deploy to staging: `workflow_dispatch`, or a `release/staging/*` push whose job runs `release_gate.py request` and `evidence` before AWS (platform template; FL-20 B); never a tag (CI-01) ✅
 - [ ] Deploy to prod: manual `workflow_dispatch`, or a `release/prod/*` push whose job runs the gate and `release_gate.py compare` before `terraform apply` (card and change hash, FA-FR-75) ✅
 - [ ] Release-request and dev-suite workflows are byte-for-byte platform's templates at the recorded tag (only `__REPOSITORY__` and the `suite` job's steps differ) ✅
+- [ ] A raise of `minutes.cap_minutes` in `.github/pipeline-config.json` sets `minutes.cap_decision` to that month's owner card id, decided this month (a recorded chat sanction counts; P-2, FL-26), or to this project's standing-raise card at or above the number (P-2, PL-143 A) — BLOCKING
 
 ### Reliability
 - [ ] Workflow has `timeout-minutes` set — no infinite hanging jobs
@@ -142,12 +143,20 @@ The rules behind these items are `docs/standards/ci-cd.md` (CI-) and `testing.md
 
 ## Post-Review Comment Template
 
-Use this to summarise the review as the final PR comment:
+Use this as the body of the review you post (`gh api repos/O/R/pulls/N/reviews -f event=COMMENT -F body=@review.md`,
+code-reviewer definition, Review workflow step 9). Its first non-empty line is the verdict, alone on the line and in
+exactly one of two forms: `Verdict: APPROVE` or `Verdict: REQUEST_CHANGES`. The merge gate (`hooks/git-guard.js`,
+FC-14) reads that line: only `Verdict: APPROVE` on the PR's current head commit lets the merge through, and any other
+line that starts `Verdict:` counts as not approved. A review that opens with a heading or a differently worded
+decision is refused at merge (`merge_no_approve`) and has to be posted again.
+
+Line 1 of the template is a placeholder, not a verdict: replace it with one of the two forms. Write
+`Verdict: APPROVE` only when Blocking Issues is 0. Posted unfilled, the gate refuses the merge.
 
 ```markdown
-## Code Review Summary
+Verdict: <APPROVE or REQUEST_CHANGES>
 
-**Decision**: ✅ APPROVED | ❌ CHANGES REQUESTED
+## Code Review Summary
 
 **Reviewer**: Code Reviewer Agent  
 **Date**: [date]  

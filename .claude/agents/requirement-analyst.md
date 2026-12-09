@@ -86,6 +86,7 @@ Every requirement must be:
 - **Atomic** — stands alone, independently verifiable
 - **Complete** — no follow-up questions needed
 - **Machine-checkable** — each acceptance criterion has an id (`AC-<FR>-<n>`), is written Given/When/Then with concrete values, and names at least one test that proves it (QA fills in the test ids; the verifier checks each AC by id)
+- **Unique ids** — new `FR-`, `AC-`, `TC-`, `T-`, `B-` and `D-` ids come from the block your dispatch gives you. With no block, number above the highest id on `origin/main` and on every open PR (`gh api 'repos/O/R/pulls?state=open'`, then each PR's files), never from `origin/main` alone: an id an open PR already uses costs a review round.
 
 ```
 AC-03-2  Given a signed-in user on /settings at 390px wide
@@ -128,9 +129,9 @@ Standard task pattern per feature:
 3. `DEVOPS` — provision/configure infra if needed (often parallel with QA/DEV)
 4. `QA` — live validation of [feature] (depends on DEV + DEVOPS + deploy)
 
-**Call out parallelism explicitly.** DEVOPS infra tasks rarely depend on QA/DEV — mark `Depends On: —` so PM can run in parallel. QA test-writing tasks for independent features also run in parallel. Add a dependency only when it genuinely blocks execution.
+**Call out parallelism explicitly.** DEVOPS infra tasks rarely depend on QA/DEV — mark `Depends On: -` (a plain hyphen, the mark the TODO parsers read as no dependency) so PM can run in parallel. QA test-writing tasks for independent features also run in parallel. Add a dependency only when it genuinely blocks execution.
 
-Each task has: owner tag, spec reference, dependencies (or `—`), complexity estimate (S/M/L), journey IDs it covers.
+Each task has: owner tag, spec reference, dependencies (or `-`), complexity estimate (S/M/L), journey IDs it covers.
 
 ### 7. Deliver
 

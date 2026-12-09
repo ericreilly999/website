@@ -1,6 +1,6 @@
 # PM field rules for the Fleet Decisions page (Version 32)
 
-This is the PM-side text for the coordinator to paste into the project-manager definition. It covers the fields a PM writes on `projects/{slug}`, the milestone `Started` line, the `run` object, what a PM never writes, and the lint WARNs that show a PM it got a field wrong. It describes only what the Version 32 page and lint do today. The source rules are `spec/fleet-console.md` DM-11, DM-17, DM-18, FR-26, FR-28, FR-29 and FR-30, and `.project/decisions.md` D-100 to D-152.
+This is the PM-side rule text, read where it stands: the project-manager definition (rule 2), the project-session skill and [[autonomy-bar]] point here, and nothing is pasted from it. It covers the fields a PM writes on `projects/{slug}`, the milestone `Started` line, the `run` object, what a PM never writes, and the lint WARNs that show a PM it got a field wrong. It describes only what the Version 32 page and lint do today. The source rules are `spec/fleet-console.md` DM-11, DM-17, DM-18, FR-26, FR-28, FR-29 and FR-30, and `.project/decisions.md` D-100 to D-152.
 
 ## Why these fields
 
@@ -42,13 +42,15 @@ The Status row shows `Running` while a session is live, and the owner's tile cou
 ```json
 {
   "status": "running",
+  "run_id": "gencast-2026-10-18-1200",
   "started_at": "2026-10-18T12:00:00Z",
   "updated_at": "2026-10-18T14:20:00Z",
   "threads": [{"agent": "qa-engineer", "task": "T-201 RED tests"}]
 }
 ```
 
-- **Complete object.** `update` replaces `run` as a whole. Every push carries `status`, `started_at`, `updated_at` and `threads`, and `ended_at` once the session closes. A push without `updated_at` or `threads` drops them from the page.
+- **It is also the run lock (owner 2026-11-08).** A per-project session acquires it at open with a pinned `update` and a second session that finds `status: "running"` fresher than `batch_minutes` + 30 minutes ends at once with an `idle` run report (project-session skill, step 3-lock); the coordinator does not fire that project's routine while it reads `running` and that fresh (fleet skill, **Firing a routine**). So `run_id` is written on every push, and the final close push (`status: "closed"`, `ended_at`, project-session WRAP UP step 6a, after the state PR merges) is what releases the repo. An on-call run never writes `run`. A session that stops at the lock appends `{run_id, at, held_by}` to `overlaps` (newest 20 kept); that array is read by the weekly audit, never rendered.
+- **Complete object.** `update` replaces `run` as a whole. Every push carries `status`, `run_id`, `started_at`, `updated_at` and `threads`, and `ended_at` once the session closes. A push without `updated_at` or `threads` drops them from the page.
 - **`updated_at`** follows the clock rule ([[autonomy-bar]] Timestamps, FL-4), read at the push itself; never copy an earlier value.
 - **Push points.** Session open; whenever a thread starts or ends (the `threads` list changes); every checkpoint; and close (`"status": "closed"` with `ended_at`).
 - **`task`** is at most 8 words. The page clips a longer one, but write it short.
@@ -109,6 +111,7 @@ The `target_*` WARNs are for the owner and the coordinator. A PM reports them an
   "last_run_at": "2026-10-18T14:20:00Z",
   "run": {
     "status": "running",
+    "run_id": "gencast-2026-10-18-1200",
     "started_at": "2026-10-18T12:00:00Z",
     "updated_at": "2026-10-18T14:20:00Z",
     "threads": [{"agent": "qa-engineer", "task": "T-201 RED tests"}]

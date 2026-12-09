@@ -29,17 +29,17 @@ Until all three hold, the story is in flight, not done. Owner rule 2026-10-20: t
 | Local dev / unit tests | Continuous | Every change |
 | Dev (deployed) | Continuous | Every merge to main (a path-filtered push, FL-6) |
 | Staging | Continuous | A `workflow_dispatch` of every merge commit, or on the release-request pipeline a pushed `release/staging/<sha>` after the dev integration suite passed at that commit, no card (FL-20 B, [[cloud-releases]]); CI-01; prod-like config + larger smoke suite |
-| Release candidate tag | Weekly | Tag cut at sprint checkpoint from current main, after an owner card (Tier 3) |
-| Prod | After soak passes + owner approval, unless P-7 or P-10 covers it ([[autonomy-bar]]) | Risk-tiered (see Soak tiers below) |
-| Hotfix to prod | On-demand | P0 production incident — skip soak with mandatory post-incident review |
+| Release candidate tag | Per prod release (post-LIVE) | The plain `vX.Y.Z` tag on the commit of the decided prod release card, its push citing that card's id; no tag card of its own (FL-26 A, P-11 (a)) |
+| Prod | After soak passes + owner approval: on a release-request pipeline project one release card per commit, written as release notes, covering every retry of that commit (PL-128 A, FL-26 A; [[decision-card]] Release cards); on a deploy-workflow project P-7 or P-10 may cover it ([[autonomy-bar]]) | Risk-tiered (see Soak tiers below) |
+| Hotfix to prod | On-demand | Confirmed P0/P1 production incident — the on-call SRE session ships it with no release card (P-12, FL-28), skips soak, owner notified at once, mandatory post-incident review |
 
-Staging is **continuously updated** — it tells you "is the code on main safe?" The release-candidate tag is a separate artifact — it pins the SHA that becomes the prod candidate.
+Staging is **continuously updated** — it tells you "is the code on main safe?" The release-candidate tag is a separate artifact — it pins the SHA that becomes the prod candidate, and it is cut under that SHA's release card.
 
 ## "LIVE" trigger
 
 A project is **LIVE** when active production traffic is flowing.
 
-- **Pre-LIVE** (project under construction): prod is not deployed to. Staging is the highest environment exercised. Tag cuts happen weekly but do not promote to prod.
+- **Pre-LIVE** (project under construction): prod is not deployed to. Staging is the highest environment exercised. No release card and so no release-candidate tag (FL-26); the sprint log records the staging commit that would be the candidate.
 - **Post-LIVE** (project in production): prod follows the soak-tier rules below. Hotfix path is available.
 
 The LIVE transition is itself a Tier 3 stop-and-ask decision under [[autonomy-bar]]. It requires human confirmation that traffic is intentionally live, not accidental.
@@ -58,15 +58,16 @@ If unsure between tiers, pick the higher tier. Code Reviewer or PM can downgrade
 
 ## Hotfix path (post-LIVE only)
 
-When a P0 incident is confirmed in prod (data loss, security exposure, total outage, or revenue-blocking failure):
+When a P0 or P1 incident is confirmed in prod (P0: data loss, security exposure, total outage, or revenue-blocking failure; P1: major degradation or data at risk). The actor is the **on-call SRE session** (`sre-engineer` On-call mode), under P-12 (FL-28, owner 2026-11-06: "i think the sre triage should have the ability to take action to resolve a p0/01 alert"):
 
-1. SRE Engineer confirms P0 classification (per [[artifact-rules]])
-2. Hotfix branch is cut from the live prod tag, not from main
-3. Fix is implemented + tested on dev + staging (compressed — local validation per [[ci-discipline]])
-4. Soak is skipped — promoted to prod within 4 hours of fix being ready
-5. **Mandatory post-incident review** within 48 hours of fix, written to project's `lessons-learned.md` and handled under the lessons rule ([[lessons-learned]])
+1. The on-call session confirms the P0/P1 classification ([[artifact-rules]] Incident severity). P2 and P3 never take this path: they go through the normal pipeline, release card included.
+2. It stops the bleeding first, by a rollback to the last good release or the alarm's documented runbook action, when either resolves the incident.
+3. It notifies the owner at once: a notice, not a question. **No release card**: the owner's approval is not awaited for a confirmed P0/P1 hotfix.
+4. Hotfix branch is cut from the live prod tag, not from main; the fix is tested on dev + staging (compressed — local validation per [[ci-discipline]]); soak is skipped and the fix is promoted to prod through the pipeline's hotfix path ([[cloud-releases]]) within 4 hours of being ready. Until platform ships that hotfix path (queue Q-72, Q-74, Q-75), `git-guard.js` refuses a cardless `release/prod/*` push: the on-call session rolls back under the last good release's decided card and runs runbook actions, and the hotfix goes to the PM for a release card.
+5. Every action is a line in the incident file `.project/incidents/<date>-<alarm>.md` and in `.project/deployment-log.md`.
+6. **Mandatory post-incident review** within 48 hours of the fix, written to the incident file and the project's `lessons-learned.md` and handled under the lessons rule ([[lessons-learned]]).
 
-Hotfixes that skip the post-incident review become process violations. The review is not optional.
+Never on this path, whatever the severity: a destroy or any data-deleting action, a new principal with write access, or touching an owner-held secret. Those are cards ([[autonomy-bar]] P-12). Hotfixes that skip the post-incident review become process violations. The review is not optional.
 
 ## Sprint structure
 
@@ -104,7 +105,7 @@ What replaces velocity tracking:
 | Spec divergence count | QA + Code Reviewer flag during the sprint | > 0 → discuss in retro |
 | Regression count | QA staging gate failures | > 0 → root-cause in retro |
 | Security findings open | Security Analyst + Code Reviewer | Any P0/P1 → block sprint close |
-| Cost trajectory delta | Cost Analyzer | > 10% → Tier 3 card |
+| Cost trajectory | Cost Analyzer | Projected month-end spend over 110% of the prior month → Tier 3 card |
 | Lessons-learned entries this sprint | `lessons-learned.md` count | Each converted or marked `prose-only` within 7 days |
 
 ## Retro — three rituals in one

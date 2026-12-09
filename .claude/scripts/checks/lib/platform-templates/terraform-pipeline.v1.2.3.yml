@@ -1,0 +1,873 @@
+# TEMPLATE (spec/pl1-fleet-agent-access.md v1.12.0, FA-FR-50 to FA-FR-54, FA-FR-72 to FA-FR-81, FA-FR-83, FA-FR-94; T-490 RC-1 to RC-7;
+# T-500; T-506 DR-3 to DR-14; T-519 RC-1 to RC-5; T-610). tools/pipeline v1.2.0.
+# The reusable workflow of the central Terraform pipeline. Copied byte for byte to
+# .github/workflows/terraform-pipeline.yml of an adopting repo (and of Platform, plan-only).
+#
+#   pull_request   job `plan`:     a plan of the roots the pull request changes. Same-repo heads only. It starts only when
+#                                  the pull request changes a Terraform file or this pipeline's own files (FA-FR-81).
+#   workflow_call  job `settings`: the environment's release timeout and which hooks it names, from the trusted config (FA-FR-80).
+#                  job `build`:    the repository's `build` hook, in a job with no AWS credential and no OIDC permission (FA-FR-78).
+#                  job `release`:  a release run, called by terraform-release.yml at @main.
+#                  job `smoke`:    the repository's `smoke` hook after an apply, in a job with no credential (FA-FR-78).
+#
+# Every release request comes from a pushed release/<env>/<sha> branch (FA-FR-72). The job reads the
+# request from the request commit through release_gate.py, which it runs from a trusted checkout of
+# main. The gate (and the evidence step: staging evidence for a staging apply, prod evidence for a prod apply) runs before any AWS, Terraform or src/ step.
+# No step of the release job executes a file from src/ except Terraform and, after the clean re-plan, the `publish` hook
+# (FA-FR-78). The `build` and `smoke` hooks run in their own jobs, which hold no AWS credential. The release job's steps
+# before the AWS credentials add exactly the download of the build artifact and `release_gate.py build-check`.
+#
+# Repository variables this workflow reads (set with `gh variable set`, never in this file):
+#   AWS_REGION
+#   PIPELINE_PLAN_ROLE_ARN                      the pipeline/<repo>-plan role (pull-request plan only)
+#   PIPELINE_PR_SPOKE_ARN                       the spoke a pull-request plan reads through
+# The RELEASE job reads no role variable. Its account id and role ARNs (plan, spoke, apply, deploy) come from the
+# gate, which reads them from .github/pipeline-config.json on main, so changing one needs a commit to main (T-490
+# RC-2). After the roles are assumed, the job compares `aws sts get-caller-identity` with the config's account.
+#
+# Terraform version: keep equal to TERRAFORM_VERSION in scripts/tool-versions.env.
+name: terraform-pipeline
+
+on:
+  pull_request:
+    paths:
+      - '**.tf'
+      - '**.tf.json'
+      - '**.tfvars'
+      - '**.tfvars.json'
+      - '**/.terraform.lock.hcl'
+      - '**.tftpl'
+      - '.github/pipeline-config.json'
+      - '.github/workflows/terraform-pipeline.yml'
+  workflow_call:
+
+jobs:
+  # FA-FR-80: a job cannot read a file before it starts, so this first job reads the trusted config and tells the others
+  # the release timeout and whether the environment names a `build` or a `smoke` hook. It holds no token and no secret.
+  settings:
+    if: ${{ github.event_name == 'push' && github.repository != 'ericreilly999/platform' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    outputs:
+      timeout_minutes: ${{ steps.settings.outputs.timeout_minutes }}
+      has_build: ${{ steps.settings.outputs.has_build }}
+      has_smoke: ${{ steps.settings.outputs.has_smoke }}
+    steps:
+      - name: Check out main (trusted)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the settings
+        id: settings
+        run: |
+          out=$(python3 trusted/scripts/pipeline/release_gate.py settings --config trusted/.github/pipeline-config.json --ref "$GITHUB_REF")
+          {
+            echo "timeout_minutes=$(jq -r .timeout_minutes <<< "$out")"
+            echo "has_build=$(jq -r .has_build <<< "$out")"
+            echo "has_smoke=$(jq -r .has_smoke <<< "$out")"
+          } >> "$GITHUB_OUTPUT"
+
+  plan:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    concurrency:
+      group: tf-${{ github.repository }}-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out main (trusted config)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the pull request merge commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: src
+          fetch-depth: 2
+          persist-credentials: false
+      # FA-FR-81: the config is main's copy. Only when main has none (a repository's first adoption pull request) is the
+      # pull request's copy read, for this plan only: on pull_request the workflow file itself comes from the pull request,
+      # so its author already controls this job, whose credentials are the read-only plan role. The release job never
+      # falls back. A changed file selects only the deepest root (the longest prefix that fully matches root_pattern and is
+      # a directory), because Terraform does not read a subdirectory as part of a root.
+      # FA-FR-94 (tools/pipeline v1.2.0, spec 1.12.0 section 12.34): the config may also hold the optional key
+      # `pr_module_callers`, a list of root paths. Pass 1 is the rule above. Pass 2 appends each listed root, in list order,
+      # that calls (directly or through other local modules) a directory holding a changed path. The key is validated first
+      # and fails closed; main's copy decides, and the pull request's own copy is only validated, never used. The walk
+      # reads `.tf` files of the merge commit as text only, inside src/, runs no program, and refuses a link, a source that
+      # leaves the checkout, an odd character and five bounds (12.34.5). Without the key this step does what v1.1.2 did,
+      # byte for byte (12.34.3). Every log line goes to stderr, because stdout is the selection file. Spec 1.13.1 (T-611):
+      # the pull request's copy is checked against main's already-compiled root_pattern only when its root_pattern string
+      # equals main's, and its own pattern is never compiled or run (F1); pass 2 reads changed-z.txt (git diff --no-renames
+      # -z, core.quotePath=false), so a rename and a quoted name are seen, and no name is ever printed (F2); and more than
+      # 10000 changed paths are refused just before the first walk, never when the key is absent (F6).
+      - name: Select the changed roots
+        id: roots
+        run: |
+          if [ -f trusted/.github/pipeline-config.json ]; then
+            config=trusted/.github/pipeline-config.json
+          elif [ -f src/.github/pipeline-config.json ]; then
+            config=src/.github/pipeline-config.json
+            line="pipeline-config: bootstrap: main has no .github/pipeline-config.json; using the pull request's copy (pull-request plan only)"
+            echo "$line"
+            echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "release-gate: bad-input: no .github/pipeline-config.json" >&2
+            exit 1
+          fi
+          git -C src diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          git -C src -c core.quotePath=false diff --no-renames -z --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-z.txt"
+          config="$config" python3 - <<'PY' > "$RUNNER_TEMP/roots.txt"
+          import json, os, posixpath, re, stat, sys
+          cfg = json.load(open(os.environ["config"])); pattern = re.compile(cfg["root_pattern"])
+          KEY = "pr_module_callers"
+          MIB = 1048576
+          SAFE = re.compile(r"[A-Za-z0-9._/-]+")
+          SOURCE = re.compile(r'(?<![A-Za-z0-9_-])source[ \t]*=[ \t]*"([^"\n]*)"')
+          SKIP = re.compile(r'"(?:\\.|[^"\\\n])*"?|#[^\n]*|//[^\n]*|/\*[\s\S]*?(?:\*/|\Z)')
+          FORM = "release-gate: bad-input: pr_module_callers%s must be a list of root paths: "
+          def die(msg):
+              print(msg, file=sys.stderr)
+              sys.exit(1)
+          def key_problem(val, pat):
+              if not isinstance(val, list): return "not a list"
+              if len(val) > 32: return "more than 32 entries"
+              seen = {}
+              for i, e in enumerate(val):
+                  if not isinstance(e, str): return "entry %d is not a string" % i
+                  if not 1 <= len(e) <= 256: return "entry %d is empty or longer than 256 characters" % i
+                  if not SAFE.fullmatch(e) or any(s in ("", ".", "..") for s in e.split("/")):
+                      return "entry %d is not a relative path without . or .. segments" % i
+                  if pat is not None and not pat.fullmatch(e): return "entry %d does not match root_pattern" % i
+                  if e in seen: return "entry %d repeats entry %d" % (i, seen[e])
+                  seen[e] = i
+              return None
+          def chain(rel):
+              cur, mode = "src", stat.S_IFDIR
+              for part in ([] if rel == "." else rel.split("/")):
+                  cur += "/" + part
+                  try: st = os.lstat(cur)
+                  except OSError: return "missing", 0
+                  if stat.S_ISLNK(st.st_mode): return "link", 0
+                  mode = st.st_mode
+              return "ok", mode
+          def read_file(path, limit, room=None):
+              fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+              try:
+                  st = os.fstat(fd)
+                  if not stat.S_ISREG(st.st_mode): return "type", b""
+                  if st.st_size > limit: return "size", b""
+                  if room is not None and st.st_size > room: return "room", b""
+                  parts, n = [], 0
+                  while n <= limit:
+                      b = os.read(fd, limit + 1 - n)
+                      if not b: break
+                      parts.append(b); n += len(b)
+                  if n > limit: return "size", b""
+                  return None, b"".join(parts)
+              finally:
+                  os.close(fd)
+          def pr_copy():
+              try:
+                  if chain(".github")[0] != "ok": return None
+                  why, data = read_file("src/.github/pipeline-config.json", MIB)
+                  obj = None if why else json.loads(data.decode("utf-8"))
+              except Exception:
+                  return None
+              return obj if isinstance(obj, dict) else None
+          def shown(p):
+              return p if len(p) <= 256 and SAFE.fullmatch(p) else "<unprintable path>"
+          def refuse(root, path, why):
+              die("pr-module-callers: refused: %s: %s: %s" % (root, shown(path), why))
+          def uncomment(text):
+              def keep(m):
+                  s = m.group(0)
+                  return s if s[0] == '"' else (" " + "\n" * s.count("\n") if s[:2] == "/*" else "")
+              return SKIP.sub(keep, text)
+          used = {"files": 0, "bytes": 0}
+          def walk(root, changed):
+              seen, queue, at = {root}, [(root, 0)], 0
+              while at < len(queue):
+                  d, depth = queue[at]; at += 1
+                  kind, mode = chain(d)
+                  if kind == "link": refuse(root, d, "a module path is a symbolic link")
+                  if kind != "ok" or not stat.S_ISDIR(mode): continue
+                  here = os.path.realpath("src" if d == "." else "src/" + d)
+                  top = os.path.realpath("src")
+                  if here != top and not here.startswith(top + "/"): refuse(root, d, "a module source leaves the checkout")
+                  with os.scandir("src" if d == "." else "src/" + d) as it:
+                      entries = sorted(it, key=lambda e: e.name)
+                  for e in entries:
+                      if not e.name.endswith(".tf"): continue
+                      rel = e.name if d == "." else d + "/" + e.name
+                      if e.is_symlink(): refuse(root, rel, "a .tf entry is a symbolic link or not a regular file")
+                      if e.is_dir(follow_symlinks=False): continue
+                      if not e.is_file(follow_symlinks=False): refuse(root, rel, "a .tf entry is a symbolic link or not a regular file")
+                      if used["files"] >= 2000: refuse(root, rel, "more than 2000 .tf files read")
+                      try: why, data = read_file("src/" + rel, MIB, 32 * MIB - used["bytes"])
+                      except OSError: why = "type"
+                      if why == "type": refuse(root, rel, "a .tf entry is a symbolic link or not a regular file")
+                      if why == "size": refuse(root, rel, "a .tf file is larger than 1 MiB")
+                      if why == "room": refuse(root, rel, "more than 32 MiB read")
+                      used["files"] += 1; used["bytes"] += len(data)
+                      try: text = data.decode("utf-8")
+                      except UnicodeDecodeError: refuse(root, rel, "a .tf file is not UTF-8 text")
+                      for m in SOURCE.finditer(uncomment(text.lstrip("\ufeff"))):
+                          v = m.group(1)
+                          if not v.startswith(("./", "../")): continue
+                          if not re.fullmatch(r"[A-Za-z0-9._/-]*", v): refuse(root, rel, "a module source has characters outside A-Z a-z 0-9 . _ / -")
+                          mp = posixpath.normpath(posixpath.join(d, v))
+                          if mp == ".." or mp.startswith("../") or posixpath.isabs(mp): refuse(root, rel, "a module source leaves the checkout")
+                          if mp in seen: continue
+                          if depth >= 16: refuse(root, mp, "module depth over 16")
+                          if len(seen) > 256: refuse(root, mp, "more than 256 module directories")
+                          seen.add(mp); queue.append((mp, depth + 1))
+              seen.discard(root)
+              return any(bool(changed) if m == "." else any(p.startswith(m + "/") for p in changed) for m in seen)
+          if KEY in cfg:
+              why = key_problem(cfg[KEY], pattern)
+              if why: die(FORM % "" + why)
+          if os.environ["config"].startswith("trusted/"):
+              own = pr_copy()
+              if own is not None and KEY in own:
+                  same = isinstance(own.get("root_pattern"), str) and own["root_pattern"] == cfg["root_pattern"]
+                  why = key_problem(own[KEY], pattern if same else None)
+                  if why: die(FORM % " in the pull request's .github/pipeline-config.json" + why)
+          def changed_paths():
+              with open(os.environ["RUNNER_TEMP"] + "/changed-z.txt", "rb") as f: data = f.read()
+              names = [n for n in data.split(b"\0") if n]
+              if len(names) > 10000: die("pr-module-callers: refused: more than 10000 changed paths")
+              return [n.decode("utf-8", "surrogateescape") for n in names]
+          roots = []
+          for line in open(os.environ["RUNNER_TEMP"] + "/changed.txt"):
+              parts = line.strip().split("/")
+              deepest = None
+              for i in range(1, len(parts)):
+                  cand = "/".join(parts[:i])
+                  if pattern.fullmatch(cand) and os.path.isdir("src/" + cand):
+                      deepest = cand
+              if deepest is not None and deepest not in roots:
+                  roots.append(deepest)
+          if KEY in cfg:
+              changed = None
+              for root in cfg[KEY]:
+                  if root in roots: continue
+                  kind, mode = chain(root)
+                  if kind == "link": refuse(root, root, "a module path is a symbolic link")
+                  if kind != "ok" or not stat.S_ISDIR(mode):
+                      print("pr-module-callers: %s: not a directory at the merge commit; skipped" % root, file=sys.stderr)
+                      continue
+                  if changed is None: changed = changed_paths()
+                  if walk(root, changed):
+                      roots.append(root)
+          if roots: print("\n".join(roots))
+          PY
+          if [ -s "$RUNNER_TEMP/roots.txt" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; else echo "any=false" >> "$GITHUB_OUTPUT"; echo "No root changed in this pull request." >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ ! -s "$RUNNER_TEMP/roots.txt" ] && grep -zqE '\.tf(\.json)?$' "$RUNNER_TEMP/changed-z.txt" && jq -e 'has("pr_module_callers")' "$config" > /dev/null; then echo "Module-only changes are not planned: no root listed in pr_module_callers calls the changed Terraform files."; echo "Module-only changes are not planned: no root listed in pr_module_callers calls the changed Terraform files." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Install Terraform
+        if: ${{ steps.roots.outputs.any == 'true' }}
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: 1.14.7
+          terraform_wrapper: false
+      - name: Assume the plan role
+        if: ${{ steps.roots.outputs.any == 'true' }}
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ vars.PIPELINE_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 900
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+      - name: Assume the spoke
+        if: ${{ steps.roots.outputs.any == 'true' }}
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ vars.PIPELINE_PR_SPOKE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 900
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+      - name: Plan each changed root
+        if: ${{ steps.roots.outputs.any == 'true' }}
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ github.token }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/
+        run: |
+          status=0
+          while read -r root; do
+            [ -n "$root" ] || continue
+            echo "## $root" >> "$GITHUB_STEP_SUMMARY"
+            if ! terraform -chdir="src/$root" init -input=false -no-color > "$RUNNER_TEMP/init.txt" 2>&1; then
+              grep -E -A8 '^(Error|│ Error)' "$RUNNER_TEMP/init.txt" || true
+              echo "init failed for $root" >> "$GITHUB_STEP_SUMMARY"; status=1; continue
+            fi
+            terraform -chdir="src/$root" plan -lock=false -input=false -no-color -out="$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/plan.txt" 2>&1 || { grep -E '^(Error|│ Error)' "$RUNNER_TEMP/plan.txt" || true; echo "plan failed for $root" >> "$GITHUB_STEP_SUMMARY"; status=1; continue; }
+            terraform -chdir="src/$root" show -json "$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/tfshow.json"
+            jq -r '.resource_changes // [] | map(select(.change.actions != ["no-op"] and .change.actions != ["read"])) | .[] | "\(.change.actions | join("/")) \(.address)"' "$RUNNER_TEMP/tfshow.json" >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^(Plan:|No changes)' "$RUNNER_TEMP/plan.txt" | tee -a "$GITHUB_STEP_SUMMARY" || true
+          done < "$RUNNER_TEMP/roots.txt"
+          exit "$status"
+
+  # FA-FR-78 (T-506 DR-3): the repository's `build` hook runs here, never in the job that holds the AWS roles. This job
+  # has no `id-token` permission and no AWS credential, so whatever the build runs cannot reach a pipeline role. Both
+  # checkouts have persist-credentials false (T-519 RC-3). Only the minutes step (it reads the runs and jobs API), the
+  # request-gate step (its `git fetch` of the request commit) and the hook step (1.8.1, D-124: a read-only token for a
+  # fetch of a pinned release asset of this repository) reference the job token, each in its own `env:`, never at job level.
+  build:
+    if: ${{ needs.settings.outputs.has_build == 'true' }}
+    needs: settings
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ fromJSON(needs.settings.outputs.timeout_minutes) }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out main (trusted)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Minutes cap
+        id: minutes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/release/staging/*) env_name=staging ;;
+            refs/heads/release/prod/*) env_name=prod ;;
+            *) env_name=dev ;;
+          esac
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          month_start=$(date -u +%Y-%m-01)
+          gh api --method GET --paginate --slurp -f created=">=$month_start" -f per_page=100 "repos/$GITHUB_REPOSITORY/actions/runs" > "$RUNNER_TEMP/month-runs.json"
+          : > "$RUNNER_TEMP/jobs.ndjson"
+          for run_id in $(jq -r '.[].workflow_runs[]?.id' "$RUNNER_TEMP/month-runs.json"); do
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" | jq -c '[.[].jobs[]?]' >> "$RUNNER_TEMP/jobs.ndjson"
+          done
+          jq -s 'add // []' "$RUNNER_TEMP/jobs.ndjson" > "$RUNNER_TEMP/jobs.json"
+          python3 trusted/scripts/pipeline/release_gate.py minutes --jobs "$RUNNER_TEMP/jobs.json" --runs "$RUNNER_TEMP/month-runs.json" --env "$env_name" --config trusted/.github/pipeline-config.json --now "$now"
+      # The same refusals as the release job. The gate output is read by the steps below and is not passed on.
+      - name: Release gate
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          EXPECT_TIMEOUT: ${{ needs.settings.outputs.timeout_minutes }}
+          EXPECT_HAS_BUILD: ${{ needs.settings.outputs.has_build }}
+          EXPECT_HAS_SMOKE: ${{ needs.settings.outputs.has_smoke }}
+        run: |
+          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
+          git -C trusted -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic" fetch --no-tags origin "$GITHUB_SHA"
+          out=$(python3 trusted/scripts/pipeline/release_gate.py request \
+            --git-dir trusted/.git \
+            --ref "$GITHUB_REF" \
+            --head "$GITHUB_SHA" \
+            --actor "$GITHUB_ACTOR" \
+            --triggering-actor "$TRIGGERING_ACTOR" \
+            --repository "$GITHUB_REPOSITORY" \
+            --event "$GITHUB_EVENT_PATH" \
+            --config trusted/.github/pipeline-config.json \
+            --expect-timeout-minutes "$EXPECT_TIMEOUT" \
+            --expect-has-build "$EXPECT_HAS_BUILD" \
+            --expect-has-smoke "$EXPECT_HAS_SMOKE")
+          {
+            echo "env=$(jq -r .env <<< "$out")"
+            echo "sha=$(jq -r .sha <<< "$out")"
+            echo "root=$(jq -r .root <<< "$out")"
+            echo "mode=$(jq -r .mode <<< "$out")"
+            echo "hook_build=$(jq -r '.hook_build // empty' <<< "$out")"
+            echo "build_outputs=$(jq -c '.build_outputs // empty' <<< "$out")"
+          } >> "$GITHUB_OUTPUT"
+      - name: Check out the release commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ steps.gate.outputs.sha }}
+          path: src
+          persist-credentials: false
+      - name: Build hook
+        working-directory: src
+        env:
+          HOOK_PATH: ${{ steps.gate.outputs.hook_build }}
+          RELEASE_ENV: ${{ steps.gate.outputs.env }}
+          RELEASE_ROOT: ${{ steps.gate.outputs.root }}
+          RELEASE_SHA: ${{ steps.gate.outputs.sha }}
+          RELEASE_MODE: ${{ steps.gate.outputs.mode }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash "$HOOK_PATH" || { rc=$?; echo "release-gate: hook-failed: build: exit $rc" >&2; exit "$rc"; }
+      # The manifest is the sorted (path, SHA-256) list of every file under the declared outputs. It is written at the
+      # top of src/ so the upload keeps the declared paths relative to src/ and carries the manifest at its root. It ties
+      # the bytes to the change hash and proves nothing about where they came from (T-506 DR-13).
+      - name: Manifest of the declared outputs
+        id: manifest
+        env:
+          BUILD_OUTPUTS: ${{ steps.gate.outputs.build_outputs }}
+        run: |
+          python3 trusted/scripts/pipeline/release_gate.py manifest --src src --paths "$BUILD_OUTPUTS" > src/build-manifest.txt
+          delim="EOF_$(head -c 12 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
+          {
+            echo "upload_paths<<$delim"
+            jq -r '.[] | "src/" + .' <<< "$BUILD_OUTPUTS"
+            echo "src/build-manifest.txt"
+            echo "$delim"
+          } >> "$GITHUB_OUTPUT"
+      - name: Upload the declared outputs and the manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: build-${{ github.run_id }}
+          path: ${{ steps.manifest.outputs.upload_paths }}
+          retention-days: 1
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+
+  release:
+    # Only under workflow_call from the push caller; never in the platform repository (FA-FR-77, FA-NFR-11).
+    # A status function is needed: without one a skipped `build` (no build hook) would skip this job too.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.repository != 'ericreilly999/platform' && needs.settings.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    needs: [settings, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ fromJSON(needs.settings.outputs.timeout_minutes) }}
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    outputs:
+      mode: ${{ steps.gate.outputs.mode }}
+      sha: ${{ steps.gate.outputs.sha }}
+      env: ${{ steps.gate.outputs.env }}
+      root: ${{ steps.gate.outputs.root }}
+      hook_smoke: ${{ steps.gate.outputs.hook_smoke }}
+    steps:
+      # 1. The trusted copy of main puts release_gate.py on the runner (no AWS, no Terraform).
+      - name: Check out main (trusted)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+      # 2. The minutes step (FA-FR-54, FA-FR-79). The env is read from the ref; an unreadable ref counts as dev. The scope
+      # and the cap come from the trusted config (default: every workflow of the repo, 300 minutes).
+      - name: Minutes cap
+        id: minutes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/release/staging/*) env_name=staging ;;
+            refs/heads/release/prod/*) env_name=prod ;;
+            *) env_name=dev ;;
+          esac
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          month_start=$(date -u +%Y-%m-01)
+          gh api --method GET --paginate --slurp -f created=">=$month_start" -f per_page=100 "repos/$GITHUB_REPOSITORY/actions/runs" > "$RUNNER_TEMP/month-runs.json"
+          : > "$RUNNER_TEMP/jobs.ndjson"
+          for run_id in $(jq -r '.[].workflow_runs[]?.id' "$RUNNER_TEMP/month-runs.json"); do
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" | jq -c '[.[].jobs[]?]' >> "$RUNNER_TEMP/jobs.ndjson"
+          done
+          jq -s 'add // []' "$RUNNER_TEMP/jobs.ndjson" > "$RUNNER_TEMP/jobs.json"
+          python3 trusted/scripts/pipeline/release_gate.py minutes --jobs "$RUNNER_TEMP/jobs.json" --runs "$RUNNER_TEMP/month-runs.json" --env "$env_name" --config trusted/.github/pipeline-config.json --now "$now"
+      # 3. The gate (FA-FR-72, FA-FR-76, FA-FR-77). The request commit is fetched into the trusted clone first. The timeout
+      # the `settings` job read must still be the trusted config's (FA-FR-80).
+      - name: Release gate
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          EXPECT_TIMEOUT: ${{ needs.settings.outputs.timeout_minutes }}
+          EXPECT_HAS_BUILD: ${{ needs.settings.outputs.has_build }}
+          EXPECT_HAS_SMOKE: ${{ needs.settings.outputs.has_smoke }}
+        run: |
+          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
+          git -C trusted -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $basic" fetch --no-tags origin "$GITHUB_SHA"
+          out=$(python3 trusted/scripts/pipeline/release_gate.py request \
+            --git-dir trusted/.git \
+            --ref "$GITHUB_REF" \
+            --head "$GITHUB_SHA" \
+            --actor "$GITHUB_ACTOR" \
+            --triggering-actor "$TRIGGERING_ACTOR" \
+            --repository "$GITHUB_REPOSITORY" \
+            --event "$GITHUB_EVENT_PATH" \
+            --config trusted/.github/pipeline-config.json \
+            --expect-timeout-minutes "$EXPECT_TIMEOUT" \
+            --expect-has-build "$EXPECT_HAS_BUILD" \
+            --expect-has-smoke "$EXPECT_HAS_SMOKE")
+          {
+            echo "env=$(jq -r .env <<< "$out")"
+            echo "sha=$(jq -r .sha <<< "$out")"
+            echo "root=$(jq -r .root <<< "$out")"
+            echo "mode=$(jq -r .mode <<< "$out")"
+            echo "card=$(jq -r '.card // empty' <<< "$out")"
+            echo "change_hash=$(jq -r '.change_hash // empty' <<< "$out")"
+            echo "account_id=$(jq -r .account_id <<< "$out")"
+            echo "plan_role_arn=$(jq -r .plan_role_arn <<< "$out")"
+            echo "spoke_role_arn=$(jq -r .spoke_role_arn <<< "$out")"
+            echo "apply_role_arn=$(jq -r .apply_role_arn <<< "$out")"
+            echo "deploy_role_arn=$(jq -r .deploy_role_arn <<< "$out")"
+            echo "hook_build=$(jq -r '.hook_build // empty' <<< "$out")"
+            echo "hook_publish=$(jq -r '.hook_publish // empty' <<< "$out")"
+            echo "hook_smoke=$(jq -r '.hook_smoke // empty' <<< "$out")"
+            echo "build_outputs=$(jq -c '.build_outputs // empty' <<< "$out")"
+            echo "timeout_minutes=$(jq -r .timeout_minutes <<< "$out")"
+            echo "plan_duration_seconds=$(jq -r .plan_duration_seconds <<< "$out")"
+          } >> "$GITHUB_OUTPUT"
+      # 4. Staging apply only (FA-FR-73): fetch the API responses into files, then run the evidence step.
+      - name: Fetch the dev release and suite runs
+        id: fetch
+        if: ${{ steps.gate.outputs.env == 'staging' && steps.gate.outputs.mode == 'apply' && steps.gate.outputs.card == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REL_SHA: ${{ steps.gate.outputs.sha }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?event=push&branch=release/dev/$REL_SHA&per_page=100" > "$RUNNER_TEMP/release-runs.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?event=push&branch=test/dev/$REL_SHA&per_page=100" > "$RUNNER_TEMP/suite-runs.json"
+          echo "suite_workflow_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/dev-integration-suite.yml" --jq .id)" >> "$GITHUB_OUTPUT"
+      - name: Fetch the commit records
+        if: ${{ steps.gate.outputs.env == 'staging' && steps.gate.outputs.mode == 'apply' && steps.gate.outputs.card == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REL_SHA: ${{ steps.gate.outputs.sha }}
+        run: |
+          heads=$( { printf '%s\n' "$REL_SHA"; jq -r '.[].workflow_runs[]?.head_sha' "$RUNNER_TEMP/release-runs.json"; } | sort -u )
+          : > "$RUNNER_TEMP/commits.ndjson"
+          for c in $heads; do
+            if ! rec=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$c" 2> "$RUNNER_TEMP/commit-error.txt"); then
+              grep -q 'HTTP 404' "$RUNNER_TEMP/commit-error.txt" || { echo "could not fetch commit $c: $(< "$RUNNER_TEMP/commit-error.txt")" >&2; exit 1; }
+              continue
+            fi
+            jq -c --arg c "$c" '{($c): .}' <<< "$rec" >> "$RUNNER_TEMP/commits.ndjson"
+          done
+          jq -s 'add // {}' "$RUNNER_TEMP/commits.ndjson" > "$RUNNER_TEMP/commits.json"
+      - name: Staging evidence
+        id: evidence
+        if: ${{ steps.gate.outputs.env == 'staging' && steps.gate.outputs.mode == 'apply' && steps.gate.outputs.card == '' }}
+        env:
+          REL_SHA: ${{ steps.gate.outputs.sha }}
+          REL_ROOT: ${{ steps.gate.outputs.root }}
+          SUITE_ID: ${{ steps.fetch.outputs.suite_workflow_id }}
+        run: |
+          out=$(python3 trusted/scripts/pipeline/release_gate.py evidence \
+            --sha "$REL_SHA" \
+            --root "$REL_ROOT" \
+            --repository "$GITHUB_REPOSITORY" \
+            --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --suite-workflow-id "$SUITE_ID" \
+            --suite-runs "$RUNNER_TEMP/suite-runs.json" \
+            --release-runs "$RUNNER_TEMP/release-runs.json" \
+            --commits "$RUNNER_TEMP/commits.json" \
+            --config trusted/.github/pipeline-config.json)
+          {
+            echo "suite_run_id=$(jq -r .suite_run_id <<< "$out")"
+            echo "dev_release_run_id=$(jq -r .dev_release_run_id <<< "$out")"
+          } >> "$GITHUB_OUTPUT"
+      # 4b. Prod apply only (CI-09, FA-FR-73 as amended in 1.6.0): a successful staging release of the paired staging
+      # root at this commit, read through the Actions API, with the staging gate's anti-spoof rules.
+      - name: Fetch the staging release runs
+        if: ${{ steps.gate.outputs.env == 'prod' && steps.gate.outputs.mode == 'apply' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REL_SHA: ${{ steps.gate.outputs.sha }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?event=push&branch=release/staging/$REL_SHA&per_page=100" > "$RUNNER_TEMP/staging-runs.json"
+      - name: Fetch the staging commit records
+        if: ${{ steps.gate.outputs.env == 'prod' && steps.gate.outputs.mode == 'apply' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REL_SHA: ${{ steps.gate.outputs.sha }}
+        run: |
+          heads=$( { printf '%s\n' "$REL_SHA"; jq -r '.[].workflow_runs[]?.head_sha' "$RUNNER_TEMP/staging-runs.json"; } | sort -u )
+          : > "$RUNNER_TEMP/staging-commits.ndjson"
+          for c in $heads; do
+            if ! rec=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$c" 2> "$RUNNER_TEMP/commit-error.txt"); then
+              grep -q 'HTTP 404' "$RUNNER_TEMP/commit-error.txt" || { echo "could not fetch commit $c: $(< "$RUNNER_TEMP/commit-error.txt")" >&2; exit 1; }
+              continue
+            fi
+            jq -c --arg c "$c" '{($c): .}' <<< "$rec" >> "$RUNNER_TEMP/staging-commits.ndjson"
+          done
+          jq -s 'add // {}' "$RUNNER_TEMP/staging-commits.ndjson" > "$RUNNER_TEMP/staging-commits.json"
+      - name: Prod evidence
+        id: prod_evidence
+        if: ${{ steps.gate.outputs.env == 'prod' && steps.gate.outputs.mode == 'apply' }}
+        env:
+          REL_SHA: ${{ steps.gate.outputs.sha }}
+          REL_ROOT: ${{ steps.gate.outputs.root }}
+        run: |
+          out=$(python3 trusted/scripts/pipeline/release_gate.py prod-evidence \
+            --sha "$REL_SHA" \
+            --root "$REL_ROOT" \
+            --repository "$GITHUB_REPOSITORY" \
+            --staging-runs "$RUNNER_TEMP/staging-runs.json" \
+            --commits "$RUNNER_TEMP/staging-commits.json" \
+            --config trusted/.github/pipeline-config.json)
+          echo "staging_release_run_id=$(jq -r .staging_release_run_id <<< "$out")" >> "$GITHUB_OUTPUT"
+      # 5. Only now does the release commit come onto the runner.
+      - name: Check out the release commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ steps.gate.outputs.sha }}
+          path: src
+          persist-credentials: false
+      # 6. The build artifact (FA-FR-78), only when the environment names a `build` hook. It is untrusted bytes: the
+      # `build` hook can shape it (for example by rewriting the build job's cached upload action). The download is
+      # pinned to v4.3.0, which has the zip-slip fix (v4.1.7 and later, CVE-2024-42471; T-506 DR-14), and goes to
+      # $RUNNER_TEMP/build-in, never into src/ or trusted/. `build-check` then refuses a link, a device, a `.git` or
+      # `.terraform` entry, anything outside the declared outputs, a Terraform file, a hash that differs from the
+      # manifest, a changed tracked file in src/ and a changed trusted/ (T-506 DR-3, DR-12), and only then copies the
+      # declared files into src/. No hook runs in this job before the change hash is compared.
+      - name: Download the build artifact
+        if: ${{ steps.gate.outputs.hook_build != '' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: build-${{ github.run_id }}
+          path: ${{ runner.temp }}/build-in
+      - name: Check the build artifact and copy it into src
+        id: buildcheck
+        if: ${{ steps.gate.outputs.hook_build != '' }}
+        env:
+          BUILD_OUTPUTS: ${{ steps.gate.outputs.build_outputs }}
+        run: |
+          python3 trusted/scripts/pipeline/release_gate.py build-check --in "$RUNNER_TEMP/build-in" --src src --manifest "$RUNNER_TEMP/build-in/build-manifest.txt" --paths "$BUILD_OUTPUTS"
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: 1.14.7
+          terraform_wrapper: false
+      - name: Assume the plan role
+        if: ${{ steps.gate.outputs.mode == 'plan' }}
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ steps.gate.outputs.plan_role_arn }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: ${{ steps.gate.outputs.plan_duration_seconds }}
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+      - name: Assume the environment spoke
+        if: ${{ steps.gate.outputs.mode == 'plan' }}
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ steps.gate.outputs.spoke_role_arn }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: ${{ steps.gate.outputs.plan_duration_seconds }}
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+      - name: Assume the apply role
+        if: ${{ steps.gate.outputs.mode == 'apply' }}
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ steps.gate.outputs.apply_role_arn }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 3600
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+      - name: Assume the environment deploy role
+        if: ${{ steps.gate.outputs.mode == 'apply' }}
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ steps.gate.outputs.deploy_role_arn }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 3600
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+      # T-490 RC-2: the credentials must be in the account the trusted config names for this environment. Whatever
+      # role was assumed (spoke for a plan, deploy for an apply), a mismatch stops the run before init.
+      - name: Verify the account
+        env:
+          EXPECTED_ACCOUNT: ${{ steps.gate.outputs.account_id }}
+        run: |
+          actual=$(aws sts get-caller-identity --query Account --output text)
+          python3 trusted/scripts/pipeline/release_gate.py account --expected "$EXPECTED_ACCOUNT" --actual "$actual"
+      - name: Init
+        env:
+          REL_ROOT: ${{ steps.gate.outputs.root }}
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+          terraform -chdir="src/$REL_ROOT" init -input=false -no-color > "$RUNNER_TEMP/init.txt" 2>&1 || { grep -E '^(Error|│ Error)' "$RUNNER_TEMP/init.txt" || true; exit 1; }
+      # Mode plan: no lock, nothing applied.
+      - name: Plan (mode plan)
+        if: ${{ steps.gate.outputs.mode == 'plan' }}
+        env:
+          REL_ROOT: ${{ steps.gate.outputs.root }}
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+          terraform -chdir="src/$REL_ROOT" plan -lock=false -input=false -no-color -out="$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/plan.txt" 2>&1 || { grep -E '^(Error|│ Error)' "$RUNNER_TEMP/plan.txt" || true; exit 1; }
+          grep -E '^(Plan:|No changes)' "$RUNNER_TEMP/plan.txt" || true
+      # Mode apply: re-plan with locking, then classify, compare, apply, and require a clean plan after.
+      - name: Re-plan with the state lock (mode apply)
+        if: ${{ steps.gate.outputs.mode == 'apply' }}
+        env:
+          REL_ROOT: ${{ steps.gate.outputs.root }}
+        run: |
+          terraform -chdir="src/$REL_ROOT" plan -input=false -no-color -out="$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/plan.txt" 2>&1 || { grep -E '^(Error|│ Error)' "$RUNNER_TEMP/plan.txt" || true; exit 1; }
+          grep -E '^(Plan:|No changes)' "$RUNNER_TEMP/plan.txt" || true
+      # The change hash binds the build manifest when a build ran (T-506 DR-4), in plan and apply mode alike, so a prod
+      # card's hash binds the built bytes and not only the Terraform attributes. The prod plan summary also lists each
+      # named hook's path and its blob id at <sha>, which the prod card names and the session checks (T-506 DR-6).
+      - name: Change summary and hash
+        id: plan
+        env:
+          REL_ROOT: ${{ steps.gate.outputs.root }}
+          REL_SHA: ${{ steps.gate.outputs.sha }}
+          TARGET_ENV: ${{ steps.gate.outputs.env }}
+          MODE: ${{ steps.gate.outputs.mode }}
+          HOOK_BUILD: ${{ steps.gate.outputs.hook_build }}
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+          terraform -chdir="src/$REL_ROOT" show -json "$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/tfshow.json"
+          manifest_args=()
+          if [ -n "$HOOK_BUILD" ]; then manifest_args=(--build-manifest "$RUNNER_TEMP/build-in/build-manifest.txt"); fi
+          hash=$(python3 trusted/scripts/pipeline/release_gate.py hash --plan-json "$RUNNER_TEMP/tfshow.json" --sha "$REL_SHA" --root "$REL_ROOT" --env "$TARGET_ENV" "${manifest_args[@]}")
+          changes=$(jq '[.resource_changes // [] | .[] | select(.change.actions != ["no-op"] and .change.actions != ["read"])] | length' "$RUNNER_TEMP/tfshow.json")
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          echo "changes=$changes" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Change summary: $REL_ROOT in $TARGET_ENV"
+            jq -r '.resource_changes // [] | map(select(.change.actions != ["no-op"] and .change.actions != ["read"])) | .[] | "- \(.change.actions | join("/")) \(.address)"' "$RUNNER_TEMP/tfshow.json"
+            echo "changes: $changes"
+            echo "change hash: $hash"
+            if [ -n "$HOOK_BUILD" ]; then echo "build manifest sha-256: $(sha256sum "$RUNNER_TEMP/build-in/build-manifest.txt" | cut -d' ' -f1)"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$TARGET_ENV" = prod ] && [ "$MODE" = plan ]; then
+            python3 trusted/scripts/pipeline/release_gate.py hook-summary --git-dir trusted/.git --sha "$REL_SHA" --env "$TARGET_ENV" --config trusted/.github/pipeline-config.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Anchor check
+        id: classify
+        env:
+          MODE: ${{ steps.gate.outputs.mode }}
+        run: |
+          result=$(python3 trusted/scripts/pipeline/release_gate.py classify --plan-json "$RUNNER_TEMP/tfshow.json")
+          anchors=$(jq -r '.anchors | join(",")' <<< "$result")
+          echo "iam_class=$(jq -r .iam_class <<< "$result")" >> "$GITHUB_OUTPUT"
+          echo "anchors=$anchors" >> "$GITHUB_OUTPUT"
+          if [ -n "$anchors" ] && [ "$MODE" = apply ]; then
+            echo "release-gate: anchor: $anchors" >&2
+            exit 1
+          fi
+          if [ -n "$anchors" ]; then echo "anchor addresses in this plan (listed, nothing is applied): $anchors"; fi
+      - name: Compare the approved hash (prod, and staging in a repo with no dev)
+        if: ${{ steps.gate.outputs.mode == 'apply' && steps.gate.outputs.change_hash != '' }}
+        env:
+          APPROVED: ${{ steps.gate.outputs.change_hash }}
+          ACTUAL: ${{ steps.plan.outputs.hash }}
+        run: |
+          python3 trusted/scripts/pipeline/release_gate.py compare --approved "$APPROVED" --actual "$ACTUAL"
+      - name: Apply the saved plan
+        if: ${{ steps.gate.outputs.mode == 'apply' }}
+        env:
+          REL_ROOT: ${{ steps.gate.outputs.root }}
+        run: |
+          terraform -chdir="src/$REL_ROOT" apply -input=false -no-color "$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/apply.txt" 2>&1 || { grep -E '^(Error|│ Error)' "$RUNNER_TEMP/apply.txt" || true; exit 1; }
+          grep -E '^(Apply complete|Resources:)' "$RUNNER_TEMP/apply.txt" || true
+      - name: Plan after apply must be clean
+        id: post
+        if: ${{ steps.gate.outputs.mode == 'apply' }}
+        env:
+          REL_ROOT: ${{ steps.gate.outputs.root }}
+        run: |
+          set +e
+          terraform -chdir="src/$REL_ROOT" plan -detailed-exitcode -input=false -no-color > "$RUNNER_TEMP/post.txt" 2>&1
+          rc=$?
+          echo "exit=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ]; then
+            grep -E '^(Plan:|Error|│ Error)' "$RUNNER_TEMP/post.txt" || true
+            echo "the plan after apply exited $rc, not 0"
+            exit 1
+          fi
+      # FA-FR-78: the `publish` hook, the one hook in this job. It runs in apply mode only, after the compare, the apply and
+      # the clean re-plan (so after every gate), with the deploy role's credentials in the job. The hash does not cover it:
+      # the adoption request states that it installs nothing from the network, and the prod card names its path and blob id.
+      # It gets no job token and no secret.
+      - name: Publish hook
+        if: ${{ steps.gate.outputs.mode == 'apply' && steps.gate.outputs.hook_publish != '' }}
+        working-directory: src
+        env:
+          HOOK_PATH: ${{ steps.gate.outputs.hook_publish }}
+          RELEASE_ENV: ${{ steps.gate.outputs.env }}
+          RELEASE_ROOT: ${{ steps.gate.outputs.root }}
+          RELEASE_SHA: ${{ steps.gate.outputs.sha }}
+          RELEASE_MODE: ${{ steps.gate.outputs.mode }}
+        run: |
+          bash "$HOOK_PATH" || { rc=$?; echo "release-gate: hook-failed: publish: exit $rc" >&2; exit "$rc"; }
+      - name: Run summary
+        if: ${{ always() && steps.gate.conclusion == 'success' }}
+        env:
+          REL_ROOT: ${{ steps.gate.outputs.root }}
+          REL_SHA: ${{ steps.gate.outputs.sha }}
+          TARGET_ENV: ${{ steps.gate.outputs.env }}
+          MODE: ${{ steps.gate.outputs.mode }}
+          CARD: ${{ steps.gate.outputs.card }}
+          CHANGE_HASH: ${{ steps.plan.outputs.hash }}
+          CHANGES: ${{ steps.plan.outputs.changes }}
+          IAM_CLASS: ${{ steps.classify.outputs.iam_class }}
+          POST_EXIT: ${{ steps.post.outputs.exit }}
+          SUITE_RUN: ${{ steps.evidence.outputs.suite_run_id }}
+          DEV_RELEASE_RUN: ${{ steps.evidence.outputs.dev_release_run_id }}
+          STAGING_RELEASE_RUN: ${{ steps.prod_evidence.outputs.staging_release_run_id }}
+          REQUEST_COMMIT: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          {
+            echo "### Run summary"
+            echo "- root: $REL_ROOT"
+            echo "- environment: $TARGET_ENV"
+            echo "- mode: $MODE"
+            echo "- run id: $RUN_ID"
+            echo "- release commit: $REL_SHA"
+            echo "- request commit: $REQUEST_COMMIT"
+            echo "- actor: $GITHUB_ACTOR"
+            echo "- change hash: $CHANGE_HASH"
+            echo "- changes: $CHANGES"
+            echo "- iam_class: $IAM_CLASS"
+            echo "- post-apply exit code: ${POST_EXIT:-n/a}"
+            echo "- card: ${CARD:-none}"
+            echo "- suite run id: ${SUITE_RUN:-n/a}"
+            echo "- dev release run id: ${DEV_RELEASE_RUN:-n/a}"
+            echo "- staging release run id: ${STAGING_RELEASE_RUN:-n/a}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # FA-FR-78: the repository's `smoke` hook, after an apply, in its own job. It holds the job's `contents: read` token
+  # only to check out the release commit, and no AWS credential, no `id-token` and no environment: it checks the public
+  # surface (typically with a browser) and must never run inside the job that holds the deploy credentials. A failed
+  # smoke makes the run conclude failure, which blocks promotion of this commit (FA-FR-73's latest-run rule).
+  smoke:
+    if: ${{ needs.release.outputs.mode == 'apply' && needs.release.outputs.hook_smoke != '' }}
+    needs: [settings, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ fromJSON(needs.settings.outputs.timeout_minutes) }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          path: src
+          persist-credentials: false
+      - name: Smoke hook
+        working-directory: src
+        env:
+          HOOK_PATH: ${{ needs.release.outputs.hook_smoke }}
+          RELEASE_ENV: ${{ needs.release.outputs.env }}
+          RELEASE_ROOT: ${{ needs.release.outputs.root }}
+          RELEASE_SHA: ${{ needs.release.outputs.sha }}
+          RELEASE_MODE: ${{ needs.release.outputs.mode }}
+        run: |
+          bash "$HOOK_PATH" || { rc=$?; echo "release-gate: hook-failed: smoke: exit $rc" >&2; exit "$rc"; }

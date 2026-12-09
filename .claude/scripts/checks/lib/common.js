@@ -6,7 +6,7 @@
  *   0 pass, 1 fail, 2 usage error, 3 not run (tool, credentials or input missing).
  *
  * Every check prints exactly one JSON result object on stdout:
- *   {"ok": bool, "check": "<name>", "status": "pass|fail|not_run|usage", "summary": "...", ...details}
+ *   {"ok": bool, "check": "<name>", "status": "pass|fail|not_run|usage|exempt", "summary": "...", ...details}
  * Diagnostics go to stderr. With --out <dir> the same object is also written to <dir>/<check>.json.
  */
 const fs = require('node:fs');

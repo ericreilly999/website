@@ -108,6 +108,14 @@ def _id_token(value: str) -> str:
     return m.group(1) if m else value.strip()
 
 
+def _cell(row: Dict[str, str], *names: str) -> str:
+    """The cell under the first header name present in the row (canonical name first, then aliases)."""
+    for n in names:
+        if n in row:
+            return row[n] or ""
+    return ""
+
+
 def normalize_rows(headers: List[str], rows: List[Dict[str, str]]) -> List[Dict[str, object]]:
     id_k, st_k = _id_key(headers), _status_key(headers)
     out: List[Dict[str, object]] = []
@@ -116,8 +124,8 @@ def normalize_rows(headers: List[str], rows: List[Dict[str, str]]) -> List[Dict[
         out.append({
             "id": _id_token(r.get(id_k, "")),
             "status": _GLYPH.get(glyph or "", "unknown"),
-            "owner": (r.get("owner") or "").strip(),
-            "depends_on": [_id_token(x) for x in re.split(r"[,\s]+", r.get("depends on", "").strip()) if x and x.lower() not in ("-", "none", "n/a")],
+            "owner": _cell(r, "owner", "agent").strip(),
+            "depends_on": [_id_token(x) for x in re.split(r"[,\s]+", _cell(r, "depends on", "depends").strip()) if x and x.lower() not in ("-", "none", "n/a")],
             "raw": r,
         })
     return out

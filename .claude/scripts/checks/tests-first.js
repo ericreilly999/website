@@ -3,20 +3,25 @@
 /**
  * tests-first: in a PR (or a local commit range), test files must be added/changed in a commit at or
  * before the first commit that touches implementation files (tests were not being written first).
- * Pure Node; GitHub via `gh api` REST only.
+ * A PR whose body carries a valid `no-red:<reason>` token (the same exemption the dispatch gate honours)
+ * has no RED step by design and is not failed for missing or late tests. Pure Node; GitHub via `gh api`
+ * REST only.
  */
+const fs = require('node:fs');
 const path = require('node:path');
 const { EXIT, CheckError, loadChecksConfig, csv, makeMatcher, ghApi, git, runMain } = require('./lib/common');
 
 const CHECK = 'tests-first';
 const USAGE = `
 Usage: node tests-first.js --repo <owner/name> --pr <number> [--project <dir>] [--out <dir>]
-       node tests-first.js --range <base>..<head> [--project <dir>] [--out <dir>]
+       node tests-first.js --range <base>..<head> [--body-file <file>] [--project <dir>] [--out <dir>]
 --project defaults to the git toplevel of the current directory.
 
 Classifies every changed file as test, implementation or ignored (globs from .project/checks.json
 "testsFirst": {testGlobs, implGlobs, ignoreGlobs}; defaults cover Python, JS and TS) and checks that the
 first commit touching a test file is at or before the first commit touching an implementation file.
+A PR body (or --body-file, for --range runs) carrying a no-red:<infra|docs|refactor-covered|config|xs>
+token passes with the exemption and reason named; an unknown reason (no-red:foo) still fails.
 --test-glob / --impl-glob / --ignore-glob (comma lists) override the config.
 
 Exit: 0 pass (or no implementation changes), 1 implementation before tests or no tests at all,
@@ -35,6 +40,20 @@ const DEFAULTS = {
   ],
 };
 
+// Same token grammar and reason list as NO_RED_RE in hooks/lib/common.js (the dispatch gate); a test in
+// scripts/checks/test/logic.test.js keeps the two in step. Not required from there: this script is vendored alone.
+const NO_RED_RE = /\bno-red:(infra|docs|refactor-covered|config|xs)\b/;
+const NO_RED_ANY_RE = /\bno-red:([A-Za-z0-9_-]+)/g;
+
+/** Read the no-red exemption from a PR body: {reason} for a valid token, {invalid: [..]} for unknown reasons only, else null. */
+function parseNoRed(body) {
+  const text = String(body || '');
+  const ok = NO_RED_RE.exec(text);
+  if (ok) return { reason: ok[1] };
+  const invalid = [...text.matchAll(NO_RED_ANY_RE)].map((m) => m[1]);
+  return invalid.length ? { invalid } : null;
+}
+
 function classifier(cfg = {}) {
   const isTest = makeMatcher(cfg.testGlobs || DEFAULTS.testGlobs);
   const isImpl = makeMatcher(cfg.implGlobs || DEFAULTS.implGlobs);
@@ -51,7 +70,19 @@ function classifier(cfg = {}) {
  * commits: [{sha, message, files: [path]}] oldest first.
  * Returns {exitCode, summary, firstTestIndex, firstImplIndex, violations, commits}.
  */
-function evaluate(commits, classify) {
+function evaluate(commits, classify, { body } = {}) {
+  const r = evaluateOrder(commits, classify);
+  const noRed = parseNoRed(body);
+  if (!noRed) return r;
+  if (noRed.invalid) {
+    const list = noRed.invalid.map((x) => `no-red:${x}`).join(', ');
+    return { ...r, noRed, summary: `${r.summary}; ${list} is not a valid exemption (use no-red:infra, docs, refactor-covered, config or xs)` };
+  }
+  if (r.exitCode === EXIT.PASS) return { ...r, noRed, summary: `${r.summary}; no-red:${noRed.reason} exemption noted` };
+  return { ...r, exitCode: EXIT.PASS, noRed, waived: r.summary, summary: `exempt: no-red:${noRed.reason} (no RED step); waived: ${r.summary}` };
+}
+
+function evaluateOrder(commits, classify) {
   const rows = commits.map((c, i) => {
     const kinds = { test: [], impl: [], ignored: [] };
     for (const f of c.files) kinds[classify(f)].push(f);
@@ -78,6 +109,15 @@ function evaluate(commits, classify) {
     violations,
     ...base,
   };
+}
+
+/** The PR body from --body-file, else from GitHub for --repo/--pr; '' when neither is given. */
+function prBody(v) {
+  if (v['body-file']) {
+    try { return fs.readFileSync(v['body-file'], 'utf8'); } catch (e) { throw new CheckError(`cannot read --body-file: ${e.message}`, EXIT.USAGE); }
+  }
+  if (v.repo && v.pr) { const pr = ghApi([`repos/${v.repo}/pulls/${v.pr}`]); return (pr && pr.body) || ''; }
+  return '';
 }
 
 function commitsFromPr(repo, pr) {
@@ -110,6 +150,7 @@ if (require.main === module) {
       repo: { type: 'string' },
       pr: { type: 'string' },
       range: { type: 'string' },
+      'body-file': { type: 'string' },
       project: { type: 'string' }, // default: the git toplevel of the cwd (runMain)
       config: { type: 'string' },
       'test-glob': { type: 'string' },
@@ -130,9 +171,9 @@ if (require.main === module) {
         if (!/^\d+$/.test(v.pr)) throw new CheckError('--pr must be a number', EXIT.USAGE);
         commits = commitsFromPr(v.repo, v.pr); source = `${v.repo}#${v.pr}`;
       } else throw new CheckError('give --repo and --pr, or --range', EXIT.USAGE);
-      return { source, ...evaluate(commits, classifier(cfg)) };
+      return { source, ...evaluate(commits, classifier(cfg), { body: prBody(v) }) };
     },
   });
 }
 
-module.exports = { DEFAULTS, classifier, evaluate, parseGitLog };
+module.exports = { DEFAULTS, NO_RED_RE, classifier, evaluate, parseGitLog, parseNoRed };

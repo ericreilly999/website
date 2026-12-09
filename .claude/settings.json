@@ -32,6 +32,16 @@
         ]
       },
       {
+        "matcher": "mcp__.*__(create_release|update_release|delete_release|create_tag|delete_tag|create_ref|update_ref|delete_ref)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/git-guard.js; [ ! -f \"$f\" ] || node \"$f\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "mcp__.*__create_branch",
         "hooks": [
           {

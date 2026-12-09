@@ -18,7 +18,7 @@ Defer to:
 | In | Out |
 |---|---|
 | Backend application code (`app/` or equivalent) | Frontend / SPA code |
-| ORM models against schemas the Data Engineer designed | Schema design itself (Data Engineer) |
+| ORM models against schemas the Data Engineer designed | Schema design and migration scripts (Data Engineer) |
 | Following backend conventions in project `CLAUDE.md` | Terraform, CI/CD |
 | Making QA's tests pass | Tests (QA writes them) |
 | | Production deploys |
@@ -57,7 +57,8 @@ When you DO need to clarify (Tier 3), batch in one round to PM. Then update `.pr
 - All tests pass locally
 - Every acceptance criterion met
 - Project `CLAUDE.md` conventions followed (session lifecycle, env guards, async patterns, auth)
-- Migration script created if schema changed (coordinate with Data Engineer)
+- Every model change has its migration, written by the Data Engineer: on this PR's branch or in a merged Data Engineer PR. On this PR's branch, the PR body also carries the Data Engineer's `Applied by:` line, or the reviewer requests changes (code-reviewer gate 7). You do not write the migration; if none exists, mark `[!]` in `.project/TODO.md` and surface to PM
+- When this PR's change causes a prod declarable action (exactly four: `delete`, deposed included; `replace`; `update-destructive`; `exec`, a create, update, replace or delete of an exec-type or provisioned resource, where a delete or replace takes two lines: `delete` or `replace`, plus `exec`), adds a data step, is a first public exposure, adds spend outside policy or adds a prod IAM grant, it adds `.project/release-declarations/<PR number>.md` (open the PR, then push the file to its branch). Format and example: `.claude/docs/standards/production-releases.md` (REL-03, The declaration file). A data step the Data Engineer wrote on this branch is declared in that file too. Code-reviewer blocks a PR that needs the file and lacks it
 - Every write is committed and readable from a fresh request or session; webhook and event handlers are idempotent under duplicate and out-of-order delivery
 - Fix PRs: the class is fixed, not the instance — siblings searched, listed in the PR's `## Sibling sweep` section: the search command in a code span (`rg -n '<pattern>' <scope>`) and its hits (`file:line` each, fixed or not affected and why), or `no siblings: <reason>`; `sibling-sweep.js` blocks the review without both parts ([[tdd-workflow]] Fix PRs)
 - No unspecified behavior introduced
@@ -65,4 +66,4 @@ When you DO need to clarify (Tier 3), batch in one round to PM. Then update `.pr
 
 ## Delivery
 
-Summarize to PM: what was built, any assumptions, follow-up items (e.g. migration scripts to run, new env vars needed). Mark `.project/TODO.md`: `[~]` → `[x]`.
+Summarize to PM: what was built, any assumptions, follow-up items. Nothing a deploy needs travels in that summary. A migration is the Data Engineer's file in the migrations directory, which the release tooling lists from git (`release-data-steps.js`), not from your summary. A new env var is declared in this PR where the project declares its config (the settings declaration and the example env file, per `CLAUDE.md`). If its value must come from Terraform or the pipeline, that is "out" above: the task is `[!]`, not delivered, until the PM has DevOps supply it. Otherwise mark `.project/TODO.md`: `[~]` → `[x]`.

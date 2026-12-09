@@ -2,6 +2,8 @@
 # iam-simulate: prove each declared role can perform its declared actions BEFORE a deploy
 # (missing IAM grants were only being found live). Runs `aws iam simulate-principal-policy`
 # per role from .project/checks.json "iam"; fails on implicitDeny / explicitDeny.
+# Then runs the expected-deny controls (top-level "_*Denied" blocks, T-2786) and fails when one
+# returns anything but its "expect" (an allowed result on a deny control fails the run).
 # Needs bash, node (config parsing, no jq) and the AWS CLI v2.
 set -u
 
@@ -20,9 +22,13 @@ Reads .project/checks.json "iam":
                 "env": "dev" | ["dev","staging"],                             # optional filter
                 "context": [{"ContextKeyName": "...", "ContextKeyValues": ["..."], "ContextKeyType": "string"}] } ] }
 "roles" may also be a map {"<arn>": ["action", ...]}.
+Expected-deny controls: every top-level key matching ^_.*Denied$ that holds "roles" (same entry
+shape) is run after the allow pairs. Each entry's "expect" is the entry's, else the block's, else
+"implicitDeny" ("explicitDeny" allowed); the entry passes only when every decision equals it.
 The caller needs iam:SimulatePrincipalPolicy in the target account.
 
-Exit: 0 all allowed, 1 any deny or missing role, 2 usage, 3 not run (aws CLI, credentials or permission missing).
+Exit: 0 all allowed and every deny control matched, 1 any deny, deny-control mismatch or missing role,
+2 usage, 3 not run (aws CLI, credentials or permission missing).
 EOF
 }
 
@@ -76,7 +82,7 @@ fi
 while IFS=$'\t' read -r n arn input; do
   [ "$n" = profile ] && continue
   [ -n "$n" ] || continue
-  echo "simulating $arn" >&2
+  case "$n" in d*) echo "simulating deny control $arn" >&2 ;; *) echo "simulating $arn" >&2 ;; esac
   aws iam simulate-principal-policy --cli-input-json "file://$input" "${PROFILE_ARGS[@]}" --output json \
     >"$WORK/$n.out.json" 2>"$WORK/$n.err"
   echo $? >"$WORK/$n.code"
