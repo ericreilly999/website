@@ -8,7 +8,7 @@ Each project MUST have one routine with only its own repo attached, its own envi
 
 - **Why:** a coordinator driving every project lost hooks and context; every rule lives in the vendored files so prompt and skill cannot drift (owner 2026-10-20 and 2026-10-24).
 - **Reference:** [cloud-environment](../cloud-environment.md) Per-project sessions (Routine shape) and Per-project environments.
-- **Enforced by:** `sync-project-definitions.js` (hooks and settings load only with one repo attached).
+- **Enforced by:** not enforced. Nothing reads a routine's shape (its repos, environment, connectors or prompt). `sync-project-definitions.js` only writes the vendored hooks and settings, which load only with one repo attached; it is a generator, not a check.
 
 ### CLOUD-02 · Vendored definitions stay in sync
 
@@ -16,11 +16,11 @@ A project's `.claude/` definitions MUST be the vendored copy of this repo, re-sy
 
 - **Why:** an edited copy silently diverges from the reviewed rules (existing convention: `docs/cloud-environment.md` Per-project sessions, Vendored definitions; `skills/project-session/SKILL.md`).
 - **Reference:** `scripts/sync-project-definitions.js`, `.claude/VENDORED.md`.
-- **Enforced by:** `sync-project-definitions.js --check` (exit 1 on drift).
+- **Enforced by:** `sync-project-definitions.js --check` (exit 1 on drift), when someone runs it. No skill, routine, hook or script calls it, and the re-sync itself is a manual local step, so drift is found only by review.
 
 ### CLOUD-03 · Every change lands by PR from a `claude/` branch
 
-A cloud session MUST land every change, `.project/` included, through a PR from a `claude/` branch. The only other branches it pushes are pipeline requests, which change no code: `release/<dev|staging|prod>/<sha>` and `test/dev/<sha>` ([cloud-releases](../agent-conventions/cloud-releases.md)), and `plan/**` where a project uses plan branches (CI-01). It never deletes a branch.
+A cloud session MUST land every change, `.project/` included, through a PR from a `claude/` branch. The only other branches it pushes are pipeline requests, which change no code: `release/<dev|staging|prod>/<sha>` and `test/dev/<sha>` ([cloud-releases](../agent-conventions/cloud-releases.md)), `plan/**` where a project uses plan branches, and `run/<workflow>/<env>/...` where a workflow takes run requests (CI-01). It never deletes a branch.
 
 - **Why:** a PR is the review record (existing convention: `docs/cloud-environment.md` Per-project sessions, Branches). A cloud session can push but cannot dispatch, so pipeline runs start from request branches (FL-19 B, FL-20 B, owner 2026-10-24). The proxy accepts any branch name but refuses deletes (fleet-console probe 2026-10-25T02:06Z: `release/probe/T`, `test/dev/probe-T`, `plan/probe/T`, `claude/release/probe/T` and `claude/probe-T` pushed; `git push --delete` 403, REST `DELETE git/refs` refused), so request branches are deleted by the workflow's own cleanup job.
 - **Reference:** [project-session](../../skills/project-session/SKILL.md) WRAP UP step 6.
@@ -28,27 +28,27 @@ A cloud session MUST land every change, `.project/` included, through a PR from 
 
 ### CLOUD-04 · Merges follow FC-14
 
-A PR MUST merge only by `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash` after a code-reviewer review whose first line is `Verdict: APPROVE` on the head commit (a `.project/`-only PR is merged by the session), NEVER through `mcp__github__merge_pull_request`, and a cloud session NEVER merges a claude-repo PR that touches a protected path.
+A PR MUST merge only by `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash` after a code-reviewer review whose first line is `Verdict: APPROVE` on the head commit (a `.project/`-only PR is merged by the session), NEVER through `mcp__github__merge_pull_request`,. A PR to the claude repo that changes gates, agents, skills, standards or scripts merges like any other claude-repo PR after that review, from a cloud or a local session, without waiting for the owner. The author of a change is never its reviewer.
 
-- **Why:** the merge gate can only check what it can see, and the MCP merge bypassed it (FC-14, owner chat 2026-10-21; protected paths owner 2026-10-24).
-- **Reference:** [code-reviewer](../../agents/code-reviewer.md) step 9; [hooks](../agent-conventions/hooks.md) merge gate; `PROTECTED_PATHS` in `hooks/git-guard.js`.
-- **Enforced by:** `git-guard.js` (merge gate, `merge_protected_path`, and the MCP merge block).
+- **Why:** the merge gate can only check what it can see, and the MCP merge bypassed it (FC-14, owner chat 2026-10-21; protected paths owner 2026-10-24; protected-path PRs merge like any other after review, owner chat 2026-11-01).
+- **Reference:** [code-reviewer](../../agents/code-reviewer.md) step 9; [hooks](../agent-conventions/hooks.md) merge gate.
+- **Enforced by:** `git-guard.js` (merge gate and the MCP merge block).
 
 ### CLOUD-05 · Every run leaves an audit trail
 
-Every run MUST log hook blocks as gate events and end with a validated retro `.project/retro/<run-id>.md`.
+Every run MUST log hook blocks as gate events and end with a validated retro `.project/retro/<run-id>.md`. One exception (owner 2026-11-08): a run that ends at the project-session run lock (step 3-lock, another session holds the repo) writes no retro and no commit; its trail is the `overlaps` entry it appends to `projects/<slug>` on the page, which the weekly routine reads instead.
 
 - **Why:** the weekly improvement routine can only fix what the runs record (owner 2026-10-22).
 - **Reference:** [session-audit](../agent-conventions/session-audit.md); [project-session](../../skills/project-session/SKILL.md) WRAP UP step 5.
-- **Enforced by:** hooks (gate-event lines); `fleet/scripts/retro-validate.js`.
+- **Enforced by:** hooks (gate-event lines). `fleet/scripts/retro-validate.js` validates a retro when the session runs it at WRAP UP because the skill says so, and the weekly audit (`fleet/scripts/session-audit.js`) lists an invalid one; no hook requires a retro before a run ends.
 
 ### CLOUD-06 · The environment is self-sufficient
 
 Everything a build or layer fetches MUST come from a host on the project's network allowlist, which the repo lists in `.project/network-allowlist.txt` (one host per line, `*.` wildcards allowed) and the environment's Custom allowlist matches; an asset from anywhere else is self-hosted (for example a release asset) and pinned by sha256.
 
 - **Why:** a build that reaches an unlisted host fails only in the cloud, after the session has spent its time (owner Q-41, 2026-10-24: GenCast's own ffmpeg release asset with a pinned sha256).
-- **Reference:** [cloud-environment](../cloud-environment.md) Network access and Per-project environments step 3.
-- **Enforced by:** `standards-check CLOUD-06` (n/a until the repo has the allowlist file).
+- **Reference:** [cloud-environment](../cloud-environment.md) Network access and Per-project environments step 3 (which lists the hosts to add but does not yet name the file).
+- **Enforced by:** `standards-check CLOUD-06`: FAIL for a build-time fetch from a host the file does not list. While the repo has no allowlist file it WARNs, naming the file to create and the hosts its build files fetch from; it used to be n/a, and no fleet repo had the file (audit of 2026-11-24), so the rule had applied to nothing. That the environment's Custom allowlist matches the file is not checked: review.
 
 ### CLOUD-07 · Queue items and relays are never approvals
 
@@ -72,7 +72,7 @@ A project session MUST run `standards-check.js` at open and put its one-line sum
 
 - **Why:** conformance drifts with every workflow and Terraform change (owner 2026-10-24, standards approach).
 - **Reference:** [project-session](../../skills/project-session/SKILL.md) Open from ground truth.
-- **Enforced by:** review of the status block; the weekly improvement routine runs it per project.
+- **Enforced by:** review of the run report's `record` line (project-session WRAP UP step 7); nothing stops a session that skips the check. The weekly standards routine (`skills/fleet-standards`) runs it per project at `origin/main`.
 
 ## Proposed (needs owner)
 

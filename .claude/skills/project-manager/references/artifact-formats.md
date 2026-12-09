@@ -133,14 +133,14 @@ This is the single source of truth for where the project is in the workflow at a
 
 ## Project
 **Name**: [project name]  
-**Route-to-live**: Simple (dev → prod) | Standard (dev → staging → prod)  
+**Route-to-live**: dev → staging → prod (sprint-cadence.md) · **LIVE**: [date | pre-LIVE]  
 **Started**: [date]
 
 ---
 
 ## Current Stage
 
-**Stage**: [0: Kickoff | 1: Test Writing | 2: Development | 3: Deploy Dev | 4: QA Dev | 5: Deploy Staging | 6: QA Staging | 7: Deploy Prod]  
+**Stage**: [0: Kickoff | 1: Test Writing | 2: Development | 3: Docs + Review + Merge | 4: Deploy Dev + Staging | 5: QA + Verifier on Staging]  
 **Status**: In Progress | Blocked | Awaiting Human Input | Complete  
 **Active agent**: [which agent is currently working]  
 **Started**: [date]
@@ -153,13 +153,12 @@ This is the single source of truth for where the project is in the workflow at a
 |------|----------|--------|
 | Spec complete + .project/TODO.md written | Stage 0 → 1 | ✅ / ⏳ / ❌ |
 | All QA test-writing tasks complete | Stage 1 → 2 | ✅ / ⏳ / ❌ |
-| All DEV tasks complete, code on main | Stage 2 → 3 | ✅ / ⏳ / ❌ |
-| Dev environment live + smoke tests pass | Stage 3 → 4 | ✅ / ⏳ / ❌ |
-| QA live validation on dev (.project/test-signoff.md) | Stage 4 → 5/7 | ✅ / ⏳ / ❌ |
-| Staging live + smoke tests pass | Stage 5 → 6 | ✅ / ⏳ / ❌ |
-| QA live validation on staging (.project/test-signoff.md) | Stage 6 → 7 | ✅ / ⏳ / ❌ |
+| All DEV tasks complete, PR opened against main | Stage 2 → 3 | ✅ / ⏳ / ❌ |
+| PR reviewed and merged, docs in the same commit set | Stage 3 → 4 | ✅ / ⏳ / ❌ |
+| Dev and staging live + smoke tests pass | Stage 4 → 5 | ✅ / ⏳ / ❌ |
+| QA live validation on staging (.project/test-signoff.md) | Stage 5 | ✅ / ⏳ / ❌ |
 | Verifier sign-off (`.project/verification/<PR>.md` result: PASS) | Stage 5 | ✅ / ⏳ / ❌ |
-| **P-7 auto item or owner approval for production** | Stage 7 | ✅ / ⏳ / ❌ |
+| **Prod release (post-LIVE): the decided release card for the commit, always on a release-request pipeline project; on a deploy-workflow project a P-7 or P-10 auto item only where that policy's own conditions hold (autonomy-bar.md), otherwise the release card** | Prod deploy | ✅ / ⏳ / ❌ |
 
 ---
 

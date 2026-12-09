@@ -1,7 +1,8 @@
-# TEMPLATE (spec/pl1-fleet-agent-access.md v1.6.0, FA-FR-74, FA-FR-76): the dev integration suite skeleton.
+# TEMPLATE (spec/pl1-fleet-agent-access.md v1.8.2, FA-FR-74, FA-FR-76, FA-FR-79, FA-FR-84): the dev integration suite skeleton.
 # Copied to .github/workflows/dev-integration-suite.yml of an adopting repo. The `guard` and `cleanup` jobs are
 # Platform's text and are copied unchanged; the adopting project fills in the `suite` job (only its
-# steps). The `cleanup` job (v1.6.0, T-500) deletes this run's own test/dev/<sha> branch at the end, only while
+# steps, and, in v1.1.0, an `environment:` key it chooses and records in its adoption request: FA-FR-84).
+# The `guard` job's minutes step takes the scope and the cap from the trusted config (FA-FR-79). The `cleanup` job (v1.6.0, T-500) deletes this run's own test/dev/<sha> branch at the end, only while
 # it still points at this run's commit (a cloud session cannot delete a branch). `contents: write` is on that job
 # alone, and a failed delete never fails the run: the staging gate reads this run's conclusion.
 #
@@ -48,13 +49,13 @@ jobs:
             gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" | jq -c '[.[].jobs[]?]' >> "$RUNNER_TEMP/jobs.ndjson"
           done
           jq -s 'add // []' "$RUNNER_TEMP/jobs.ndjson" > "$RUNNER_TEMP/jobs.json"
-          python3 trusted/scripts/pipeline/release_gate.py minutes --jobs "$RUNNER_TEMP/jobs.json" --env suite --cap-minutes 300 --now "$now"
+          python3 trusted/scripts/pipeline/release_gate.py minutes --jobs "$RUNNER_TEMP/jobs.json" --runs "$RUNNER_TEMP/month-runs.json" --env suite --config trusted/.github/pipeline-config.json --git-dir trusted/.git --now "$now"
       - name: Fetch the dev release runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           test_sha="${GITHUB_REF#refs/heads/test/dev/}"
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?event=push&branch=release/dev/$test_sha&status=completed&per_page=100" > "$RUNNER_TEMP/release-runs.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?event=push&branch=release/dev/$test_sha&per_page=100" > "$RUNNER_TEMP/release-runs.json"
           heads=$( { printf '%s\n' "$test_sha"; jq -r '.[].workflow_runs[]?.head_sha' "$RUNNER_TEMP/release-runs.json"; } | sort -u )
           : > "$RUNNER_TEMP/commits.ndjson"
           for c in $heads; do

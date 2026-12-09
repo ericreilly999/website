@@ -9,6 +9,11 @@
 //   FLEET_LEDGER_FLUSH_MIN minutes old (default 45) it is flushed into ledger.jsonl first, so this
 //   blocks about once per 45 minutes plus at wrap-up. Ledger lines the hooks appended (source "hook")
 //   alone do not block while background agents of this session are still running.
+//   Owner decision FL-33 B (2026-11-25): when the only dirt is the ledger/state files in DEFERRABLE, the
+//   block is deferred while an agent this session launched under 30 minutes ago has not returned (inFlightAgents: the hooks'
+//   own dispatch records and usage lines, never the session's words), for at most
+//   FLEET_STOP_DEFER_MAX_MIN minutes (default and ceiling 45; 0 = no deferral) from the first deferred
+//   Stop, one window until the tree is clean; then it blocks as before. It blocks at the first Stop with nothing in flight.
 // Respects stop_hook_active, and never blocks twice for the same dirty set in one session.
 // A block carries a gate reason; runHook logs it only in a per-project session (to the pending file,
 // which is never dirt). In fleet mode the line would dirty the very file the block is about, so the
@@ -18,6 +23,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const C = require('./lib/common');
+const T = require('./lib/dispatch-tag');
 const { dispatchFile } = require('./agent-dispatch-gate');
 const ledgerHook = require('./ledger-usage');
 
@@ -91,6 +97,65 @@ function outstandingAgents(env, sessionId, ledgers) {
   return [...ids].filter((id) => !ledgerHook.existingFor(ledgers, id));
 }
 
+// ---- Deferred mid-run commit prompt (owner decision FL-33 option B, 2026-11-25) -------------------
+// The files the PM rewrites all run long. Only these defer; any other dirty path blocks as before.
+const DEFERRABLE = [LEDGER_REL, '.project/cost.jsonl', '.project/workflow-state.md', '.project/TODO.md'];
+const DEFER_MAX_MIN = 45;
+// A launched agent with no usage line counts as in flight for this long after its launch receipt. Local
+// ledgers, 5,098 subagent usage lines: median run 6.4 minutes, 87% under 30. Past it the hook cannot tell a
+// long run from an agent that will never report (38 of 2,142 launch records had no usage line), so it
+// stops counting it.
+const IN_FLIGHT_MAX_MIN = 30;
+
+/** FLEET_STOP_DEFER_MAX_MIN: minutes a deferral may last, 0 to 45 (default 45; 0 turns it off). It can only shorten. */
+function deferMinutes(env) {
+  const raw = env.FLEET_STOP_DEFER_MAX_MIN;
+  const n = Number(raw);
+  return raw !== undefined && String(raw).trim() !== '' && Number.isFinite(n) && n >= 0 && n <= DEFER_MAX_MIN ? n : DEFER_MAX_MIN;
+}
+
+/** True when every dirty entry is a modified, added or untracked DEFERRABLE file (no delete, rename or conflict). */
+function onlyDeferrable(entries) {
+  return entries.length > 0 && entries.every((l) => /^(?: M|M |MM|A |AM|\?\?) /.test(l) && DEFERRABLE.includes(l.slice(3).replace(/^"|"$/g, '')));
+}
+
+/**
+ * Agents this session launched that have not returned, from the hooks' own records only: a dispatch
+ * record that carries an `agent_id` (ledger-usage.js appends it, dated, when the Agent call came back
+ * with a launch receipt instead of a result, whatever `run_in_background` said), launched less than
+ * IN_FLIGHT_MAX_MIN minutes before `now`, with no usage line for that id yet (written when the agent's
+ * SubagentStop arrives). A record with no readable launch time, or one from the future, never counts:
+ * a missing usage line alone is not evidence that an agent is still running.
+ */
+function inFlightAgents(env, sessionId, ledgers, now) {
+  const launched = new Map(); // agent_id -> its first launch receipt
+  for (const r of C.readJsonl(dispatchFile(env, sessionId))) {
+    if (!r || typeof r.agent_id !== 'string' || !r.agent_id) continue;
+    const t = typeof r.ts === 'string' ? Date.parse(r.ts) : NaN;
+    const prev = launched.get(r.agent_id);
+    launched.set(r.agent_id, prev === undefined ? t : (Number.isFinite(prev) && Number.isFinite(t) ? Math.min(prev, t) : NaN));
+  }
+  const young = (t) => Number.isFinite(t) && t <= now && (now - t) / 60000 < IN_FLIGHT_MAX_MIN;
+  return [...launched].filter(([id, t]) => young(t) && !ledgerHook.existingFor(ledgers, id)).map(([id]) => id);
+}
+
+/**
+ * True while the block may wait. One window per dirty stretch: it starts at the first deferred Stop and
+ * is over `max` minutes later, for good. Only a clean tree (projectStop) removes it; an expired window, a
+ * returned agent or a new dispatch never starts another, so after the limit every Stop is judged as on main.
+ */
+function deferNow(env, sessionId, key, now, max) {
+  const f = memoFile(env, sessionId);
+  const memo = C.readJson(f) || {};
+  const k = `defer-${key}`;
+  if (!(k in memo)) {
+    memo[k] = now; saveMemo(f, memo);
+    return (C.readJson(f) || {})[k] === now; // a window that could not be recorded could never end: no deferral
+  }
+  const since = memo[k];
+  return Number.isFinite(since) && since <= now && (now - since) / 60000 < max;
+}
+
 /**
  * True when the only change to the ledger since HEAD is appended hook lines (`"source":"hook"`: usage,
  * QA's red_confirmed, or gate-event lines): those are committed at wrap-up and are no reason to block every turn end.
@@ -134,7 +199,7 @@ function projectStop(payload, env, ctx, pc) {
   }
   if (changed) dirty = status();
   const key = `project-${pc.slug}`;
-  if (!dirty) { forget(env, payload.session_id, key); return null; }
+  if (!dirty) { forget(env, payload.session_id, key); forget(env, payload.session_id, `defer-${key}`); return null; }
   // Hook usage lines alone pass while the session still waits on background agents (each of their
   // hand-backs ends a turn); they are committed at wrap-up. With nothing outstanding this may be the
   // last Stop (a cloud container is discarded), so the lines block once like any other dirt.
@@ -142,6 +207,11 @@ function projectStop(payload, env, ctx, pc) {
   const hookOnly = entries.every((l) => (l.startsWith(' M ') || l.startsWith('?? ')) && l.slice(3).replace(/^"|"$/g, '') === LEDGER_REL)
     && onlyHookLedgerAppends(pc.path, ctx);
   if (hookOnly && outstandingAgents(env, payload.session_id, ledgers).length) return null;
+  // FL-33 B: ledger/state files alone wait while an agent this session launched is still out, up to the limit.
+  const max = deferMinutes(env);
+  if (max > 0 && onlyDeferrable(entries)) {
+    if (inFlightAgents(env, payload.session_id, ledgers, now).length && deferNow(env, payload.session_id, key, now, max)) return null;
+  }
   if (!firstTime(env, payload.session_id, key, dirtyState(pc.path, dirty))) return null;
   const files = dirty.split(/\r?\n/).slice(0, 6).map((l) => l.slice(3)).join(', ');
   return { block: `${pc.slug}: .project/ has uncommitted changes (${files}). Commit them by explicit path and push before ending the turn `
@@ -170,11 +240,14 @@ function decide(payload, ctx = {}) {
   if (payload.hook_event_name === 'SubagentStop' && payload.agent_type === 'project-manager') {
     const metaPath = payload.agent_transcript_path ? payload.agent_transcript_path.replace(/\.jsonl$/, '.meta.json') : C.subagentFile(payload.transcript_path, payload.agent_id, 'meta.json');
     const meta = C.readJson(metaPath);
+    // The description's tag, then the gate's dispatch record (both as before), and only then the tag the
+    // gate would have read from the prompt's first line (lib/dispatch-tag.js; never without a meta.json).
     let tag = meta && C.parseTag(meta.description);
     if (!tag) {
       const rec = C.readJsonl(dispatchFile(env, payload.session_id)).reverse().find((r) => r.agent_id === payload.agent_id || (meta && r.tool_use_id === meta.toolUseId));
       if (rec) tag = { slug: rec.slug, task: rec.task };
     }
+    if (!tag) tag = T.subagentTag(meta, payload.agent_transcript_path || C.subagentFile(payload.transcript_path, payload.agent_id, 'jsonl'));
     if (!tag || tag.slug === 'fleet') return null;
     const proj = C.resolveProject(tag.slug, env);
     if (!proj || !proj.tracking || !fs.existsSync(proj.tracking)) return null;
@@ -188,5 +261,5 @@ function decide(payload, ctx = {}) {
   return null;
 }
 
-module.exports = { decide, isFleetSession };
+module.exports = { decide, isFleetSession, DEFERRABLE, IN_FLIGHT_MAX_MIN, inFlightAgents };
 if (require.main === module) C.runHook(decide, 'stop-checks');

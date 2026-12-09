@@ -24,7 +24,7 @@ Each environment's state bucket and lock table MUST live in that environment's o
 
 - **Why:** state and saved plans carry resource ids and often secret values (owner, Q-8, 2026-10-16, odds-analysis security review F16; platform ADR-0003 rule 4).
 - **Reference:** GenCast `.gitignore` (`*.tfstate`, `*.tfstate.backup`, `*.tfplan`). A saved plan's sha256 may be recorded; the file is not.
-- **Enforced by:** `standards-check IAC-03` (FAIL for a tracked file, WARN for a missing `.gitignore` pattern).
+- **Enforced by:** `standards-check IAC-03` (FAIL for a tracked file, WARN for a missing `.gitignore` pattern). The check looks for `*.tfstate` and `*.tfplan` in `.gitignore` only: a missing `*.tfstate.backup` line is not reported (a tracked `.tfstate.backup` file still FAILs). That third pattern is review only.
 
 ### IAC-04 · Stateful resources cannot be destroyed by accident
 
@@ -32,7 +32,7 @@ Every stateful resource (databases, DynamoDB tables, data buckets, file systems,
 
 - **Why:** `prevent_destroy` is plan-time only and cannot be a variable, so it must be literal in the module (FL-6 item 2, 2026-09-23; gencast ADR-015 §5; website `modules/static_site/main.tf`).
 - **Reference:** GenCast resource `lifecycle` blocks plus `scripts/deploy/destroy-guard.py`; odds-analysis RDS also sets `deletion_protection = true`, which the provider can lift before a replace, so `prevent_destroy` closes that gap.
-- **Enforced by:** `standards-check IAC-04` (WARN).
+- **Enforced by:** `standards-check IAC-04` (WARN). The check takes as a destroy guard any tracked file whose name holds `destroy-guard` or `destroy_guard` outside tests, any workflow whose text holds `terraform show -json` and the word `delete`, or a `release/prod/*` workflow that CI-01 matched against the template. It does not check that a deploy workflow runs the guard file, or that the guard runs before every apply: a file of that name excuses every unprotected resource in the repo, and that part is review only.
 
 ### IAC-05 · Environments differ only by tfvars
 
@@ -89,6 +89,14 @@ A paused project's infrastructure MUST be scaled to zero behind one Terraform fl
 - **Why:** idle infrastructure is the largest avoidable cost of a paused project (owner 2026-10-10, DrinkUp).
 - **Reference:** drinkupapp `.project/runbooks/hibernate.md`, `deploy-dev.yml` header.
 - **Enforced by:** review.
+
+### IAC-12 · Staging and prod state buckets expire old state versions
+
+Each staging and prod state bucket MUST carry one lifecycle rule that expires noncurrent object versions after 30 to 365 days (plus `abort_incomplete_multipart_upload`), and NEVER an `expiration` or delete-marker action on current objects; the first apply of the rule to an existing bucket is Tier 3 and needs that project's own owner card, because the deletion cannot be undone.
+
+- **Why:** every state write on a versioned bucket leaves the old state, secret values included, readable for ever by any principal the bucket policy lets through, and the policy's removal is the documented break-glass (gencast ADR-015 Amendment 9.1 E5, platform security review C-4; owner GC-224 A, 2026-11-01, gencast D-584).
+- **Reference:** GenCast `backend/terraform/modules/state-bootstrap/main.tf` (`aws_s3_bucket_lifecycle_configuration.state`, rule `expire-noncurrent-state-versions`, variable `noncurrent_version_expiration_days` validated `null` or 30 to 365; `envs/{staging,prod}/bootstrap` set 30, dev leaves it `null`).
+- **Enforced by:** review. Exactly one root owns the rule per environment.
 
 ## Proposed (needs owner)
 

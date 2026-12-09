@@ -2,6 +2,11 @@
 
 Append a new entry after every test cycle. Never edit past entries.
 
+The Cleanup section records every payment-provider session the cycle created (test or live) by id, even when
+its account was deleted afterwards: a later reconcile reads the provider's records, not the app's. (GenCast
+2026-11-08: a staging reconcile failed on 19 paid test top-ups whose accounts QA cleanup had removed; no cycle
+had recorded the session ids, so the reconcile window was chosen on the false premise that nothing was bought.)
+
 ---
 
 ```markdown
@@ -64,6 +69,17 @@ Append a new entry after every test cycle. Never edit past entries.
 - [ ] Tablet viewport
 - [ ] Mobile viewport
 - [ ] [Other if applicable]
+
+---
+
+### Cleanup
+
+**Test accounts created**: [emails or ids, or none]  
+**Test accounts deleted**: [emails or ids, or none]  
+**Payment sessions created**: [provider session ids, e.g. Stripe cs_test_ / cs_live_, or none]  
+**Other test data left in place**: [what and where, or none]  
+
+> Record every payment-provider session by id, test or live, even when its account was deleted afterwards.
 
 ---
 

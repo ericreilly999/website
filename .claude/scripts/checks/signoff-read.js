@@ -6,19 +6,29 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { EXIT, CheckError, runMain } = require('./lib/common');
+const { EXIT, CheckError, runMain, loadChecksConfig } = require('./lib/common');
 
 const CHECK = 'signoff-read';
 const USAGE = `
 Usage: node signoff-read.js <project-dir> <pr> [--sha <merge sha>] [--out <dir>]
+       node signoff-read.js <project-dir> release --sha <release sha> [--covers <pr>] [--out <dir>]
 
 Parses the front matter of <project-dir>/.project/verification/<pr>.md and prints it as JSON.
 --sha also requires the record's sha to match (prefix match, at least 7 characters).
+"release" reads the release record .project/verification/release-<first 8 of the release sha>.md
+(pr: release, covers: [<PR>, ...]); --sha is required and must match, and its ux-sweep and
+release-smoke checks must be pass. Any record with result PASS beside a fail check is invalid, except
+mutation-diff while the project's .project/checks.json leaves it advisory (mutation.blocking not true):
+an advisory check's fail (survivors, or not run) is recorded but never decides the result.
+--covers <pr> also requires the release record's covers list to name that PR.
 
 Exit: 0 result PASS, 1 result FAIL or record missing/invalid/sha mismatch, 2 usage.
 `;
 
 const CHECK_VALUES = new Set(['pass', 'fail', 'n/a']);
+const RELEASE_REQUIRED = ['ux-sweep', 'release-smoke']; // always run for a release record
+const COVERS = /^\[\s*\d+(\s*,\s*\d+)*\s*\]$/; // covers: [412, 419]
+const RELEASE_SHA = /^[0-9a-f]{8,40}$/i;
 
 function scalar(v) {
   const s = String(v).trim();
@@ -58,8 +68,21 @@ function parseFrontMatter(text) {
   return fm;
 }
 
-/** Validate a parsed record. Returns a list of problems (empty when valid). */
-function validate(fm, { pr, sha } = {}) {
+/**
+ * Checks that count toward `result` only when the project makes them blocking. mutation-diff is advisory unless
+ * .project/checks.json sets mutation.blocking: true (verification-checks.md, "in result when blocking").
+ */
+const ADVISORY_UNLESS_BLOCKING = { 'mutation-diff': (cfg) => cfg && cfg.mutation && cfg.mutation.blocking === true };
+
+/** The advisory checks for a project: those whose blocking switch is off. An unreadable checks.json makes none advisory (fail closed). */
+function advisoryChecks(projectDir) {
+  let cfg;
+  try { cfg = loadChecksConfig(projectDir).config; } catch { return []; }
+  return Object.entries(ADVISORY_UNLESS_BLOCKING).filter(([, isBlocking]) => !isBlocking(cfg)).map(([k]) => k);
+}
+
+/** Validate a parsed record. Returns a list of problems (empty when valid). `advisory` names checks whose fail does not bar PASS. */
+function validate(fm, { pr, sha, advisory = [] } = {}) {
   const problems = [];
   if (fm.verify !== 'signoff') problems.push('verify is not "signoff"');
   if (!['PASS', 'FAIL'].includes(fm.result)) problems.push('result is not PASS or FAIL');
@@ -68,7 +91,13 @@ function validate(fm, { pr, sha } = {}) {
   if (!fm.env) problems.push('env missing');
   if (!fm.verified_at) problems.push('verified_at missing');
   if (!fm.checks || typeof fm.checks !== 'object') problems.push('checks missing');
-  else for (const [k, v] of Object.entries(fm.checks)) if (!CHECK_VALUES.has(v)) problems.push(`checks.${k} is "${v}"`);
+  else {
+    for (const [k, v] of Object.entries(fm.checks)) if (!CHECK_VALUES.has(v)) problems.push(`checks.${k} is "${v}"`);
+    const failing = Object.entries(fm.checks).filter(([k, v]) => v === 'fail' && !advisory.includes(k)).map(([k]) => k);
+    if (fm.result === 'PASS' && failing.length) problems.push(`result is PASS but a check is fail (${failing.join(', ')})`);
+    if (pr === 'release') for (const k of RELEASE_REQUIRED) if (fm.checks[k] !== 'pass') problems.push(`release record needs checks.${k}: pass`);
+  }
+  if (pr === 'release' && !COVERS.test(String(fm.covers || ''))) problems.push('release record needs covers: [<PR>, ...]');
   if (sha) {
     const a = String(sha).toLowerCase();
     const b = String(fm.sha || '').toLowerCase();
@@ -77,17 +106,27 @@ function validate(fm, { pr, sha } = {}) {
   return problems;
 }
 
-function read(projectDir, pr, { sha } = {}) {
-  const file = path.join(path.resolve(projectDir), '.project', 'verification', `${pr}.md`);
+/** File name of a record: <pr>.md, or release-<sha8>.md for the release record of a release commit. */
+function recordName(pr, sha) {
+  return pr === 'release' ? `release-${String(sha).slice(0, 8).toLowerCase()}.md` : `${pr}.md`;
+}
+
+function read(projectDir, pr, { sha, covers } = {}) {
+  if (pr === 'release' && !RELEASE_SHA.test(sha || '')) return { exitCode: EXIT.FAIL, summary: 'release needs a sha (at least 8 hex characters)', file: null, result: null };
+  const file = path.join(path.resolve(projectDir), '.project', 'verification', recordName(pr, sha));
   if (!fs.existsSync(file)) return { exitCode: EXIT.FAIL, summary: `no sign-off record: ${file}`, file, result: null };
   const fm = parseFrontMatter(fs.readFileSync(file, 'utf8'));
   if (!fm) return { exitCode: EXIT.FAIL, summary: `no front matter in ${file}`, file, result: null };
-  const problems = validate(fm, { pr, sha });
+  const problems = validate(fm, { pr, sha, advisory: advisoryChecks(projectDir) });
   if (problems.length) return { exitCode: EXIT.FAIL, summary: `invalid sign-off record: ${problems.join('; ')}`, file, result: fm.result || null, record: fm, problems };
+  if (covers !== undefined) {
+    const listed = String(fm.covers || '').replace(/[\[\]\s]/g, '').split(',');
+    if (pr !== 'release' || !listed.includes(String(covers))) return { exitCode: EXIT.FAIL, summary: `release record does not cover PR #${covers}`, file, result: fm.result, record: fm };
+  }
   const pass = fm.result === 'PASS';
   return {
     exitCode: pass ? EXIT.PASS : EXIT.FAIL,
-    summary: `PR #${pr} ${fm.result} @ ${String(fm.sha).slice(0, 7)} (${fm.verified_at})`,
+    summary: `${pr === 'release' ? 'release' : `PR #${pr}`} ${fm.result} @ ${String(fm.sha).slice(0, 7)} (${fm.verified_at})`,
     file, result: fm.result, record: fm,
   };
 }
@@ -95,13 +134,15 @@ function read(projectDir, pr, { sha } = {}) {
 if (require.main === module) {
   runMain(CHECK, {
     usage: USAGE,
-    options: { sha: { type: 'string' }, out: { type: 'string' } },
+    options: { sha: { type: 'string' }, covers: { type: 'string' }, out: { type: 'string' } },
     run: (values, positionals) => {
       const [projectDir, pr] = positionals;
-      if (!projectDir || !/^\d+$/.test(pr || '') || positionals.length > 2) throw new CheckError('need <project-dir> <pr>', EXIT.USAGE);
-      return read(projectDir, pr, { sha: values.sha });
+      if (!projectDir || !/^(\d+|release)$/.test(pr || '') || positionals.length > 2) throw new CheckError('need <project-dir> <pr>', EXIT.USAGE);
+      if (pr === 'release' && !RELEASE_SHA.test(values.sha || '')) throw new CheckError('release needs --sha <release sha> (at least 8 hex characters)', EXIT.USAGE);
+      if (values.covers !== undefined && (pr !== 'release' || !/^\d+$/.test(values.covers))) throw new CheckError('--covers <pr> goes with release', EXIT.USAGE);
+      return read(projectDir, pr, { sha: values.sha, covers: values.covers });
     },
   });
 }
 
-module.exports = { parseFrontMatter, validate, read };
+module.exports = { parseFrontMatter, validate, read, recordName };

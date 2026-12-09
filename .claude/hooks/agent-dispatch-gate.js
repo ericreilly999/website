@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 'use strict';
-// PreToolUse on Agent (contract C3). Blocks a fleet-agent dispatch whose description lacks the
-// `[<slug>/<TASK>]` tag, and an engineer dispatch for a task with no `red_confirmed` ledger line
-// and no `no-red:<reason>` token. Records every tagged dispatch for the ledger hook.
+// PreToolUse on Agent (contract C3). Blocks a fleet-agent dispatch with no `[<slug>/<TASK>]` tag at the
+// start of its description or of the first non-blank line of its prompt (lib/dispatch-tag.js; owner
+// decision FL-33 B, 2026-11-25), and an engineer dispatch for a task with no `red_confirmed` ledger line
+// (or one for a QA row its TODO.md Depends On names) and no `no-red:<reason>` token. Records every
+// tagged dispatch for the ledger hook.
 // Rule text: docs/agent-conventions/hooks.md. Kill switch: FLEET_HOOKS=off. Each block carries a
 // `gate` reason code; runHook logs it as a gate-event line (lib/common.js GATE_REASONS).
 
 const fs = require('node:fs');
+const path = require('node:path');
 const C = require('./lib/common');
+const T = require('./lib/dispatch-tag');
 
 const RUN_ID_RE = /Run id:\**\s*`?([A-Za-z0-9][A-Za-z0-9:_.-]*)`?/;
 
@@ -37,7 +41,8 @@ function inFleetContext(payload, env, registry, ctx = {}) {
   if (payload.agent_id) {
     if (parentDispatch(payload, env)) return true;
     const meta = C.readJson(C.subagentFile(payload.transcript_path, payload.agent_id, 'meta.json'));
-    if (meta && C.parseTag(meta.description)) return true;
+    // No record (hook state lost): the tag the gate would have read, from meta.json or the subagent's prompt.
+    if (T.subagentTag(meta, C.subagentFile(payload.transcript_path, payload.agent_id, 'jsonl'))) return true;
   }
   const cwd = payload.cwd ? norm(payload.cwd) : '';
   if (!cwd) return false;
@@ -74,6 +79,60 @@ function hasRedConfirmed(ledgerFile, task) {
   return false;
 }
 
+/** T-ids in a Depends On cell, ignoring ~~struck~~ text. */
+const depIds = (text) => text.replace(/~~[^~]*~~/g, '').match(/T-\d+[a-z]?/g) || [];
+
+/** Rows of .project/TODO.md: id -> {owner, deps}. Reads both the list form (`- [ ] T-1 | QA | ...` with an
+ *  indented `Depends On:` line) and the table form (`| Status | ID | Owner | ... | Depends on | ...`; the headers `Agent` and `Depends` also count, the
+ *  canonical name winning when both are present). */
+function todoRows(raw) {
+  const rows = new Map();
+  let cols = null; let last = null; let prev = null;
+  for (const line of raw.split(/\r?\n/)) {
+    const li = line.match(/^\s*- \[[^\]]?\] (T-\d+[a-z]?) \|(?: *\(done[^|]*\|)? *([^|]+)\|/);
+    if (li) { last = { owner: li[2].trim(), deps: [] }; rows.set(li[1], last); prev = null; continue; }
+    if (line.trim().startsWith('|')) {
+      const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
+      if (cells.length && cells.every((c) => /^:?-{3,}:?$/.test(c))) {
+        // A separator row: the row above it is this table's header. A table with no Depends on column has none.
+        const low = (prev || []).map((c) => c.toLowerCase());
+        // Header aliases: `Agent` for Owner, `Depends` for Depends on (relay R-odds-analysis-20261109-2).
+        const at = (...names) => names.map((n) => low.indexOf(n)).find((i) => i >= 0) ?? -1; // canonical name first
+        const [idI, ownerI, depsI] = [at('id'), at('owner', 'agent'), at('depends on', 'depends')];
+        cols = idI >= 0 && ownerI >= 0 && depsI >= 0 ? { n: low.length, id: idI, owner: ownerI, deps: depsI } : null;
+      } else if (cols && /^T-\d+[a-z]?$/.test(cells[cols.id] || '')) {
+        // A bare `|` in a cell adds cells, so the Depends on cell is read from the left and from the right. It
+        // counts when both agree, or when exactly one of them is a plain dependency list (`T-1, T-2`, `—`);
+        // otherwise the row keeps no dependencies and the gate stays as strict as before.
+        const shift = cells.length - cols.n;
+        const l = cells[cols.deps] || ''; const r = cells[cols.deps + shift] || '';
+        const plain = (c) => /^(?:—|-|none|T-\d+[a-z]?(?:\s*(?:,|;|and|&)\s*T-\d+[a-z]?)*)$/i.test(c);
+        const dep = l === r ? l : (plain(l) !== plain(r) ? (plain(l) ? l : r) : '');
+        rows.set(cells[cols.id], { owner: cells[cols.owner] || '', deps: depIds(dep) });
+      }
+      prev = cells; last = null; continue;
+    }
+    prev = null;
+    const dep = last && line.match(/^\s+Depends On:(.*)$/i);
+    if (dep) last.deps.push(...depIds(dep[1]));
+    else if (/^\S/.test(line)) last = null;
+  }
+  return rows;
+}
+
+/** The QA rows the build row `task` names in its Depends On: QA reports RED under its own row id. */
+function redRowsOf(todoFile, task) {
+  let raw;
+  try { raw = fs.readFileSync(todoFile, 'utf8'); } catch { return []; }
+  const rows = todoRows(raw);
+  const row = rows.get(task);
+  if (!row) return [];
+  return row.deps.filter((d) => rows.has(d) && /^QA\b/i.test(rows.get(d).owner));
+}
+
+// Added to the untagged block (FL-33 B): where else the tag is read.
+const IN_PROMPT = ' The tag may instead start the first non-blank line of the prompt.';
+
 function decide(payload, ctx = {}) {
   const env = ctx.env || process.env;
   if (!['Agent', 'Task'].includes(payload.tool_name)) return null;
@@ -81,20 +140,23 @@ function decide(payload, ctx = {}) {
   const type = String(input.subagent_type || 'general-purpose').replace(/^.*:/, '');
   if (!C.FLEET_AGENT_TYPES.includes(type)) return null;
   const desc = String(input.description || '');
-  const tag = C.parseTag(desc);
+  // The description's leading tag, else the one that leads the prompt (the no-red: token below is read
+  // from the description only, as before).
+  const tag = T.dispatchTag(input);
   const registry = C.loadRegistry(env);
   const pc = C.projectContext(env);
   const alwaysEnforced = type === 'project-manager' || payload.agent_type === 'project-manager';
   if (!alwaysEnforced && !inFleetContext(payload, env, registry, ctx)) {
     // Outside the fleet nothing blocks; a tagged dispatch is still recorded for the ledger hook.
-    const known = tag && (C.KNOWN_SLUGS.includes(tag.slug) || registry.some((r) => r.slug === tag.slug));
+    // Only a description tag, as before FL-33: a prompt that starts with a tag out here writes no record.
+    const known = tag && tag.source === 'description' && (C.KNOWN_SLUGS.includes(tag.slug) || registry.some((r) => r.slug === tag.slug));
     if (known) record(payload, input, type, tag, desc, env, ctx);
     return null;
   }
   if (pc && !tag) {
     return { block: `Dispatch tag missing (${pc.slug} project session, .claude/project.json). A ${type} dispatch needs a description `
       + `that starts with [${pc.slug}/<TASK>], e.g. "[${pc.slug}/T-123] write RED tests". TASK = a task id (T-123), backlog id (B-45), `
-      + 'ritual, or adhoc for direct work with no task id. Re-issue the Agent call with the tag (contract C3).',
+      + `ritual, or adhoc for direct work with no task id. Re-issue the Agent call with the tag (contract C3).${IN_PROMPT}`,
     gate: { reason: 'untagged_dispatch', agent: type } };
   }
   if (pc && tag.slug !== pc.slug) {
@@ -105,7 +167,7 @@ function decide(payload, ctx = {}) {
     return { block: `Dispatch tag missing. A ${type} dispatch needs a description that starts with [<slug>/<TASK>], `
       + `e.g. "[gencast/T-123] write RED tests". slug = lower-case registry project (${C.KNOWN_SLUGS.join(', ')}); `
       + 'TASK = a task id (T-123), backlog id (B-45), ritual, or adhoc for direct work with no task id. '
-      + 'Re-issue the Agent call with the tag (contract C3).', gate: { reason: 'untagged_dispatch', agent: type } };
+      + `Re-issue the Agent call with the tag (contract C3).${IN_PROMPT}`, gate: { reason: 'untagged_dispatch', agent: type } };
   }
   const slugs = new Set([...C.KNOWN_SLUGS, ...registry.map((r) => r.slug), ...(pc ? [pc.slug] : [])]);
   if (!slugs.has(tag.slug)) {
@@ -118,10 +180,18 @@ function decide(payload, ctx = {}) {
       // flush's claimed copy, then the ledger: a line only moves in that direction, so a flush running
       // between the reads cannot hide it.
       const extra = [proj.pending, proj.flushing].filter(Boolean);
-      const red = extra.some((f) => hasRedConfirmed(f, tag.task) === true) ? true : hasRedConfirmed(proj.ledger, tag.task);
+      const redFor = (task) => (extra.some((f) => hasRedConfirmed(f, task) === true) ? true : hasRedConfirmed(proj.ledger, task));
+      let red = redFor(tag.task);
+      // A build row whose Depends On names QA rows is covered when every one of them has a line.
+      if (red === false && /^T-/.test(tag.task)) {
+        const todo = path.join(path.dirname(path.dirname(proj.ledger)), '.project', 'TODO.md');
+        const qa = redRowsOf(todo, tag.task);
+        if (qa.length && qa.every((d) => redFor(d) === true)) red = true; // every QA row it depends on
+      }
       if (red === false) {
         return { block: `TDD gate: no red_confirmed ledger line for ${tag.task} in ${proj.ledger}. `
           + 'Dispatch qa-engineer for the RED tests first (the ledger hook writes red_confirmed from its `RED confirmed: <task> · <N> tests` line; '
+          + 'or a red_confirmed line for a QA row this task names in its TODO.md `Depends On`; '
           + 'append the event line by hand only if that line is missing), or, if this task has no RED step, '
           + 'add one of no-red:infra, no-red:docs, no-red:refactor-covered, no-red:config, no-red:xs to the description.',
         gate: { reason: 'tdd_no_red', agent: type, slug: tag.slug, task: tag.task } };
@@ -142,9 +212,10 @@ function record(payload, input, type, tag, desc, env, ctx) {
     run_id: runId || (parent && parent.run_id) || null,
     parent_agent_id: payload.agent_id || null, background: !!input.run_in_background, model: input.model || null,
   };
+  if (tag.source === 'prompt') rec.tag_source = 'prompt'; // the tag led the prompt, not the description
   try { C.appendJsonl(dispatchFile(env, payload.session_id), rec); } catch { /* bookkeeping only */ }
   return null;
 }
 
-module.exports = { decide, hasRedConfirmed, dispatchFile, parentDispatch, inFleetContext, RUN_ID_RE, runIdFrom };
+module.exports = { decide, todoRows, hasRedConfirmed, dispatchFile, parentDispatch, inFleetContext, RUN_ID_RE, runIdFrom };
 if (require.main === module) C.runHook(decide, 'agent-dispatch-gate');

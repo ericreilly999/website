@@ -18,7 +18,7 @@ This is **distinct** from `.project/TODO.md` — TODO is the current sprint's ta
 
 Buckets force agents and stakeholders into endless arguments about whether something is "P1" or "P2" — the boundary is fuzzy and the labels are noisy. An ordered list collapses that ambiguity: every item has a specific position relative to every other item. If you can't decide whether A is #4 or #5, the cost of the wrong answer is small (one sprint of delay either way). If you can't decide whether A is P1 or P2, the cost can be high (different SLAs, different attention).
 
-The only exception: P0 production incidents (per [[sprint-cadence]] hotfix path) — these bypass normal backlog ordering entirely.
+The only exception: confirmed P0/P1 production incidents (per [[sprint-cadence]] hotfix path, P-12) — these bypass normal backlog ordering entirely.
 
 ## Ownership
 
@@ -104,7 +104,7 @@ The retro half of the weekly checkpoint (per [[sprint-cadence]]) includes:
 | Type | Use when |
 |---|---|
 | **Feature** | New user-visible capability |
-| **Bug** | Defect in existing behavior. P0 production bugs go via hotfix path, not backlog. |
+| **Bug** | Defect in existing behavior. Confirmed P0/P1 production bugs go via hotfix path, not backlog. |
 | **Tech debt** | Refactor, cleanup, or modernization with no new user-facing behavior. Justify with a reason (slowing dev, accumulating risk). |
 | **Risk** | Mitigation for a known risk (security finding, scaling concern, dependency staleness). |
 | **Infra** | New infrastructure, environment, or pipeline work that isn't directly a feature. |

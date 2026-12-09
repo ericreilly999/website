@@ -215,13 +215,13 @@ const GATE_REASONS = {
   push_chained: 'git-guard', // git push in a Bash call that also runs a git command that changes the repo (fleet-state chains excepted)
   tag_push_unapproved: 'git-guard', // tag push without FLEET_TAG_APPROVED=<decision id>
   prod_release_unapproved: 'git-guard', // git push / gh api git/refs write of release/prod/<sha> (not a prod plan request) without FLEET_PROD_RELEASE_APPROVED=<card id> equal to its Release-Card; any MCP write there
+  release_request_trailers: 'git-guard', // git push of release/<dev|staging|prod>/<sha> whose request commit has a trailer key outside Release-Root, Release-Mode, Release-Card, Release-Change-Hash, or a key twice (the Release gate's trailers refusal)
   request_branch_rename: 'git-guard', // gh api branches/<b>/rename into release/ or test/dev/ (a request branch is made by a checked push)
   branch_delete_checked_out: 'git-guard', // git branch -D of a branch checked out in a worktree
   terraform_prod: 'git-guard', // terraform/tofu apply or destroy against a prod path
   merge_no_approve: 'git-guard', // FC-14: no `Verdict: APPROVE` on the head commit
   merge_changes_requested: 'git-guard', // FC-14: the latest verdict on the head is not an approval
   merge_unverified: 'git-guard', // FC-14: the lookup failed or the PR could not be named
-  merge_protected_path: 'git-guard', // cloud merge of a claude-repo PR touching a protected path (owner-only)
   merge_mcp: 'git-guard', // a merge through an MCP merge tool (mcp__*__merge_pull_request), which FC-14 cannot check
   uncommitted_project: 'stop-checks', // per-project session Stop: .project/ uncommitted
   uncommitted_fleet_state: 'stop-checks', // fleet session Stop: fleet-state uncommitted

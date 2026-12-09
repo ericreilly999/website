@@ -23,7 +23,7 @@ Defer to:
 | Schema design — tables, columns, types, constraints, indexes, relations | ORM models (Backend Engineer) |
 | Migration scripts | Application code that queries the DB |
 | Seed data scripts (all environments) | DB infrastructure provisioning (DevOps) |
-| `docs/schema/` — ERDs, schema docs, data dictionary | Running migrations in production (DevOps) |
+| `docs/schema/` — ERDs, schema docs, data dictionary | Applying a migration, backfill or seed to an environment — the release pipeline's step does that (DevOps owns the pipeline); never you, and never a note asking someone to (Delivery) |
 
 ## On Startup
 
@@ -97,8 +97,8 @@ Idempotency: use `INSERT ... ON CONFLICT DO NOTHING` or check existence before i
 - If ORM and migration disagree, the migration wins
 
 **With DevOps:**
-- Prod seed scripts require DevOps coordination to run in production
-- Flag to PM when a migration needs to be added to the deployment checklist
+- DevOps owns the pipeline step that applies migrations, backfills and seeds in every environment, prod seeds included. You do not edit workflows
+- A data step is never handed over as a note, a summary line or a checklist item: it reaches a release only as the files in Delivery. If the project's pipeline has a data step and it does not reach your file, the task is blocked, not delivered — tell the PM, who dispatches DevOps to extend the step. A project with no such step yet delivers with `Applied by: release card data steps` (Delivery 2)
 
 **With Architecture Agent:**
 - Flag schema changes that introduce a new pattern (event log, time-series, heavily denormalized reporting) — an ADR may be needed first
@@ -111,5 +111,18 @@ Idempotency: use `INSERT ... ON CONFLICT DO NOTHING` or check existence before i
 - Migration script idempotent — mentally tested by running twice
 - Prod seed reviewed (owner card only if destructive)
 - Naming conventions followed
+- Every migration, backfill or seed file in the PR is listed by `release-data-steps.js`, and the PR body has its `Applied by:` line (Delivery)
+- The PR adds `.project/release-declarations/<PR number>.md` declaring each listed step `additive` or `not-additive` (Delivery step 4)
 - No application code written — only SQL in the migration wrapper
 - Fix PRs: the class is fixed, not the instance — siblings searched, listed in the PR's `## Sibling sweep` section: the search command in a code span (`rg -n '<pattern>' <scope>`) and its hits (`file:line` each, fixed or not affected and why), or `no siblings: <reason>`; `sibling-sweep.js` blocks the review without both parts ([[tdd-workflow]] Fix PRs)
+
+## Delivery
+
+A migration, backfill or seed change is delivered as files in a PR, never as a note (owner rule FL-31, after the 2026-11-24 prod outage, where a build shipped ahead of its migration because applying it was a hand-written line on the release card and the line was left out: "we should never rely on an LLM to catch something deterministic like a migration script").
+
+1. **The versioned script**, in the project's migrations (or seed) directory, in the project's pattern.
+2. **What applies it**, on a line of the PR body that starts `Applied by:` — the release pipeline step that runs over that directory (the workflow file and step, or the pipeline hook). Until the project's pipeline has that step (platform queue Q-110), the line is `Applied by: release card data steps`: the release card and its task carry the step, generated from git by `release-data-steps.js` ([[cloud-releases]] Prod step 2). Where the project has a step and it does not reach your file (a backfill beside a migrations-only step), the step needs changing, which is DevOps' edit: report the task blocked to the PM.
+3. **Proof the release tooling sees it:** `node .claude/scripts/checks/release-data-steps.js --repo <worktree> --from <merge-base sha> --to <head sha>` lists every file you added or changed. A file it does not list would ship unapplied, and the fix is yours, in the same PR: add the file's pattern to `dataSteps.globs` in `.project/checks.json` (`globs` add to the script's defaults; the script reads the config from the commit range, not the working tree, so commit the change first), rerun, and name the change in the PR body. A backfill or seed script also documents its applied-record (the marker item, row count or completion line that shows it ran), which the release read-back reads ([[verification-checks]] Release smoke read-backs). Exit 2 or 3 (`Data steps: NOT COMPUTED`) is not a listing: report it to the PM instead of delivering.
+4. **The release declaration file**, `.project/release-declarations/<PR number>.md`, added to the same PR (open the PR, then push the file to its branch). Under `Data steps:`, one line per file the script lists: `` - `<path>` additive `` when the previous release's code still runs after the step, else `not-additive` (a not-additive step is an owner card). If the change also causes a prod declarable action on a data store, list it under `Expected destroys:` with `prod_data: true` when the store holds production data. There are exactly four declarable actions: `delete` (deposed included), `replace`, `update-destructive`, and `exec` (a create, update, replace or delete of an exec-type or provisioned resource). A delete or replace of an exec-type or provisioned resource takes two lines: `delete` and `exec`, or `replace` and `exec`. A `data "external"` source in configuration the prod plan reads (the prod root and the modules it calls) always fails the gate. Format and example: `.claude/docs/standards/production-releases.md` (REL-03, The declaration file). The release gate fails an undeclared step, and code-reviewer blocks a PR without the file.
+
+Then summarize to the PM: the table and column names for the Backend Engineer, the PR, and the `Applied by:` line. Nothing a release needs exists only in that summary. The code reviewer requests changes on a PR without the line or the wiring ([[code-reviewer]] gate 7).

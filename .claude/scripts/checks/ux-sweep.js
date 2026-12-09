@@ -28,6 +28,9 @@ Config: .project/checks.json "ux" (schema in docs/agent-conventions/verification
   authStates {name: {storageState?: file, loginScript?: file, mustSee?: [selector], mustNotSee?: [selector]}},
   viewports (default phone 390x844, desktop 1440x900), baselineDir ({env} allowed), pixelThreshold (0.01),
   ignoreConsole [regex], ignoreAssets [regex], axeIgnore [rule id], mask [selector], settleMs (500).
+  ignoreConsole and ignoreAssets may also be {"*": [regex], <env>: [regex]} (per-env lists). A console error
+  is ignored when its text or its location URL matches ignoreConsole, or when it is Chrome's
+  "Failed to load resource ..." line and its location URL matches ignoreAssets.
 --routes filters by route name or path. --base-url overrides baseUrls[env] (local fixtures, previews).
 Writes <out>/report.json, <out>/report.md, <out>/screens/*.png (default out: <tmp>/ux-sweep-<env>-<stamp>).
 
@@ -123,7 +126,12 @@ async function sweepScreen(screen, deps, ctx) {
   const page = await context.newPage();
   const pending = [];
   page.on('console', (msg) => {
-    if (msg.type() === 'error' && !ux.matchesAny(msg.text(), cfg.ignoreConsole)) add(failures, 'console-error', msg.text().slice(0, 500));
+    if (msg.type() !== 'error') return;
+    const text = msg.text();
+    const loc = typeof msg.location === 'function' ? msg.location() : null;
+    const url = (loc && loc.url) || '';
+    if (ux.consoleIgnored({ text, url }, cfg)) return;
+    add(failures, 'console-error', (url && !text.includes(url) ? `${text} (${url})` : text).slice(0, 500));
   });
   page.on('pageerror', (err) => {
     if (!ux.matchesAny(String(err.message), cfg.ignoreConsole)) add(failures, 'page-error', String(err.message).slice(0, 500));
@@ -238,8 +246,10 @@ async function sweepScreen(screen, deps, ctx) {
 async function sweep(v) {
   const projectDir = path.resolve(v.project);
   const { config } = loadChecksConfig(projectDir, v.config);
-  const cfg = config.ux || {};
   if (!v.env) throw new CheckError('--env is required', EXIT.USAGE);
+  const cfg = { ...(config.ux || {}) };
+  cfg.ignoreConsole = ux.envPatterns(cfg.ignoreConsole, v.env);
+  cfg.ignoreAssets = ux.envPatterns(cfg.ignoreAssets, v.env);
   const baseUrl = v['base-url'] || (cfg.baseUrls || {})[v.env];
   if (!baseUrl) throw new CheckError(`no base URL for env "${v.env}" (ux.baseUrls.${v.env} or --base-url)`, EXIT.USAGE);
   let screens;

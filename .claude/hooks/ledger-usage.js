@@ -14,36 +14,79 @@
 // .claude/hooks/ledger-usage.js --flush [projectDir]` at WRAP UP, or stop-checks.js once the oldest is
 // FLEET_LEDGER_FLUSH_MIN (45) minutes old, so the uncommitted-.project/ stop block fires about once per
 // 45 minutes instead of at every turn end.
+// `tokens` is the context size at the agent's last API turn (what the Agent tool reports), so it does not
+// count turns. A line also carries `usage_version: 2` and the tokens spent across the run, summed over every
+// API response in the transcript (tokens_input, tokens_cache_write, tokens_cache_read, tokens_output, their
+// sum tokens_total, api_turns), when the transcript could be read and every validator that reads the target
+// ledger declares version 2 (lib/ledger-optional.js reads the declaration as text and never loads a file from
+// the target repo; a project that vendors an older audit-rollup.js keeps the old line). A line without
+// usage_version has only `tokens`. tokens_total is a volume, mostly cache reads, not a cost. Like tokens, the
+// sums are totals since the transcript began: last line per agent_id, never a sum.
 // A qa-engineer's SubagentStop also writes its red_confirmed event line (source "hook") when its last
 // message carries `RED confirmed: <task> · <N> tests ...`, so the TDD gate opens without a typed line.
 
 const fs = require('node:fs');
 const path = require('node:path');
 const C = require('./lib/common');
+const T = require('./lib/dispatch-tag');
 const { dispatchFile } = require('./agent-dispatch-gate');
+const { usageVersionAccepted } = require('./lib/ledger-optional');
 
-/** Totals from a subagent transcript, computed the way the Agent tool reports them:
- * tokens = the last API turn's input + cache + output tokens, tool_uses = distinct tool_use blocks,
- * minutes = first to last entry. */
+const USAGE_FIELDS = { input: 'input_tokens', cache_write: 'cache_creation_input_tokens', cache_read: 'cache_read_input_tokens', output: 'output_tokens' };
+
+/** Totals from a transcript (a subagent's, or a session's own).
+ * tokens = the last API turn's input + cache + output tokens, the way the Agent tool reports a total: the
+ * context size at that turn, not what the run spent. tool_uses = distinct tool_use blocks, minutes = first
+ * to last entry.
+ * spent = {input, cache_write, cache_read, output, total, turns}: the same four usage counts summed over
+ * every API response in the file, `total` their plain sum and `turns` the number of responses. A response
+ * is logged as one entry per content block, each with the same message id and usage, so entries are grouped
+ * by message id (else request id, else each entry alone) and a group counts once, at its largest figures.
+ * A `<synthetic>` entry (no API call, zero usage) is skipped throughout: it is not the last turn either, or a
+ * session that ends on one would record tokens 0. Only this file is read: a nested subagent has its own
+ * transcript and its own line, and turns a resumed or forked session copied from another file cannot be told
+ * apart. */
 function usageFromTranscript(file) {
   let raw;
   try { raw = fs.readFileSync(file, 'utf8'); } catch { return null; }
   let first = null; let last = null; let lastUsage = null; let model = null;
   const tools = new Set();
+  const turns = new Map();
+  let n = 0;
   for (const line of raw.split(/\r?\n/)) {
     if (!line) continue;
     let j; try { j = JSON.parse(line); } catch { continue; }
     if (j.timestamp) { if (!first) first = j.timestamp; last = j.timestamp; }
     if (j.type !== 'assistant' || !j.message) continue;
-    if (j.message.usage) lastUsage = j.message.usage;
-    if (j.message.model) model = j.message.model;
+    n += 1;
+    const real = j.message.model !== '<synthetic>';
+    if (j.message.usage && real) lastUsage = j.message.usage;
+    if (j.message.model && real) model = j.message.model;
     for (const c of j.message.content || []) if (c && c.type === 'tool_use' && c.id) tools.add(c.id);
+    if (j.message.usage && real) {
+      const key = j.message.id ? `m:${j.message.id}` : (j.requestId ? `r:${j.requestId}` : `e:${n}`);
+      const t = turns.get(key) || { input: 0, cache_write: 0, cache_read: 0, output: 0 };
+      for (const [k, field] of Object.entries(USAGE_FIELDS)) {
+        const v = j.message.usage[field];
+        if (Number.isFinite(v) && v > t[k]) t[k] = Math.round(v);
+      }
+      turns.set(key, t);
+    }
   }
   if (!lastUsage) return null;
   const u = lastUsage;
   const tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0);
   const ms = first && last ? Date.parse(last) - Date.parse(first) : 0;
-  return { tokens, tool_uses: tools.size, minutes: Math.round(ms / 6000) / 10, model };
+  const spent = { input: 0, cache_write: 0, cache_read: 0, output: 0, total: 0, turns: turns.size };
+  for (const t of turns.values()) for (const k of Object.keys(USAGE_FIELDS)) { spent[k] += t[k]; spent.total += t[k]; }
+  return { tokens, tool_uses: tools.size, minutes: Math.round(ms / 6000) / 10, model, spent };
+}
+
+/** The optional usage keys (lib/ledger-optional.js) for transcript sums, or null when there are none. */
+function spentKeys(spent) {
+  if (!spent || !spent.turns) return null;
+  return { usage_version: 2, tokens_input: spent.input, tokens_cache_write: spent.cache_write, tokens_cache_read: spent.cache_read,
+    tokens_output: spent.output, tokens_total: spent.total, api_turns: spent.turns };
 }
 
 function findDispatch(env, sessionId, { toolUseId, agentId }) {
@@ -54,7 +97,8 @@ function findDispatch(env, sessionId, { toolUseId, agentId }) {
   return null;
 }
 
-/** Dispatch facts for a subagent: the gate's record, else its meta.json description. */
+/** Dispatch facts for a subagent: the gate's record, else the tag the gate would have read
+ * (lib/dispatch-tag.js: its meta.json description, else the first line of its prompt). */
 function dispatchInfo(payload, env, agentId, toolUseId) {
   let meta = null;
   if (!toolUseId) {
@@ -64,11 +108,9 @@ function dispatchInfo(payload, env, agentId, toolUseId) {
   }
   const rec = findDispatch(env, payload.session_id, { toolUseId, agentId });
   if (rec) return rec;
-  if (meta && meta.description) {
-    const tag = C.parseTag(meta.description);
-    if (tag) return { agent: meta.agentType, slug: tag.slug, task: tag.task, run_id: null, tool_use_id: toolUseId };
-  }
-  return null;
+  if (!meta) return null; // no meta.json: no line, as before (PostToolUse reads its own tool_input in decide)
+  const tag = T.subagentTag(meta, payload.agent_transcript_path || C.subagentFile(payload.transcript_path, agentId, 'jsonl'));
+  return tag ? { agent: meta.agentType, slug: tag.slug, task: tag.task, run_id: null, tool_use_id: toolUseId } : null;
 }
 
 /** The file hook lines go to: fleet mode the ledger, a per-project session its pending file. */
@@ -138,6 +180,10 @@ function writeUsage(payload, env, now, info, agentId, usage) {
     };
     // A session's turn-end totals are its whole context so far: audit-rollup keeps the last one per run.
     if (info.cumulative) line.cumulative = true;
+    // Tokens spent across the run, when the transcript gave them and every validator that reads this ledger
+    // declares version 2 (a project's older vendored validator keeps the old line). All seven keys or none.
+    const spent = spentKeys(usage.spent);
+    if (spent && usageVersionAccepted(ledger)) Object.assign(line, spent);
     appendLine(ledger, line, env);
     return { ledger, line };
   } finally { release(); }
@@ -353,10 +399,13 @@ function decide(payload, ctx = {}) {
       return null;
     }
     const info = dispatchInfo(payload, env, r.agentId, payload.tool_use_id)
-      || (() => { const t = C.parseTag((payload.tool_input || {}).description); return t ? { agent: r.agentType, slug: t.slug, task: t.task } : null; })();
+      || (() => { const t = T.dispatchTag(payload.tool_input); return t ? { agent: r.agentType, slug: t.slug, task: t.task } : null; })();
     if (info && !info.agent) info.agent = r.agentType;
     const usage = { tokens: r.totalTokens, tool_uses: r.totalToolUseCount, minutes: Math.round((r.totalDurationMs || 0) / 6000) / 10, model: r.resolvedModel };
     if (typeof usage.tokens !== 'number') return null;
+    // The Agent tool's total is the last turn's context; the per-turn sums are only in the subagent's transcript.
+    const fromTranscript = usageFromTranscript(C.subagentFile(payload.transcript_path, r.agentId, 'jsonl'));
+    if (fromTranscript) usage.spent = fromTranscript.spent;
     writeUsage(payload, env, now, info, r.agentId, usage);
     return null;
   }

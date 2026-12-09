@@ -76,6 +76,30 @@ function matchesAny(text, patterns = []) {
   return patterns.some((p) => new RegExp(p, 'i').test(text));
 }
 
+/** An ignore list for one env. `ignoreConsole` / `ignoreAssets` may be a flat array (every env) or an
+ * object keyed by env with an optional "*" list applied everywhere: {"*": [...], "staging": [...]}.
+ * (R-gencast-20261107-3: staging withholds an asset that dev and prod serve.) */
+function envPatterns(value, env) {
+  const list = (x) => (Array.isArray(x) ? x : typeof x === 'string' ? [x] : []);
+  if (Array.isArray(value) || typeof value === 'string') return list(value);
+  if (value && typeof value === 'object') return [...list(value['*']), ...(env ? list(value[env]) : [])];
+  return [];
+}
+
+const RESOURCE_FAILURE = /^Failed to load resource\b/i;
+
+/** Whether a console error is ignored (R-gencast-20261107-3). The text is matched against ignoreConsole.
+ * The URL in msg.location() is matched against ignoreConsole too, and, only for Chrome's resource-load
+ * line ("Failed to load resource: the server responded with a status of 404 (Not Found)", which carries
+ * the URL nowhere else), against ignoreAssets. So an ignored asset's missing-file line is ignored, while a
+ * console.error() raised by a script that happens to match ignoreAssets is still reported. */
+function consoleIgnored({ text, url }, { ignoreConsole = [], ignoreAssets = [] } = {}) {
+  if (matchesAny(text, ignoreConsole)) return true;
+  if (!url) return false;
+  if (matchesAny(url, ignoreConsole)) return true;
+  return RESOURCE_FAILURE.test(text) && matchesAny(url, ignoreAssets);
+}
+
 /** Pixel-diff verdict; size changes count the non-overlapping area as changed. */
 function diffVerdict({ diffPixels, width, height, baseWidth, baseHeight, threshold }) {
   const total = Math.max(width, baseWidth) * Math.max(height, baseHeight);
@@ -108,4 +132,4 @@ function renderMarkdown(report) {
   return lines.join('\n') + '\n';
 }
 
-module.exports = { DEFAULT_VIEWPORTS, slug, normaliseRoute, isPhone, expandMatrix, joinUrl, assetProblem, matchesAny, diffVerdict, renderMarkdown };
+module.exports = { DEFAULT_VIEWPORTS, slug, normaliseRoute, isPhone, expandMatrix, joinUrl, assetProblem, matchesAny, envPatterns, consoleIgnored, diffVerdict, renderMarkdown };

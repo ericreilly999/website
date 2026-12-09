@@ -1,0 +1,40 @@
+name: request-gate
+description: >-
+  Gate a workflow started by a pushed run/<workflow>/<env>/<sha> branch (tools/request-gate v1.0.0, spec
+  pl1-fleet-agent-access 12.74.2). Refuses unless the branch form, workflow, environment, actors, branch tip and
+  ancestry on main all hold; writes the workflow, env and sha outputs only when every check passes. Holds no credential.
+inputs:
+  workflow:
+    description: The expected workflow file base name without .yml (the <workflow> of the branch).
+    required: true
+  environments:
+    description: Space-separated allow-list of environment names (1 to 8).
+    required: true
+  authorized-actors:
+    description: Space-separated GitHub logins allowed to push the request branch (1 to 32).
+    required: true
+  git-dir:
+    description: A clone of this repository with refs/remotes/origin/main and full history, checked out at main.
+    required: false
+    default: '.'
+outputs:
+  workflow:
+    description: The parsed workflow name.
+    value: ${{ steps.gate.outputs.workflow }}
+  env:
+    description: The parsed environment name.
+    value: ${{ steps.gate.outputs.env }}
+  sha:
+    description: The commit the branch points at, on main.
+    value: ${{ steps.gate.outputs.sha }}
+runs:
+  using: composite
+  steps:
+    - id: gate
+      shell: bash
+      env:
+        INPUT_WORKFLOW: ${{ inputs.workflow }}
+        INPUT_ENVIRONMENTS: ${{ inputs.environments }}
+        INPUT_AUTHORIZED_ACTORS: ${{ inputs.authorized-actors }}
+        INPUT_GIT_DIR: ${{ inputs.git-dir }}
+      run: python3 -I "$GITHUB_ACTION_PATH/request_gate.py" gate

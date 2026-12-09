@@ -63,13 +63,13 @@ When a backlog item is pulled here, Requirement Analyst decomposes it into per-s
 | Metric | Last sprint | This sprint | Delta | Notes |
 |---|---|---|---|---|
 | AI token spend | $ | $ | % | |
-| GitHub Actions minutes | / 300 (P-2 project budget) | / 300 | | |
+| GitHub Actions minutes | / cap (P-2 monthly cap, `minutes.cap_minutes`, default 300) | / cap | | |
 | AWS spend (total) | $ | $ | % | |
 | Largest single resource | [name] $ | [name] $ | | |
 
 Trajectory verdict: ON / OVER / UNDER budget. Source: Cost Analyzer run on [date].
 
-If delta > 10% → Tier 3 stop-and-ask per [[autonomy-bar]] before committing next sprint's scope.
+If projected month-end spend is over 110% of the prior month → Tier 3 stop-and-ask per [[autonomy-bar]] before committing next sprint's scope. The sprint-over-sprint delta in the table is context, not the trigger.
 
 ---
 
@@ -86,11 +86,11 @@ If delta > 10% → Tier 3 stop-and-ask per [[autonomy-bar]] before committing ne
 
 ## Release candidate tag
 
-Tag cut at sprint checkpoint, after the owner's decision (Tier 3, standard CI-13): `v0.NN.0` from SHA `[abbreviated SHA]`, decision `[id]`
+Candidate `vX.Y.Z` at SHA `[abbreviated SHA]`; prod release card `[id]` (kind `release`, one per commit, FL-26). The tag is pushed citing that card once it is decided (standard CI-13); no separate tag card.
 Soak tier: [1 / 2 / 3]
 Expected prod promotion date: [date] (post-LIVE only)
 
-[Pre-LIVE: tag is cut but not promoted. Note "pre-LIVE — staging only" here.]
+[Pre-LIVE: no card and no tag. Record the staging SHA and note "pre-LIVE — staging only" here.]
 
 ---
 
@@ -132,6 +132,6 @@ Expected prod promotion date: [date] (post-LIVE only)
 - **File location**: `.project/sprints/sprint-NN.md`. The `.project/sprints/` directory is owned by PM. Create on Stage 0; add to `.gitignore` if the project does not want sprint logs in version control (default: track them).
 - **Don't over-pad**: keep the checklist tight. The risk-surface and cost-trajectory tables are the load-bearing parts. Long retro prose belongs in `lessons-learned.md` if it is a lesson, or nowhere.
 - **The retro's value is the lessons block** (per [[lessons-learned]]), not the "what worked / what didn't" prose.
-- **Pre-LIVE sprints**: skip the prod promotion row. Tag the release candidate, but mark it "pre-LIVE — staging only." Keeps the cadence muscle exercised before the first real prod deploy.
+- **Pre-LIVE sprints**: skip the prod promotion row. Record the staging commit that would be the release candidate, marked "pre-LIVE — staging only"; no tag, since a release-candidate tag is cut only under a prod release card (FL-26).
 
 Related conventions: [[sprint-cadence]], [[lessons-learned]], [[autonomy-bar]], [[artifact-rules]].

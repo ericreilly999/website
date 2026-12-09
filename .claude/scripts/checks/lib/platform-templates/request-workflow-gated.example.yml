@@ -1,0 +1,79 @@
+# Credentialed form, implementation (spec pl1-fleet-agent-access 12.74.10 rules 2 and 3). Copy to
+# .github/workflows/<workflow>-gated.yml (here: deploy-gated.yml); the caller is request-workflow-call.example.yml.
+# The gate and every credentialed job live here, on main, so a pusher cannot drop the gate.
+#
+# Role trust (rule 3, the adopter's own IAM change): the role these jobs assume must pin the OIDC claim
+# job_workflow_ref, with StringEquals on the full value (a StringLike does not meet rule 3), to
+# <owner>/<repo>/.github/workflows/deploy-gated.yml@refs/heads/main, with aud, sub, repository_id, repository_owner_id
+# and ref pinned as well. The sub of a job with no environment is the ref form, repo:<owner>/<repo>:ref:refs/heads/run/deploy/<env>/*
+# by default (rule 3 lists the other forms), and ref is refs/heads/run/deploy/<env>/*. A trust without that
+# job_workflow_ref pin does not meet 12.74.10.
+#
+# No `inputs`, no `secrets`, and no top-level `concurrency` of its own: the caller's group (run-${{ github.ref }})
+# serialises runs per ref, and GitHub cancels a called run whose concurrency group equals its caller's group as a
+# deadlock. The `deploy` job has its own, different group (rule 10), keyed on the environment. The allow-lists below
+# are literals, so they are those of main's tip.
+#
+# No environment that a run/** ref can reach may hold a secret or be the sub of a role trust without the
+# job_workflow_ref pin (rule 1); the jobs here name no environment (rule 8).
+name: deploy-gated
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      env: ${{ steps.gate.outputs.env }}
+      sha: ${{ steps.gate.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: gate
+        uses: ./.github/actions/request-gate
+        with:
+          workflow: deploy
+          environments: dev staging
+          authorized-actors: example-bot
+  deploy:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: run-deploy-env-${{ needs.gate.outputs.env }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      # Assume the role here with aws-actions/configure-aws-credentials, pinned to a commit SHA like the checkout
+      # above. Take the per-environment role ARN from a repository variable (vars.<NAME>) or a literal here, chosen
+      # by needs.gate.outputs.env: a variable, never a secret.
+      - name: Deploy
+        env:
+          TARGET_ENV: ${{ needs.gate.outputs.env }}
+          TARGET_SHA: ${{ needs.gate.outputs.sha }}
+        run: echo "deploy $TARGET_SHA to $TARGET_ENV"
+  cleanup:
+    needs: [ gate, deploy ]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: ./.github/actions/request-cleanup

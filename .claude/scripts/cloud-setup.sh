@@ -21,8 +21,9 @@
 # <project>/.claude/aws-profiles.json if present (vendored by the sync from fleet-state; none is
 # written when the file is absent), the project's own dependencies are installed (step 3c: npm ci
 # from package-lock.json, and Playwright's chromium + headless shell when package.json depends on
-# playwright or @playwright/test, and the Python test deps from requirements-dev.txt/requirements.txt at
-# the root or one level down plus pytest and pytest-xdist; failures are logged, not fatal), and
+# playwright or @playwright/test, and the Python test deps from requirements-{dev,test}.txt and
+# requirements.txt at the root or one level down, the test-named ones two down and tests/ requirements.txt
+# two down, plus pytest and pytest-xdist; failures are logged, not fatal), and
 # Playwright is installed from the vendored checks' lockfile when FLEET_INSTALL_PLAYWRIGHT=1 or
 # .project/checks.json has a "ux" section.
 # The environment snapshot keeps all of it, so a session starts with node_modules and browsers.
@@ -104,7 +105,7 @@ if [[ "${CLAUDE_CODE_REMOTE:-}" == true && "$(readlink -f "$BESIDE")" != "$(read
   node "$DEFS/scripts/install-links.js" --home "$BESIDE" "${STATE_ARGS[@]}"
 fi
 # Cloud fleet sessions (the weekly improvement and cost routines, owner 2026-10-24): the fleet hooks in
-# the session's user settings, so git-guard's merge gate and protected-path rule apply, plus the one
+# the session's user settings, so git-guard's merge gate applies, plus the one
 # allow rule the reviewer's claude-repo merge needs (auto mode's classifier refuses merges otherwise;
 # the project repos get the same rule from their vendored settings, FC-14).
 if [[ "${CLAUDE_CODE_REMOTE:-}" == true ]]; then
@@ -129,7 +130,7 @@ This is a claude.ai/code cloud session set up by \`scripts/cloud-setup.sh\`.
 - Your local \`~/.claude/settings.json\` does not apply. Permission mode and model come from this environment.
 - Commit and push every fleet-state write (see the fleet skill, "Where things live"). Definition changes go by PR to ${OWNER}/claude.
 - GitHub: GraphQL is blocked here, so \`gh pr ...\` commands fail. Use \`gh api\` REST per \`~/.claude/docs/agent-conventions/github-api.md\` ("Cloud sessions"). Only attached repos are reachable.
-- AWS: use the profiles in \`~/.aws/config\` (\`aws configure list-profiles\`), e.g. \`aws --profile gencast-prod logs tail ...\`. When the profile map names a \`default\`, a bare \`aws ...\` (no \`--profile\`) uses that profile's role; otherwise pass \`--profile\`. Dev profiles can write; staging and prod are read-only by design. Fixes go through a PR and the normal deploy, never a direct write to staging or prod.
+- AWS: use the profiles in \`~/.aws/config\` (\`aws configure list-profiles\`), e.g. \`aws --profile gencast-prod logs tail ...\`. Always pass \`--profile\`: the session's \`AWS_ACCESS_KEY_ID\`/\`AWS_SECRET_ACCESS_KEY\` (the hub user's keys, kept for the cost hosts) beat \`AWS_PROFILE\` and the \`[default]\` profile, so a bare \`aws ...\` or an \`AWS_PROFILE=<p>\` tool runs as the hub user and fails (\`UnrecognizedClientException\`, invalid token). A tool or SDK that only reads \`AWS_PROFILE\` runs under \`env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN AWS_PROFILE=<p> ...\`. Dev profiles can write; staging and prod are read-only by design. Fixes go through a PR and the normal deploy, never a direct write to staging or prod.
 - AWS identity: \`aws sts get-caller-identity\` (with or without \`--profile\`) always shows the base IAM user (\`fleet-cloud-agent\`, or \`fleet-cloud-<slug>\` in a project environment), because the agent proxy re-signs every STS request with the network secret. To confirm a role works, make a non-STS call, e.g. \`aws --profile <p> s3api list-buckets --max-items 1\` or another read the role allows.
 - Setup log: \`${SETUP_LOG}\` holds this script's output (the platform's \`/tmp/env-manager.log\` only records that the init script ran).
 EOF
@@ -201,17 +202,22 @@ const bad = (why) => { console.error(`[fleet-setup] ERROR: ${map}: ${why}; no aw
 if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(String(m.region))) bad(`bad region ${JSON.stringify(m.region)}`);
 for (const [name, p] of Object.entries(m.profiles || {})) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || !/^\d{12}$/.test(String(p && p.account)) || !/^[A-Za-z0-9+=,.@_/-]+$/.test(String(p && p.role))) bad(`bad profile row ${JSON.stringify(name)}`);
+  // Optional "session": the role session name sent to STS instead of the profile key (a trailing "-" gets the
+  // per-session suffix from aws-proxy-assume.js; a role's trust policy may require a prefix such as "ro-").
+  if (p.session !== undefined && !(typeof p.session === 'string' && /^[A-Za-z0-9_+=,.@-]{1,60}$/.test(p.session))) bad(`profile ${JSON.stringify(name)}: bad session ${JSON.stringify(p.session)} (1 to 60 characters of A-Za-z0-9_+=,.@-)`);
 }
 // Optional "default": one of the profiles, also written as [default] so a bare `aws ...` uses it.
 if ('default' in m && (typeof m.default !== 'string' || !Object.prototype.hasOwnProperty.call(m.profiles || {}, m.default))) bad(`default ${JSON.stringify(m.default)} is not one of the profiles`);
-const section = (head, name, p) => `\n[${head}]\nregion = ${m.region}\ncredential_process = node ${helper} arn:aws:iam::${p.account}:role/${p.role} ${name}\n`;
+const section = (head, name, p) => `\n[${head}]\nregion = ${m.region}\ncredential_process = node ${helper} arn:aws:iam::${p.account}:role/${p.role} ${p.session === undefined ? name : p.session}\n`;
 let t = `# Generated by cloud-setup.sh from ${map}. Do not edit; change the map in fleet-state (and re-sync a project).\n`;
 for (const [name, p] of Object.entries(m.profiles || {})) t += section(`profile ${name}`, name, p);
 if (m.default) t += section('default', m.default, m.profiles[m.default]);
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, t);
 console.log(`[fleet-setup] aws profiles: ${Object.keys(m.profiles).join(', ')}`);
-if (m.default) console.log(`[fleet-setup] aws default profile: ${m.default} (a bare aws command uses it)`);
+if (m.default) console.log(`[fleet-setup] aws default profile: ${m.default} (a bare aws command uses it only while AWS_ACCESS_KEY_ID is unset)`);
+if (process.env.AWS_ACCESS_KEY_ID) console.log('[fleet-setup] aws WARN: AWS_ACCESS_KEY_ID is set in this environment and beats AWS_PROFILE and [default]; '
+  + 'pass --profile, or run AWS_PROFILE-only tools under env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN');
 console.log('[fleet-setup] aws note: sts get-caller-identity always shows the base IAM user (the proxy re-signs STS calls); '
   + 'check a role with a non-STS read, e.g. aws --profile <p> s3api list-buckets --max-items 1');
 JS
@@ -242,14 +248,22 @@ if [[ -z "$DEFS" && -n "$PROJECT_ROOT" && "${FLEET_SKIP_PROJECT_DEPS:-0}" != 1 ]
       log "WARN: playwright install failed in $PROJECT_ROOT (allow cdn.playwright.dev and playwright.download.prss.microsoft.com); browser tests fail until it is run by hand"
     fi
   fi
-  # Python test deps (cloud run 3: a backend/ pytest suite had no pytest): every requirements-dev.txt
-  # and requirements.txt at the root or one directory down, then pytest and pytest-xdist. --user (not in a
+  # Python test deps (cloud run 3: a backend/ pytest suite had no pytest): every requirements-dev.txt,
+  # requirements-test.txt and requirements.txt at the root or one directory down, the test-named ones two
+  # down, and requirements.txt in a tests/ directory two down (2026-10-25: gencast keeps its test deps in
+  # backend/tests/requirements-test.txt and platform in tests/agent-browser/requirements.txt, so neither
+  # got pytest or PyYAML), then pytest and pytest-xdist. --user (not in a
   # virtualenv), retried with --break-system-packages on an externally managed Python. Nothing to do
   # without a requirements file.
   if [[ "${FLEET_INSTALL_PY:-1}" != 0 ]]; then
     PY_REQS=()
-    for f in "$PROJECT_ROOT"/requirements-dev.txt "$PROJECT_ROOT"/requirements.txt "$PROJECT_ROOT"/*/requirements-dev.txt "$PROJECT_ROOT"/*/requirements.txt; do
-      [[ -f "$f" && "$f" != */node_modules/* ]] && PY_REQS+=("$f")
+    for f in "$PROJECT_ROOT"/requirements-dev.txt "$PROJECT_ROOT"/requirements-test.txt "$PROJECT_ROOT"/requirements.txt \
+      "$PROJECT_ROOT"/*/requirements-dev.txt "$PROJECT_ROOT"/*/requirements-test.txt "$PROJECT_ROOT"/*/requirements.txt \
+      "$PROJECT_ROOT"/*/*/requirements-dev.txt "$PROJECT_ROOT"/*/*/requirements-test.txt \
+      "$PROJECT_ROOT"/*/tests/requirements.txt "$PROJECT_ROOT"/tests/*/requirements.txt; do
+      [[ -f "$f" && "$f" != */node_modules/* ]] || continue
+      seen=0; for g in "${PY_REQS[@]+"${PY_REQS[@]}"}"; do [[ "$g" == "$f" ]] && seen=1; done
+      (( seen )) || PY_REQS+=("$f")
     done
     if (( ${#PY_REQS[@]} )) && ! command -v python3 >/dev/null; then
       log "WARN: python3 not on PATH; python deps skipped"

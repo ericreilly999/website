@@ -1,0 +1,18 @@
+# Credentialed form, caller (spec pl1-fleet-agent-access 12.74.10 rule 2). Copy to .github/workflows/<workflow>.yml
+# (here: deploy) with request-workflow-gated.example.yml as .github/workflows/<workflow>-gated.yml. Replace
+# __REPOSITORY__ with <owner>/<repo>. The caller only calls the gated file on main; it never uses the local ./ form,
+# which would run the pushed commit's copy. No `with:` and no `secrets:` here.
+name: deploy
+on:
+  push:
+    branches: [ 'run/deploy/*/*' ]
+permissions: {}
+concurrency:
+  group: run-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  call:
+    uses: __REPOSITORY__/.github/workflows/deploy-gated.yml@main
+    permissions:
+      contents: write
+      id-token: write

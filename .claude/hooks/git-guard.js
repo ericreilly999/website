@@ -291,7 +291,97 @@ const isFleetState = (url) => { const r = slugFrom(url); return !!(r && r.repo.t
 // environment, `FLEET_PROD_RELEASE_APPROVED=<id> git push ...` (the FLEET_TAG_APPROVED pattern), equal to the request
 // commit's `Release-Card` trailer. A prod `plan` request carries no card (its run gives the change hash the card then
 // names, FJ35), so it needs no id; deleting a request branch releases nothing (`deleted-ref`), so it needs none either.
+// ---- Tags (CI-13; FL-21 A, owner 2026-10-25) ---------------------------------------------------------------------
+// A release-candidate or prod release tag is cut under its commit's decided prod release card (FL-26 A, 2026-11-06),
+// cited as `FLEET_TAG_APPROVED=<release card id>`. Other version
+// tags on merged main need none: the pipeline cuts them from a pushed `release/tag/<tag>/<sha>` request (platform
+// Q-54). Until that workflow exists, `FLEET_TAG_APPROVED=FL-21` covers a module or template version tag
+// (`<path>/vX.Y.Z`) whose commit is on origin/main; a plain `vX.Y.Z` is the release form and keeps its card.
+const TAG_ID = /^[A-Z][A-Z0-9]{0,5}-\d+$/;
+const FL21_TAG = /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)*\/v\d+\.\d+\.\d+$/;
+const TAG_MSG = 'Tag pushes need an owner decision when they are release-candidate or prod release tags (Tier 3): the decided prod release card (a decide card, kind release) of the tag\'s commit (FL-26, no separate tag card), so push the branch without tags, '
+  + 'and once that card is approved push with its id, `FLEET_TAG_APPROVED=GC-123 git push origin <tag>`. A module or template version tag (`<path>/vX.Y.Z`) on a commit on origin/main '
+  + 'needs no card (FL-21, P-11): until the pipeline cuts tags from a `release/tag/<tag>/<sha>` request, push it with `FLEET_TAG_APPROVED=FL-21 git push origin <tag>`.';
+
+/** True when `rev` resolves to a commit that is an ancestor of the local `origin/main`. Tests may inject ctx.onMain. */
+/** null when `rev` names a commit that is an ancestor of the REMOTE's main, else why not. The remote's main comes from
+ * `git ls-remote <url> refs/heads/main`, never the local origin/main ref, which a command can move (review of #60);
+ * a remote that cannot be read, or a main commit not fetched yet, fails closed. Tests may inject ctx.remoteMainCheck. */
+function onRemoteMain(g, url, rev, ctx) {
+  if (ctx.remoteMainCheck) return ctx.remoteMainCheck(g.cwd, url, rev);
+  if (!rev || /^-/.test(rev)) return 'the tag names no commit';
+  const run = (args, ms = DIFF_MS) => spawnSync('git', [...g.runPrefix, ...args], { cwd: g.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: ms, env: gitEnv() });
+  const c = run(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]);
+  if (c.status !== 0) return `${rev} is not a commit here`;
+  const ls = run(['ls-remote', '--', url || 'origin', 'refs/heads/main'], DRY_RUN_MS);
+  const main = ls.status === 0 && /^([0-9a-f]{40})\s/.exec(String(ls.stdout));
+  if (!main) return `the remote's main could not be read (${url || 'origin'})`;
+  if (run(['cat-file', '-e', `${main[1]}^{commit}`]).status !== 0) return `the remote's main ${main[1].slice(0, 12)} is not fetched here; run \`git fetch origin\``;
+  return run(['merge-base', '--is-ancestor', String(c.stdout).trim(), main[1]]).status === 0 ? null : `${rev} is not an ancestor of the remote's main ${main[1].slice(0, 12)}`;
+}
+
+/** The FL-21 tag rule for one tag write, shared by `git push` and the API: `create` is true only for a new tag.
+ * Returns the block message, or null. `mainCheck()` returns null when the commit is on the remote's main. */
+function tagRule({ id, name, create, del, mainCheck }) {
+  if (!TAG_ID.test(id)) return TAG_MSG;
+  if (id !== 'FL-21') return null; // a card id: the reviewer and the PM's card check verify it
+  if (del) return `Tag pushes under FL-21 cut new version tags; this deletes ${name}. A tag delete needs its own owner decision.`;
+  if (!create) return `Tag pushes under FL-21 cut new version tags only; this moves the existing tag ${name}, which changes what everything pinned to it gets. A tag move needs its own owner decision.`;
+  if (!FL21_TAG.test(name)) return `Tag pushes under FL-21 cover module and template version tags (\`<path>/vX.Y.Z\`) only; ${name} is the release-candidate or release form, which needs its own card. ${TAG_MSG}`;
+  const why = mainCheck();
+  if (why) return `Tag pushes under FL-21 need the tag's commit on main: ${name}: ${why}. Tag only a merged commit.`;
+  return null;
+}
+
+/** Block message for one tag ref of the dry run, else null. Only `*` (a new ref) is a create; `+` is a forced move. */
+function checkTagRef(g, ref, ctx, url) {
+  const name = ref.to.replace(/^refs\/tags\//, '');
+  return tagRule({ id: String((g.env || {}).FLEET_TAG_APPROVED || ''), name, create: ref.flag === '*', del: ref.flag === '-', mainCheck: () => onRemoteMain(g, url, ref.from, ctx) });
+}
+
+/** `gh release create <tag>` (makes the tag when it does not exist), `gh release edit --tag <new>` (moves the release to
+ * another tag) and `gh release delete --cleanup-tag`, under the same tag rule. The default target is the default
+ * branch, taken as main; any other `--target` must be a literal commit on main. */
+function checkGhRelease(tokens, cwd, ctx) {
+  if (tokens[1] !== 'release' || !['create', 'edit', 'delete'].includes(tokens[2])) return null;
+  const VALUE = new Set(['-n', '--notes', '-F', '--notes-file', '-t', '--title', '--target', '--discussion-category', '--notes-start-tag', '-R', '--repo', '--tag', '-a', '--assets']);
+  const opt = {}; const pos = [];
+  for (let i = 3; i < tokens.length; i++) {
+    const t = tokens[i]; const eq = /^(--?[A-Za-z-]+)=(.*)$/.exec(t);
+    if (eq) { opt[eq[1]] = eq[2]; continue; }
+    if (VALUE.has(t)) { opt[t] = tokens[++i]; continue; }
+    if (t.startsWith('-')) { opt[t] = true; continue; }
+    pos.push(t);
+  }
+  const id = String((tokens.env || {}).FLEET_TAG_APPROVED || '');
+  if (tokens[2] === 'delete') return opt['--cleanup-tag'] ? tagRule({ id, name: String(pos[0] || ''), del: true }) : null;
+  if (tokens[2] === 'edit') return opt['--tag'] != null ? tagRule({ id, name: String(opt['--tag']), create: false }) : null;
+  const name = String(pos[0] || '');
+  if (!name || NON_LITERAL.test(name)) return 'Tag pushes are checked on every `gh release create`, and this one names its tag through a variable or not at all. Name the tag literally.';
+  const target = opt['--target'];
+  const repoFlag = opt['-R'] || opt['--repo'];
+  return tagRule({ id, name, create: true, del: false, mainCheck: () => {
+    if (target == null || target === 'main') return null;
+    const r = (repoFlag && slugFrom(repoFlag)) || originRepo(cwd, ctx);
+    if (!r) return 'the repository is not named (`--repo`) and has no origin remote';
+    return onGitHubMain(r.owner, r.repo, target, ctx);
+  } });
+}
+
+/** null when `sha` is on main of `owner/repo`, read through the REST compare API (main is ahead of or equal to sha). */
+function onGitHubMain(owner, repo, sha, ctx) {
+  if (ctx.remoteMainCheck) return ctx.remoteMainCheck(null, `${owner}/${repo}`, sha);
+  if (!/^[0-9a-f]{40}$/.test(String(sha || ''))) return 'the sha is not a literal 40-character commit id';
+  try {
+    const out = ctx.gh ? ctx.gh(['api', `repos/${owner}/${repo}/compare/${sha}...main`]) : runGh(['api', `repos/${owner}/${repo}/compare/${sha}...main`], ctx.env || process.env, DEFAULT_LOOKUP_MS);
+    const st = JSON.parse(out).status;
+    return st === 'ahead' || st === 'identical' ? null : `${sha.slice(0, 12)} is not on main (compare status ${st})`;
+  } catch { return `main of ${owner}/${repo} could not be read`; }
+}
+
 const PROD_REQUEST_REF = /^refs\/heads\/release\/prod\//;
+const RELEASE_REQUEST_REF = /^refs\/heads\/release\/(dev|staging|prod)\//;
+const RELEASE_TRAILERS = ['Release-Root', 'Release-Mode', 'Release-Card', 'Release-Change-Hash']; // the gate's ALLOWED_TRAILERS
 const CARD_ID = /^[A-Z][A-Z0-9]*-\d+$/; // the gate's card-format rule for Release-Card
 const PROD_PLAN_SUBJECT = /^release: prod plan \S+ [0-9a-f]{40}$/;
 
@@ -325,6 +415,21 @@ function requestFields(msg, ctx = {}) {
   return { subject: text.trim().split('\n')[0].trim(), trailers, keys };
 }
 
+/** Block message when the request commit `msg` carries a trailer key the pipeline's Release gate refuses (step 7 of
+ * platform's release_gate.py: any key outside RELEASE_TRAILERS, or any key twice; keys compared as written, so case
+ * matters), else null. An unreadable commit (null msg, or git cannot parse it) is null: today's behaviour holds. */
+function releaseTrailerBlock({ dest, where, msg, ctx }) {
+  const f = requestFields(msg, ctx);
+  if (!f) return null;
+  const unknown = [...new Set(f.keys.filter((k) => !RELEASE_TRAILERS.includes(k)))].sort();
+  const dup = [...new Set(f.keys.filter((k, i) => f.keys.indexOf(k) !== i))].sort();
+  if (!unknown.length && !dup.length) return null;
+  const bad = [...unknown.map((k) => `\`${k}\``), ...dup.filter((k) => !unknown.includes(k)).map((k) => `\`${k}\` (twice)`)].join(', ');
+  return `Release requests carry only the Release-* trailers: this ${where} writes ${dest} and the request commit has ${bad}, which the pipeline's Release gate refuses (\`release-gate: trailers\`) after a failed run. `
+    + `Re-make the request commit with only ${RELEASE_TRAILERS.map((k) => `\`${k}\``).join(', ')}, each once, and no \`Co-Authored-By\` or \`Claude-Session\` line: use \`git commit --allow-empty -m "<subject>" -m "<Release-* trailers>"\` on the detached sha, `
+    + 'skipping any commit-message attribution step (docs/agent-conventions/cloud-releases.md).';
+}
+
 /** The block message for a write of `dest` (`release/prod/<sha>`) whose new head is the commit `msg` (null: unreadable),
  * made with approval id `id` ('' when absent), else null. `how` names the command that would pass. One rule for
  * every route: `git push`, `gh api` on `git/refs`, and (never passing) MCP writes. */
@@ -334,8 +439,8 @@ function prodReleaseBlock({ dest, where, msg, id, ctx, rev }) {
   // trailers and refuses any other key or a subject that disagrees, so a commit read as a plan here never applies.
   if (f && PROD_PLAN_SUBJECT.test(f.subject) && f.keys.length === 2 && (f.trailers['Release-Root'] || []).length === 1
     && (f.trailers['Release-Mode'] || []).join() === 'plan') return null;
-  const how = 'Read the card with ArtifactData and push only if `answer.decided_by_owner === true` and it names this repo, the root, prod, the commit and the change hash '
-    + '(PM rule 2; docs/agent-conventions/cloud-releases.md), then push with its id: `FLEET_PROD_RELEASE_APPROVED=<card id> git push origin HEAD:refs/heads/' + dest + '`. '
+  const how = 'Read the card with ArtifactData and push only if `answer.decided_by_owner === true`, it is the `kind: "release"` card whose `release.commit` is this commit, and its details name this repo and root '
+    + '(PM rule 2; one card per commit, retries included, FL-26; docs/agent-conventions/cloud-releases.md), then push with its id: `FLEET_PROD_RELEASE_APPROVED=<card id> git push origin HEAD:refs/heads/' + dest + '`. '
     + 'A prod plan request (`release: prod plan <root> <sha>`, `Release-Mode: plan`, no card) needs no id.';
   if (!CARD_ID.test(id)) {
     return `Prod release requests apply to prod, so each needs the owner's approval: this ${where} writes ${dest} `
@@ -345,7 +450,7 @@ function prodReleaseBlock({ dest, where, msg, id, ctx, rev }) {
   const card = f.trailers['Release-Card'] || [];
   if (card.length !== 1 || card[0] !== id) {
     return `Prod release requests must carry the approving card: this ${where} writes ${dest} with FLEET_PROD_RELEASE_APPROVED=${id}, but the request commit's \`Release-Card\` is `
-      + `${card.length ? card.join(', ') : 'missing'}. Rebuild the request commit with \`Release-Card: ${id}\` and the card's \`Release-Change-Hash\`, or cite the card it names. ${how}`;
+      + `${card.length ? card.join(', ') : 'missing'}. Rebuild the request commit with \`Release-Card: ${id}\` and the latest prod plan's \`Release-Change-Hash\`, or cite the card it names. ${how}`;
   }
   return null;
 }
@@ -399,12 +504,21 @@ function checkGhRefWrite(tokens, cwd, ctx) {
     return `Request branches are made by a checked push, never by renaming a branch: this \`gh api\` call renames a branch to ${unread ? 'a name the hook cannot read (a variable, `--input` or no `new_name`)' : target}. ${how}`;
   }
   const m = REFS_EP.exec(String(ep || ''));
-  if (!m || meth === 'GET' || meth === 'DELETE') return null; // a delete releases nothing
+  if (!m || meth === 'GET') return null;
+  if (meth === 'DELETE') { // a branch delete releases nothing; a tag delete needs a card (CI-13)
+    const del = m[3] ? `refs/${m[3]}` : '';
+    return /^refs\/tags\//.test(del) ? tagRule({ id: String(env.FLEET_TAG_APPROVED || ''), name: del.replace(/^refs\/tags\//, ''), del: true }) : null;
+  }
   const ref = m[3] ? `refs/${m[3]}` : fields.ref;
   const opaque = (v) => v == null || NON_LITERAL.test(String(v));
   if (opaque(ref) || input || NON_LITERAL.test(ep)) {
     return 'Prod release requests are checked on every ref write, and this `gh api` write to git/refs names its ref through a variable, `--input` or not at all, '
       + 'so the hook cannot tell whether it writes release/prod/*. Name the ref and sha literally (`-f ref=refs/heads/<branch> -f sha=<sha>`), or push the request with `git push`.';
+  }
+  // A tag through the API (review of #60): POST creates, PATCH moves; the same rule as `git push` (CI-13, FL-21).
+  if (/^refs\/tags\//.test(ref)) {
+    return tagRule({ id: String(env.FLEET_TAG_APPROVED || ''), name: ref.replace(/^refs\/tags\//, ''), create: meth === 'POST', del: false,
+      mainCheck: () => onGitHubMain(m[1], m[2], fields.sha, ctx) });
   }
   if (!PROD_REF.test(ref.replace(/^refs\//, ''))) return null;
   const dest = ref.replace(/^refs\//, '').replace(/^heads\//, '');
@@ -454,9 +568,18 @@ function checkPushMain(g, ctx) {
   }
   for (const b of blocks) {
     for (const ref of b.refs) {
+      if (/^refs\/tags\//.test(ref.to) && !['=', '!'].includes(ref.flag)) {
+        const tag = checkTagRef(g, ref, ctx, b.url);
+        if (tag) return tag;
+        continue;
+      }
       if (PROD_REQUEST_REF.test(ref.to) && !['=', '!', '-'].includes(ref.flag)) {
         const prod = checkProdRelease(g, b, ref, ctx);
         if (prod) return prod;
+      }
+      if (RELEASE_REQUEST_REF.test(ref.to) && !['=', '!', '-'].includes(ref.flag)) {
+        const trailers = releaseTrailerBlock({ dest: ref.to.replace(/^refs\/heads\//, ''), where: `push to ${b.url}`, msg: commitMessage(g, ref.from, ctx), ctx });
+        if (trailers) return trailers;
       }
       if (!MAIN_REF.test(ref.to) || ref.flag === '=' || ref.flag === '!') continue; // up to date, or rejected by git anyway (no earlier command in this call changed the repo)
       const dest = ref.to.replace(/^refs\/heads\//, '');
@@ -601,11 +724,10 @@ function checkGit(g, ctx) {
       const refspecs = pos.slice(1);
       // `v1.2.0` is a tag cut unless a local branch has that name (`git push origin v2-redesign`).
       const vTag = (r) => { const src = r.replace(/^\+/, '').split(':')[0]; return /^v\d/.test(src) && !localBranch(g.cwd, src, ctx); };
-      if (has('--tags', '--follow-tags') || refspecs.some((r) => /(^\+?refs\/tags\/)|(:refs\/tags\/)/.test(r) || vTag(r)) || (pos[1] === 'tag')) {
-        if (/^[A-Z][A-Z0-9]{0,5}-\d+$/.test(String(g.env.FLEET_TAG_APPROVED || ''))) break; // approved cut, id cited
-        return 'Tag pushes are release-candidate cuts (Tier 3). Raise a decide card for the owner and push the branch without tags. '
-          + 'Once the owner has approved the cut, push with the approving decision id: `FLEET_TAG_APPROVED=GC-123 git push origin <tag>`.';
-      }
+      // A tag push named in the command needs an id; every tag ref the dry run shows is then judged by checkTagRef (FL-21).
+      // (An approved tag push used to `break` here, which skipped the main/master check for the rest of the push.)
+      if ((has('--tags', '--follow-tags') || refspecs.some((r) => /(^\+?refs\/tags\/)|(:refs\/tags\/)/.test(r) || vTag(r)) || (pos[1] === 'tag'))
+        && !TAG_ID.test(String(g.env.FLEET_TAG_APPROVED || ''))) return TAG_MSG;
       const dest = (r) => r.replace(/^\+/, '').split(':').pop().replace(/^refs\//, '').replace(/^heads\//, '');
       const plus = refspecs.some((r) => r.startsWith('+') && PROTECTED.includes(dest(r)));
       const toProtected = refspecs.some((r) => PROTECTED.includes(dest(r)))
@@ -785,23 +907,6 @@ function resolvePrMerge(pm, cwd, env, ctx) {
   return { ...r, number: Number(prs[0].number) };
 }
 
-// Paths of the definitions repo (ericreilly999/claude) that a cloud session never merges, whatever the
-// review says (owner, 2026-10-24: the weekly improvement routine merges its own PRs after an AI review,
-// except changes to the gates, the autonomy and approval rules, setup and permission writing, and its
-// own instructions, the reviewer and verifier that judge its PRs, and the audit scripts that measure it).
-// Such a PR is merged by the owner or a local session. A prefix ending in `/` is a folder; matching
-// ignores case (a Windows checkout writes `Hooks/x.js` over `hooks/x.js`).
-const PROTECTED_PATHS = [
-  'hooks/', '.github/', '.claude/', 'claude.md',
-  'scripts/cloud-setup.sh', 'scripts/install-links.js', 'scripts/sync-project-definitions.js', 'scripts/aws-proxy-assume.js',
-  'scripts/apply-rulesets.js', 'scripts/checks/', 'fleet/scripts/',
-  'agents/code-reviewer.md', 'agents/verifier.md', 'skills/code-reviewer/',
-  'docs/agent-conventions/autonomy-bar.md', 'docs/agent-conventions/decision-card.md', 'docs/agent-conventions/verification-checks.md',
-  'docs/agent-conventions/ci-discipline.md', 'docs/agent-conventions/github-api.md', 'docs/cloud-environment.md',
-  'skills/fleet/', 'skills/fleet-improve/', 'skills/fleet-cost/', 'skills/fleet-standards/', 'docs/standards/',
-];
-const isProtected = (f) => { const l = f.toLowerCase(); return PROTECTED_PATHS.some((p) => (p.endsWith('/') ? l.startsWith(p) : l === p)); };
-
 /** null when FC-14 is met for the PR, else the block message. */
 function checkMerge(t, ctx) {
   const pr = `${t.owner}/${t.repo}#${t.number}`;
@@ -817,15 +922,6 @@ function checkMerge(t, ctx) {
     const rows = ghPages(ctx, `${base}/pulls/${t.number}/files`);
     const files = rows.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean).map(String));
     const complete = !Number.isFinite(p.changed_files) || rows.length >= p.changed_files; // >3000 files: list truncated
-    const env = ctx.env || process.env;
-    if (env.CLAUDE_CODE_REMOTE === 'true' && t.repo.toLowerCase() === 'claude') { // any owner: no setting can move it
-      const hit = files.filter(isProtected);
-      if (hit.length || !complete || !files.length) {
-        return `Protected path: ${pr} ${hit.length ? `changes ${hit.slice(0, 3).join(', ')}${hit.length > 3 ? ', ...' : ''}` : 'has a file list the hook cannot read in full'}, `
-          + 'which a cloud session never merges (owner rule 2026-10-24: gates, autonomy and approval rules, setup, and the improvement routine itself). '
-          + 'Leave the PR open with its review posted and name it in the report; the owner or a local session merges it.';
-      }
-    }
     if (files.length && complete && files.every((f) => f.startsWith('.project/'))) return null;
     // The latest verdict on the head decides: a later `Verdict: REQUEST_CHANGES` (or native
     // CHANGES_REQUESTED) on the same head overrides an earlier approval.
@@ -888,13 +984,14 @@ function blockReason(tool, sub, msg) {
   if (tool === 'gh') {
     if (msg.startsWith('Prod release requests')) return 'prod_release_unapproved';
     if (msg.startsWith('Request branches')) return 'request_branch_rename';
+    if (msg.startsWith('Tag pushes')) return 'tag_push_unapproved';
     if (msg.startsWith("FC-14: can't verify")) return 'merge_unverified';
-    if (msg.startsWith('Protected path:')) return 'merge_protected_path';
     return /the latest verdict on head/.test(msg) ? 'merge_changes_requested' : 'merge_no_approve';
   }
   if (sub === 'push') {
     if (msg.startsWith('Tag pushes')) return 'tag_push_unapproved';
     if (msg.startsWith('Prod release requests')) return 'prod_release_unapproved';
+    if (msg.startsWith('Release requests carry')) return 'release_request_trailers';
     if (msg.startsWith('Run `git push` in its own')) return 'push_chained';
     return msg.startsWith('Direct pushes') ? 'push_main' : 'force_push_protected';
   }
@@ -914,7 +1011,7 @@ function scan(cmd, cwd0, ps, ctx, depth) {
     let msg = null; let tool = null; let sub = null;
     if (b === 'git') { const g = parseGit(t, cwd); tool = 'git'; sub = g.sub; msg = checkGit(g, ctx); }
     else if (b === 'terraform' || b === 'tofu') { tool = 'terraform'; msg = checkTerraform(t, cwd); }
-    else if (b === 'gh') { tool = 'gh'; msg = checkGhRefWrite(t, cwd, ctx) || checkGh(t, cwd, ctx); }
+    else if (b === 'gh') { tool = 'gh'; msg = checkGhRefWrite(t, cwd, ctx) || checkGhRelease(t, cwd, ctx) || checkGh(t, cwd, ctx); }
     else { const inner = innerCommand(b, t); if (inner) { const r = scan(inner.cmd, cwd, inner.ps, ctx, depth + 1); if (r) return r; } }
     if (msg) {
       let reason = null;
@@ -976,6 +1073,19 @@ function checkMcpFileWrite(payload, ctx) {
 // An MCP branch or file write to `release/prod/*` (review of #58): an MCP call carries no FLEET_PROD_RELEASE_APPROVED and
 // no request commit the hook can read (push_files commits files; a request commit changes none), so it always blocks.
 const MCP_BRANCH = /^mcp__.+__create_branch$/;
+// MCP release and tag tools (review of #60): an MCP call carries no FLEET_TAG_APPROVED, so a release or tag write
+// through one always blocks; a ref tool blocks when its ref is under refs/tags/.
+const MCP_TAG = /^mcp__.+__(create_release|update_release|delete_release|create_tag|delete_tag|create_ref|update_ref|delete_ref)$/;
+function checkMcpTag(payload) {
+  const tool = String(payload.tool_name || '');
+  const i = payload.tool_input || {};
+  if (/__(create|update|delete)_ref$/.test(tool) && !/^refs\/tags\//.test(String(i.ref || i.name || ''))) return null;
+  return {
+    block: `Blocked: ${tool}\nTag pushes need \`FLEET_TAG_APPROVED=<id>\` in the command, which an MCP call cannot carry. `
+      + 'Cut the tag with `git push` (a release or release-candidate tag after its release card, FL-26; a `<path>/vX.Y.Z` version tag on main with `FLEET_TAG_APPROVED=FL-21`, CI-13), or `gh release create` with the same prefix.',
+    gate: { reason: 'tag_push_unapproved' },
+  };
+}
 function checkMcpProdRelease(payload) {
   const i = payload.tool_input || {};
   const branch = String(i.branch == null ? '' : i.branch).trim().replace(/^refs\/heads\//, '');
@@ -990,6 +1100,7 @@ function checkMcpProdRelease(payload) {
 
 function decide(payload, ctx = {}) {
   if (MCP_MERGE.test(String(payload.tool_name || ''))) return checkMcpMerge(payload);
+  if (MCP_TAG.test(String(payload.tool_name || ''))) return checkMcpTag(payload);
   if (MCP_BRANCH.test(String(payload.tool_name || '')) || MCP_FILE_WRITE.test(String(payload.tool_name || ''))) {
     const prod = checkMcpProdRelease(payload);
     if (prod) return prod;

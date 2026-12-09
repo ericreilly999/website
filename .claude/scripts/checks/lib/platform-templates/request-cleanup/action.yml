@@ -1,0 +1,21 @@
+name: request-cleanup
+description: >-
+  Delete the run's own run/<workflow>/<env>/<sha> branch through the REST API while it still points at this run's
+  commit (tools/request-gate v1.0.0, spec pl1-fleet-agent-access 12.74.3). A failed delete never fails the run.
+inputs:
+  token:
+    description: A token with contents write on this repository, for the cleanup job only.
+    required: false
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        if [ ! -f "$GITHUB_ACTION_PATH/../request-gate/request_gate.py" ]; then
+          echo "request-cleanup: bad-input: request_gate.py not found" >&2
+          exit 1
+        fi
+        python3 -I "$GITHUB_ACTION_PATH/../request-gate/request_gate.py" cleanup

@@ -79,10 +79,14 @@ def assume_check(account_id: str, profile: str) -> dict:
 def _main() -> None:
     p = argparse.ArgumentParser(description="AWS multi-account resolution.")
     sub = p.add_subparsers(dest="action", required=True)
-    w = sub.add_parser("whoami"); w.add_argument("--profile")
-    r = sub.add_parser("resolve"); r.add_argument("--project", required=True); r.add_argument("--profile")
+    w = sub.add_parser("whoami")
+    w.add_argument("--profile")
+    r = sub.add_parser("resolve")
+    r.add_argument("--project", required=True)
+    r.add_argument("--profile")
     a = sub.add_parser("assume-check")
-    a.add_argument("--account-id", required=True); a.add_argument("--profile", required=True)
+    a.add_argument("--account-id", required=True)
+    a.add_argument("--profile", required=True)
     args = p.parse_args()
 
     if args.action == "whoami":

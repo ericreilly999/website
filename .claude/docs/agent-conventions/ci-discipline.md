@@ -2,7 +2,7 @@
 
 Applies to every agent that influences when a CI pipeline runs (PM, Code Reviewer, QA, SRE, DevOps).
 
-GitHub Actions minutes are scarce. Each tag push / staging deploy typically burns ~20 minutes, and each project's budget is 300 minutes a month on private repos ([[autonomy-bar]] P-2; the 2,000 free account minutes were gone by 2026-10-07), so a few iteration cycles can blow it.
+GitHub Actions minutes are scarce. Each tag push / staging deploy typically burns ~20 minutes, and each project has one monthly cap, `minutes.cap_minutes` in `.github/pipeline-config.json` (default 300 a month on private repos; [[autonomy-bar]] P-2, raised by at most one card a month, FL-26; the 2,000 free account minutes were gone by 2026-10-07), so a few iteration cycles can blow it.
 
 The engineering standards these rules feed are in `docs/standards/ci-cd.md` and `docs/standards/testing.md` (rule ids `CI-`, `TEST-`, `GHM-`).
 
@@ -11,6 +11,8 @@ The engineering standards these rules feed are in `docs/standards/ci-cd.md` and 
 The canonical project-level incident (paraphrased from `CLAUDE.md` if present): a small bug took 18 consecutive failed tag pushes (~360 CI minutes) to diagnose. Every minute was preventable with local validation against the deployed environment. Local validation is the default; tag pushes are reserved for final confidence checks.
 
 ## Hard rules
+
+**Which push these rules mean.** Rules 1 to 4 and 7, and the two-stage gate below, were written when a tag push started the deploy and say "tag push" throughout. That holds today only in a project whose deploy workflow still triggers on a tag (`standards-check` CI-01 reports that trigger as a warning). Everywhere else staging and prod start from a `workflow_dispatch` or a pushed release request (`release/<env>/<sha>`; standard CI-01, [[cloud-releases]]) and a tag starts nothing: the release-candidate tag is `release.version`, cut on `release.commit` once that commit's prod release card is decided (standard CI-13, FL-26). There rules 1 to 4 protect the dispatch or the request push: local suites first, dev then staging (standard TEST-03: "before a tag push or an Actions run"), and never a run to test a change ([[cloud-releases]] Before any push, check 5). Rule 7 and the gate's last step ("instruct DevOps to push the tag") are about the tag itself and are not restated here for request pushes; until they are, a release-request project follows [[cloud-releases]] for its tag.
 
 1. **Never use a tag push as an iteration mechanism.** Tags are confidence checks, not debugging tools. If you want to test something, run it locally against the already-deployed environment first.
 
@@ -50,7 +52,7 @@ The canonical project-level incident (paraphrased from `CLAUDE.md` if present): 
 
 ## Two-stage local validation gate (HARD GATE)
 
-Applies whenever QA runs the live E2E suite — pre-tag-push validation AND post-deploy validation (Stage 5 / Stage 7 in the PM workflow). The suite ALWAYS runs locally, pointed at the live environment URL. Never via the live-E2E CI workflow.
+Applies whenever QA runs the live E2E suite — pre-tag-push validation AND post-deploy validation (Stage 5 in the PM workflow). The suite ALWAYS runs locally, pointed at the live environment URL. Never via the live-E2E CI workflow.
 
 Before any tag push:
 - **Stage A — Dev local validation:** QA runs the live suite locally against dev, reports green
@@ -79,7 +81,7 @@ The project's `CLAUDE.md` lists the exact `paths:` patterns that apply.
 
 ## Surface-to-human discipline
 
-Don't surface intermediate steps during a fix cycle; the two-stage local gate runs autonomously. A run P-2 covers is logged, not asked. A run it does not cover (over 15 minutes, over budget, a perf or full-regression run, a prod apply outside P-7 or P-10, a release-candidate tag) is one decision card with the minutes in `cost`.
+Don't surface intermediate steps during a fix cycle; the two-stage local gate runs autonomously. A run P-2 covers is logged, not asked. A run it does not cover (over 15 minutes, a perf or full-regression run, a prod apply outside P-7 or P-10) is one decision card with the minutes in `cost`. A run that would pass the month's cap waits for the month's one cap-raise card, which states the burn so far and the reason (P-2, FL-26). A release-candidate tag is cut under its prod release card, never a card of its own.
 
 ## Pipeline-only path to staging and prod (owner decision FL-6, 2026-09-23)
 
@@ -90,6 +92,6 @@ The deploy pipeline (GitHub Actions: plan-on-PR, apply-on-merge, image/asset pro
 Running suites locally (unit, integration, Playwright against dev) stays the default habit at every step; it costs no minutes. Actions is not an iteration loop: never push commits just to see CI.
 
 - **Covered by P-2, no ask:** exactly the runs [[autonomy-bar]] P-2 lists (standard GHM-01); that definition is the one copy. Log each run as an auto item ([[autonomy-bar]]) with its minutes and the month's running total, read from `~/.claude/fleet/cost-scan.json`.
-- **Still Tier 3:** everything P-2 does not cover: a run over 15 minutes, any run that would take the project past its budget, any perf or full-regression run, prod applies outside P-7 or P-10, and release-candidate tags.
+- **Still Tier 3:** everything P-2 does not cover: a run over 15 minutes, any run that would take the project past its monthly cap (one cap-raise card per project per calendar month with the month's burn and the reason; an owner chat sanction counts as that month's card, FL-26; a standing raise the owner approved needs none while it stands, PL-143 A), any perf or full-regression run, and prod applies outside P-7 or P-10 (on a pipeline project, the commit's release card).
 - **Perf and full regression** (standard GHM-02). k6 / Lighthouse runs and full regression suites (for example GenCast's Reskin Contracts suite) run locally in every release certification. An Actions run of one needs owner sanction whatever its length; their workflows stay `workflow_dispatch` only; k6 is capped at 4 runs or 80 minutes per repo per month. Background: in October 2026 the Reskin suite ran on every PR and used 1,952 of the 2,000 free minutes in seven days.
-- **Workflow triggers** follow standard CI-01: `workflow_dispatch` or `workflow_call`, a path-gated `pull_request` check (an unfiltered one only with an owner-decision waiver, `# standards-waive: CI-01 WS-3` on website, which the reviewer verifies; never `pull_request_target`), a path-filtered `push` to main for a dev deploy, a `plan/**` push for a plan-only workflow (GC-200), or the release-request pipeline's `release/<env>/*` and `test/dev/*` pushes with the gate in the job (FL-19 B, FL-20 B, [[cloud-releases]]); staging and prod deploys start only from a dispatch or a gated release-request push; never an unfiltered `on: push` / `on: pull_request` or `schedule`. Existing path-gated PR checks (odds-analysis, website, drinkupapp) stay as they are.
+- **Workflow triggers** follow standard CI-01: `workflow_dispatch` or `workflow_call`, a path-gated `pull_request` check (an unfiltered one only with an owner-decision waiver, `# standards-waive: CI-01 WS-3` on website, which the reviewer verifies; never `pull_request_target`), a path-filtered `push` to main for a dev deploy, a `plan/**` push for a plan-only workflow (GC-200), the release-request pipeline's `release/<env>/*` and `test/dev/*` pushes with the gate in the job (FL-19 B, FL-20 B, [[cloud-releases]]), or an operational workflow's own `run/<workflow>/**` push with every job that holds credentials, a secret or a deploy step in a GitHub Environment (R-gencast-20261108-3); staging and prod deploys start only from a dispatch or a gated release-request push; never an unfiltered `on: push` / `on: pull_request` or `schedule`. Existing path-gated PR checks (odds-analysis, website, drinkupapp) stay as they are.

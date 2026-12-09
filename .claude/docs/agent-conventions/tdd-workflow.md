@@ -15,9 +15,9 @@ Tests exist before any code is written. The engineer's job is to read the tests 
 
 1. **Decide or ask.** Default is decide. Ask the PM only when interpretations differ materially on **cost, security, or scope** (Tier 3); otherwise pick the one that fits the spec and tests and flag it.
 2. **Mark in-progress:** `[ ]` → `[~]`.
-3. **Implement** the minimum code that makes the tests pass. QA's test commit comes first on the branch; `tests-first.js` fails a PR whose implementation lands before its tests.
+3. **Implement** the minimum code that makes the tests pass. QA's test commit comes first on the branch; `tests-first.js` fails a PR whose implementation lands before its tests, unless the PR body carries a valid `no-red:<infra|docs|refactor-covered|config|xs>` token (the same token and reasons the dispatch gate accepts), in which case it passes and names the exemption; an unknown reason still fails (pass `--body-file` for a `--range` run).
 4. **Self-review.** All tests pass locally. Every AC met. No unspecified behavior. Project `CLAUDE.md` conventions followed. Every new `try/except` emits or re-raises ([[error-handling-discipline]]).
-5. **Deliver** to PM: what was built, assumptions flagged, follow-ups noticed but not implemented.
+5. **Deliver** to PM: what was built, assumptions flagged, follow-ups noticed but not implemented. In a project whose prod releases go through the release record, the PR body carries a line starting `AC: <spec>#<AC id>, ...` (or `AC: none` plus one Given/When/Then check observable on staging) whenever the PR changes a file a prod release would cover; the code-reviewer blocks without it (gate 6) and the release verifier reads it.
 6. **Mark complete:** `[~]` → `[x]` (dev-complete, not done).
 7. **Verifier.** A user-facing or deployable PR is done only after the `verifier` agent, dispatched after merge with just the PR number, AC ids and staging URL, records `result: PASS` for the merge commit in `.project/verification/<PR>.md`. You never verify your own work.
 

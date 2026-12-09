@@ -10,7 +10,7 @@ QA MUST write and commit RED tests from the spec before implementation starts, a
 
 - **Why:** tests written after the code test the code, not the spec (FL-12, 2026-09-26, XS fast path; [tdd-workflow](../agent-conventions/tdd-workflow.md)).
 - **Reference:** GenCast `.project/TODO.md` (QA RED row before each DEV row); strict-xfail tests pin an invariant first.
-- **Enforced by:** `agent-dispatch-gate.js` (`tdd_no_red`); `scripts/checks/tests-first.js` before merge.
+- **Enforced by:** `agent-dispatch-gate.js` (`tdd_no_red`) at dispatch. Before merge, `scripts/checks/tests-first.js`, which the code-reviewer runs because its definition says so, and which the verifier runs again after merge on a TDD task (`agents/verifier.md`); the merge gate does not call it or require its result.
 
 ### TEST-02 · Tests are never weakened to pass
 
@@ -26,7 +26,7 @@ Every suite MUST run locally first (dev, then staging, both green) before a tag 
 
 - **Why:** local runs cost no minutes and find the same failures (FL-6 owner note, 2026-09-23; owner rule 2026-10-09; [ci-discipline](../agent-conventions/ci-discipline.md) Hard rules 2-3).
 - **Reference:** GenCast `docs/runbooks/release-certification-checklist.md`.
-- **Enforced by:** `git-guard.js` (`tag_push_unapproved`) for tags; review for the rest.
+- **Enforced by:** review only. `git-guard.js` (`tag_push_unapproved`) requires an approval id on a tag push; it does not check that any suite ran locally, and nothing checks it before an Actions run.
 
 ### TEST-04 · A RED suite never breaks main's gate
 
@@ -58,7 +58,7 @@ A fix PR MUST search for the same defect elsewhere and list the search and every
 
 - **Why:** the same shape recurred across environments and modules (existing convention: `docs/agent-conventions/tdd-workflow.md` Fix PRs, which holds the section format).
 - **Reference:** GenCast D-363 to D-380 sibling sweeps.
-- **Enforced by:** `scripts/checks/sibling-sweep.js`.
+- **Enforced by:** `scripts/checks/sibling-sweep.js`, which the code-reviewer and the verifier run on a fix PR because their definitions say so. No hook or merge gate calls it.
 
 ### TEST-08 · Done needs the verifier's PASS
 
@@ -66,7 +66,7 @@ A user-facing or deployable PR MUST NOT be called done until the verifier's reco
 
 - **Why:** self-verification passed broken screens (existing convention: `docs/agent-conventions/sprint-cadence.md` Definition of Done; `docs/agent-conventions/verification-checks.md` sign-off record; `agents/verifier.md`).
 - **Reference:** `agents/verifier.md`; GenCast `.project/test-signoff.md` per cycle.
-- **Enforced by:** `scripts/checks/signoff-read.js`.
+- **Enforced by:** `scripts/checks/signoff-read.js`, which the PM (Definition of Done), the devops-engineer (prod promotion) and the verifier (release verification, once per in-scope PR) run because their definitions say so. No hook or merge gate calls it, so nothing stops a PR being called done without the record.
 
 ## GitHub Actions minutes
 
@@ -84,7 +84,7 @@ Perf (k6, Lighthouse) and full-regression suites MUST run locally in every relea
 
 - **Why:** the Reskin Contracts suite ran on every PR and used 1,952 of 2,000 minutes in seven days (owner 2026-10-09; P-2; gencast D-346; platform ADR-0008, PL-26).
 - **Reference:** GenCast `reskin-contracts.yml` (dispatch-only); `docs/runbooks/release-certification-checklist.md`.
-- **Enforced by:** `standards-check CI-01` (dispatch-only); review for the sanction.
+- **Enforced by:** review. `standards-check CI-01` fails an unfiltered `push`, an unfiltered `pull_request` and a `schedule` on any workflow, but it does not know which workflow is a perf or full-regression suite: a path-gated `pull_request` perf workflow passes it. Nothing counts k6 runs or minutes, and the sanction is review.
 
 ### GHM-03 · An automatic trigger states its budget
 

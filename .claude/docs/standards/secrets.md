@@ -20,9 +20,9 @@ A Terraform variable that holds a password, token or key MUST NOT have a literal
 
 ### SEC-03 · A pipeline places secret values
 
-Secret containers MUST be Terraform resources, and their values MUST be placed by a dispatched workflow through the environment's deploy role; NEVER from a workstation. Placing a secret is Tier 3.
+Secret containers MUST be Terraform resources, and their values MUST be placed by a dispatched workflow through the environment's deploy role; NEVER from a workstation. Placing a secret needs the owner: the value is something only he can provide, so it is an `owner_action` item, never a decide card (FL-27).
 
-- **Why:** a workstation placement leaves the value in shell history and is invisible to review (gencast ADR-015 §6.2; [autonomy-bar](../agent-conventions/autonomy-bar.md) Tier 3, secret placement).
+- **Why:** a workstation placement leaves the value in shell history and is invisible to review (gencast ADR-015 §6.2; [autonomy-bar](../agent-conventions/autonomy-bar.md) Tier 3, secret placement as an `owner_action` item, FL-27).
 - **Reference:** GenCast `.github/workflows/place-secrets.yml` (key-mode guard, 15-minute timeout, prod enable flag); runbook `docs/runbooks/staging-deploy-and-place-secrets.md`.
 - **Enforced by:** review.
 
@@ -40,7 +40,7 @@ Build output, tfvars and served files MUST NOT carry another environment's ident
 
 - **Why:** staging once shipped built against the dev Cognito pool and dev Stripe prices (existing convention: `docs/agent-conventions/verification-checks.md` When each check is required, release smoke).
 - **Reference:** `scripts/checks/env-leak-scan.js`; GenCast `scripts/deploy/frontend-dev-id-guard.py`.
-- **Enforced by:** `env-leak-scan.js` in release smoke.
+- **Enforced by:** `env-leak-scan.js` in release smoke, which the verifier and the devops-engineer run because their definitions say so. No hook, merge gate or pipeline step requires that it ran.
 
 ### SEC-06 · Secrets stay out of code, fixtures and logs
 
