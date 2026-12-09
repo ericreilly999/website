@@ -115,12 +115,20 @@ test.describe('Q-25 site-wide hygiene', () => {
     expect(seen.size).toBeGreaterThan(5);
   });
 
-  test('WS3-AC-37 no White Glove mention on any of the six pages or in page source', async ({ page }) => {
+  // Superseded by T-07 (owner decision WS-19): the footer names the legal entity
+  // "White Glove Integrated Solutions LLC". That exact name inside <footer> is the
+  // only White Glove mention allowed; everything outside the footer stays clean.
+  test('WS3-AC-37 no White Glove mention on any of the six pages or in page source, except the footer LLC name (WS-19)', async ({ page }) => {
     for (const p of PAGES) {
       const res = await page.goto(p);
       expect(res.status(), p).toBe(200);
       const html = await res.text();
-      expect(html, p).not.toMatch(/white\s?glove/i);
+      const footers = html.match(/<footer[\s\S]*?<\/footer>/gi) || [];
+      expect(footers.length, `${p} has one <footer>`).toBeLessThanOrEqual(1);
+      const outside = html.replace(/<footer[\s\S]*?<\/footer>/gi, '');
+      expect(outside, p).not.toMatch(/white\s?glove/i);
+      const inFooter = (footers[0] || '').replace(/White Glove Integrated Solutions LLC/g, '');
+      expect(inFooter, `${p} footer: only the exact LLC name may mention White Glove`).not.toMatch(/white\s?glove/i);
     }
   });
 

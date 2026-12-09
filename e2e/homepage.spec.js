@@ -106,8 +106,15 @@ test.describe('Homepage (consulting pitch)', () => {
       c.querySelectorAll('#experience').forEach((n) => n.remove());
       return c.innerText;
     });
+    // T-07 / WS-19: the footer names the legal entity "White Glove Integrated Solutions LLC";
+    // the White Glove check excludes the footer only (e2e/footer-llc.spec.js pins the footer).
+    const outsideFooter = await page.locator('body').evaluate((b) => {
+      const c = b.cloneNode(true);
+      c.querySelectorAll('footer').forEach((n) => n.remove());
+      return c.innerText;
+    });
     expect(text).not.toMatch(/\$\s?\d/);
-    expect(text).not.toMatch(/white glove/i);
+    expect(outsideFooter).not.toMatch(/white glove/i);
     expect(text).not.toMatch(/part-time/i);
     expect(text).not.toMatch(/open for selective/i);
   });
