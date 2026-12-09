@@ -2,8 +2,10 @@
 # Mock providers only: no AWS credentials, no state, no backend. Run from the
 # root after `terraform init -backend=false`:
 #   terraform test
-# Proves the wiring (MX after the rule, rule-set choice, rollback toggles) and
-# lets `terraform test -verbose` print the full planned resource list.
+# Proves the wiring (MX after the rule, rule-set choice, rollback toggles), the
+# hard gate on the active rule set (active_rule_set_observed), and lets
+# `terraform test -verbose` print the full planned resource list. Variables set
+# here override terraform.tfvars, whose placeholder would fail every run.
 
 mock_provider "aws" {
   mock_data "aws_caller_identity" {
@@ -50,24 +52,35 @@ variables {
   domain                     = "ericreilly.com"
   recipients                 = ["eric@ericreilly.com", "contact@ericreilly.com"]
   destination_parameter_name = "/eric-reilly-website/prod/mail-forward-destination"
+  active_rule_set_observed   = "None"
+  existing_rule_set_name     = null
+  sandbox_recipient_grant    = false
+  mx_record_enabled          = false
+  receipt_rule_enabled       = true
 }
 
-run "default_creates_and_activates_rule_set_and_mx" {
+# Apply 1 (runbook step 3): no set active, everything but the MX.
+run "apply1_creates_and_activates_rule_set_without_mx" {
   command = plan
 
   assert {
     condition     = output.rule_set_name == "eric-reilly-website-mail-inbound"
-    error_message = "the root should create its own rule set by default"
+    error_message = "the root should create its own rule set when none is active"
   }
 
   assert {
     condition     = output.rule_set_activated_here == true
-    error_message = "activation should default to true"
+    error_message = "activation should default to true when none is active"
   }
 
   assert {
-    condition     = output.mx_record == "10 inbound-smtp.us-east-1.amazonaws.com"
-    error_message = "the apex MX should point at SES inbound in us-east-1 with preference 10"
+    condition     = output.mx_record == null
+    error_message = "apply 1 must not write the MX"
+  }
+
+  assert {
+    condition     = length(output.dkim_record_names) == 3
+    error_message = "apply 1 should write the 3 DKIM CNAMEs so DKIM can verify before the MX"
   }
 
   assert {
@@ -81,11 +94,31 @@ run "default_creates_and_activates_rule_set_and_mx" {
   }
 }
 
+# Apply 2 (runbook step 6): the MX alone is switched on.
+run "apply2_adds_the_mx" {
+  command = plan
+
+  variables {
+    mx_record_enabled = true
+  }
+
+  assert {
+    condition     = output.mx_record == "10 inbound-smtp.us-east-1.amazonaws.com"
+    error_message = "the apex MX should point at SES inbound in us-east-1 with preference 10"
+  }
+
+  assert {
+    condition     = output.rule_set_activated_here == true
+    error_message = "the MX toggle must not touch the rule set"
+  }
+}
+
 run "existing_active_set_is_reused_not_replaced" {
   command = plan
 
   variables {
-    existing_rule_set_name = "already-active-set"
+    active_rule_set_observed = "already-active-set"
+    existing_rule_set_name   = "already-active-set"
   }
 
   assert {
@@ -99,20 +132,83 @@ run "existing_active_set_is_reused_not_replaced" {
   }
 }
 
-run "rollback_toggle_removes_only_the_mx" {
+# The dangerous path: another set was observed active, but the plan would
+# create and activate a new one. It must fail, not warn.
+run "another_active_set_blocks_create_and_activate" {
   command = plan
 
   variables {
-    mx_record_enabled = false
+    active_rule_set_observed = "drinkup-legacy-inbound"
+    existing_rule_set_name   = null
   }
 
-  assert {
-    condition     = output.mx_record == null
-    error_message = "mx_record_enabled = false should plan no MX"
+  expect_failures = [
+    var.active_rule_set_observed,
+  ]
+}
+
+run "observed_and_existing_names_must_agree" {
+  command = plan
+
+  variables {
+    active_rule_set_observed = "drinkup-legacy-inbound"
+    existing_rule_set_name   = "some-other-set"
+  }
+
+  expect_failures = [
+    var.active_rule_set_observed,
+  ]
+}
+
+run "existing_set_with_none_observed_fails" {
+  command = plan
+
+  variables {
+    active_rule_set_observed = "None"
+    existing_rule_set_name   = "already-active-set"
+  }
+
+  expect_failures = [
+    var.active_rule_set_observed,
+  ]
+}
+
+# The committed placeholder fails the plan until step 1 is read.
+run "unread_placeholder_fails_the_plan" {
+  command = plan
+
+  variables {
+    active_rule_set_observed = "UNREAD-run-runbook-step-1"
+  }
+
+  expect_failures = [
+    var.active_rule_set_observed,
+  ]
+}
+
+# After apply 1, step 1 prints this root's own set; that is not "another set".
+run "own_set_observed_keeps_the_root_unchanged" {
+  command = plan
+
+  variables {
+    active_rule_set_observed = "eric-reilly-website-mail-inbound"
   }
 
   assert {
     condition     = output.rule_set_activated_here == true
-    error_message = "the MX toggle must not touch the rule set"
+    error_message = "observing our own active set must keep the root's own set and activation"
+  }
+}
+
+run "receipt_rule_lever_keeps_the_rule_set" {
+  command = plan
+
+  variables {
+    receipt_rule_enabled = false
+  }
+
+  assert {
+    condition     = output.rule_set_activated_here == true
+    error_message = "the receipt-rule lever must not touch the rule set"
   }
 }

@@ -52,8 +52,36 @@ variable "destination_parameter_name" {
   type        = string
 }
 
+variable "active_rule_set_observed" {
+  description = "What the owner saw at runbook step 1: the literal output of `aws ses describe-active-receipt-rule-set ... --query 'Metadata.Name' --output text`, so `None` or the active set's name. Required, no default, committed in terraform.tfvars. It is the hard gate on WS-4's term that the rule is added to an already active set and nothing replaces it: a plan that would create and activate a new set while another set was observed active fails validation."
+  type        = string
+
+  validation {
+    condition     = var.active_rule_set_observed != "UNREAD-run-runbook-step-1"
+    error_message = "active_rule_set_observed has not been filled in. Run runbook step 1 (docs/runbooks/mail-forwarder.md): aws ses describe-active-receipt-rule-set --region us-east-1 --profile eric-mgmt-readonly-tf --query 'Metadata.Name' --output text. Put its output (None, or the set's name) in terraform.tfvars as active_rule_set_observed; when it is a name, also set existing_rule_set_name to that same name. Then plan again."
+  }
+
+  validation {
+    condition     = var.active_rule_set_observed == "None" || can(regex("^[A-Za-z0-9._-]{1,64}$", var.active_rule_set_observed))
+    error_message = "active_rule_set_observed must be None or an SES receipt rule set name (letters, digits, dots, hyphens, underscores; at most 64), exactly as runbook step 1 printed it."
+  }
+
+  # Cross-variable (Terraform >= 1.9). None, or this root's own set (what step 1
+  # prints once this root's set is active): no other set is active, so the root
+  # creates and activates its own set. Any other name: the rule goes into that
+  # set and nothing is created or activated.
+  validation {
+    condition = (
+      contains(["None", "${var.project}-mail-inbound"], var.active_rule_set_observed)
+      ? var.existing_rule_set_name == null
+      : var.existing_rule_set_name == var.active_rule_set_observed
+    )
+    error_message = "existing_rule_set_name does not match active_rule_set_observed. Another SES receipt rule set was observed active; creating and activating a new set would switch it off (WS-4: the rule is added to it, nothing replaces it). When active_rule_set_observed is None (or this root's own set), existing_rule_set_name must be null; otherwise it must equal active_rule_set_observed. Fix terraform.tfvars, do not override with -var."
+  }
+}
+
 variable "existing_rule_set_name" {
-  description = "Set to the name `aws ses describe-active-receipt-rule-set` returns when the account already has an active rule set; the forward rule is then added to that set and no set is created or activated. Null: create and activate a new set."
+  description = "The already active rule set to add the forward rule to; no set is then created or activated. Null: create and activate this root's own set. Must agree with active_rule_set_observed (validated there). Committed in terraform.tfvars."
   type        = string
   default     = null
 }
@@ -71,9 +99,9 @@ variable "receipt_rule_enabled" {
 }
 
 variable "mx_record_enabled" {
-  description = "Whether the apex MX exists (rollback lever: false removes only the MX)."
+  description = "Whether the apex MX exists. Default false: apply 1 builds everything but the MX, and the owner sets it true in terraform.tfvars for apply 2 only once the destination is placed, the sandbox route is settled and DKIM shows SUCCESS (runbook step 6). Back to false is the rollback lever that removes only the MX."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "sandbox_recipient_grant" {
