@@ -6,30 +6,37 @@ Account: management `290993374431`, region `us-east-1`, zone `Z09302003LDW15NJ86
 
 Profiles (configure them before you start; neither is on the agent workstation):
 
-- `eric-mgmt-readonly-tf`: every read and the plan.
-- `eric-mgmt-admin-tf`: the apply, the destination placement and the SES account changes.
+- `eric-mgmt-readonly-tf`: every read and every plan.
+- `eric-mgmt-admin-tf`: the applies, the destination placement, the SES account changes and the DLQ replay.
 
-The forwarding destination (your Gmail address) is typed only at the hidden prompt in steps 4 and 5. Never paste it into a file, a ticket, a commit or a chat. The command output in steps 1 and 5 can show addresses: keep it in your terminal.
+The forwarding destination (your Gmail address) is typed only at the hidden prompt in steps 4 and 5. It never goes on a command line (where `ps` could see it), into a tracked file, a ticket, a commit or a chat. The command output in steps 1, 5 and 7 can show addresses: keep it in your terminal.
 
-What the apply creates (21 resources when no rule set is active; 19 when step 1 finds one):
+**Every input a plan depends on is in `terraform.tfvars`, never in `-var`.** Each plan and apply line below is the same command; you change a value in `terraform.tfvars`, plan, apply, and then commit the change (or hand the value to the PM for a one-line PR), so a later plan from a fresh checkout cannot leave it out. The committed file starts with a placeholder for the active rule set that fails every plan until step 2 fills it in.
 
-| Address | What |
-|---|---|
-| `module.mail_forwarder.aws_sesv2_email_identity.domain` | `ericreilly.com` identity, Easy DKIM (RSA 2048) |
-| `module.mail_forwarder.aws_ses_receipt_rule_set.this[0]` | rule set `eric-reilly-website-mail-inbound` (only when none is active) |
-| `module.mail_forwarder.aws_ses_active_receipt_rule_set.this[0]` | activates that set (only when none is active) |
-| `module.mail_forwarder.aws_ses_receipt_rule.forward` | rule `eric-reilly-website-mail-forward`: `eric@`, `contact@`; spam scan; TLS required; S3, then Lambda |
-| `module.mail_forwarder.aws_s3_bucket.raw_mail` + `_public_access_block`, `_server_side_encryption_configuration`, `_ownership_controls`, `_lifecycle_configuration`, `_policy` (6) | private raw-mail bucket, SSE-S3, 7-day expiry, only SES may put (`aws:SourceAccount` + rule ARN) |
-| `module.mail_forwarder.aws_sqs_queue.dlq` | DLQ, 7 days |
-| `module.mail_forwarder.aws_cloudwatch_log_group.forwarder` | 30 days; message ids and outcomes only |
-| `module.mail_forwarder.aws_iam_role.forwarder`, `aws_iam_role_policy.forwarder` | least privilege (below) |
-| `module.mail_forwarder.aws_lambda_function.forwarder`, `aws_lambda_permission.ses`, `aws_lambda_function_event_invoke_config.forwarder` | Python 3.12, 1 retry then DLQ |
-| `module.mail_dns.aws_route53_record.dkim[0..2]` | 3 CNAMEs `<token>._domainkey.ericreilly.com` |
-| `module.mail_dns.aws_route53_record.mx[0]` | apex `MX 10 inbound-smtp.us-east-1.amazonaws.com`, written last |
+Two applies:
+
+- **Apply 1** (step 3): everything except the MX. 20 resources when no rule set is active, 18 when step 1 finds one. No mail is routed to SES yet.
+- **Apply 2** (step 6): the apex MX alone (1 resource), only after the destination is placed, the sandbox route is settled and DKIM shows `SUCCESS`. Mail starts arriving from here.
+
+| Address | Apply | What |
+|---|---|---|
+| `module.mail_forwarder.aws_sesv2_email_identity.domain` | 1 | `ericreilly.com` identity, Easy DKIM (RSA 2048) |
+| `module.mail_forwarder.aws_ses_receipt_rule_set.this[0]` | 1 | rule set `eric-reilly-website-mail-inbound` (only when none is active) |
+| `module.mail_forwarder.aws_ses_active_receipt_rule_set.this[0]` | 1 | activates that set (only when none is active). `prevent_destroy`: see step 8 |
+| `module.mail_forwarder.aws_ses_receipt_rule.forward` | 1 | rule `eric-reilly-website-mail-forward`: `eric@`, `contact@`; spam scan; TLS required; S3, then Lambda |
+| `module.mail_forwarder.aws_s3_bucket.raw_mail` + `_public_access_block`, `_server_side_encryption_configuration`, `_ownership_controls`, `_lifecycle_configuration`, `_policy` (6) | 1 | private raw-mail bucket, SSE-S3, 7-day expiry, only SES may put (`aws:SourceAccount` + rule ARN) |
+| `module.mail_forwarder.aws_sqs_queue.dlq` | 1 | DLQ, 7 days |
+| `module.mail_forwarder.aws_cloudwatch_log_group.forwarder` | 1 | 30 days; message ids and outcomes only |
+| `module.mail_forwarder.aws_iam_role.forwarder`, `aws_iam_role_policy.forwarder` | 1 | least privilege (below) |
+| `module.mail_forwarder.aws_lambda_function.forwarder`, `aws_lambda_permission.ses`, `aws_lambda_function_event_invoke_config.forwarder` | 1 | Python 3.12, 1 retry then DLQ |
+| `module.mail_dns.aws_route53_record.dkim[0..2]` | 1 | 3 CNAMEs `<token>._domainkey.ericreilly.com` |
+| `module.mail_dns.aws_route53_record.mx[0]` | 2 | apex `MX 10 inbound-smtp.us-east-1.amazonaws.com` |
 
 Nothing else in the zone changes: no SPF, no DMARC change, no `_amazonses` TXT, and every GenCast, DrinkUp, SendGrid and odds-analysis record stays as it is. All four records are create-only (`allow_overwrite = false`).
 
 The Lambda role may: `s3:GetObject` on `inbound/*` of the bucket; `ssm:GetParameter` on `/eric-reilly-website/prod/mail-forward-destination`; `kms:Decrypt` only through SSM for that parameter; `ses:SendRawEmail` only through the `ericreilly.com` identity and only as `forwarder@ericreilly.com`; write its own logs; send to its DLQ.
+
+**Personal data at rest.** Two stores hold mail content for up to 7 days: the raw-mail bucket (whole messages) and the DLQ. A failed forward puts the full SES event on the DLQ, and that event carries `commonHeaders`: the subject and the From, To and Return-Path addresses. The logs do not (message ids and outcomes only). Treat DLQ output (step 7) like the mail itself.
 
 All commands run from the repo's `terraform/interim/mail-forwarder` directory unless they say otherwise.
 
@@ -42,20 +49,18 @@ aws sts get-caller-identity --profile eric-mgmt-readonly-tf --query Account --ou
 aws sts get-caller-identity --profile eric-mgmt-admin-tf --query Account --output text
 ```
 
-Active receipt rule set (SES allows one per region):
+Active receipt rule set (SES allows one per region). **Keep the exact output; step 2 puts it in `terraform.tfvars`.**
 
 ```sh
 aws ses describe-active-receipt-rule-set --region us-east-1 --profile eric-mgmt-readonly-tf --query 'Metadata.Name' --output text
 ```
 
-- `None`: no set is active. Use the plan in step 2 as written (21 to add).
-- Any name: a set is already active. Do not replace it. Look at its rules first, and stop if any rule already names `eric@ericreilly.com`, `contact@ericreilly.com` or the whole `ericreilly.com` domain:
+- `None`: no set is active.
+- Any name: a set is already active. It is not replaced: the forward rule is added to it. Look at its rules first, and stop if any rule already names `eric@ericreilly.com`, `contact@ericreilly.com` or the whole `ericreilly.com` domain:
 
   ```sh
   aws ses describe-receipt-rule-set --rule-set-name <active set name> --region us-east-1 --profile eric-mgmt-readonly-tf --query 'Rules[].[Name,Enabled,join(`,`,Recipients || `[]`)]' --output text
   ```
-
-  Then use the step 2 plan variant with `-var 'existing_rule_set_name=<active set name>'` (19 to add).
 
 SES account state (sandbox or production access):
 
@@ -64,7 +69,13 @@ aws sesv2 get-account --region us-east-1 --profile eric-mgmt-readonly-tf --query
 ```
 
 - `ProductionAccessEnabled: true`: nothing more for SES; step 5 is skipped.
-- `false` (sandbox): choose now. Either request production access first (step 5 B; it can take a day), or plan with the sandbox grant (`-var 'sandbox_recipient_grant=true'`, step 2) and verify the destination address in step 5 A.
+- `false` (sandbox): choose now. Either request production access (step 5 B; it can take a day), or verify the destination address (step 5 A), which needs `sandbox_recipient_grant = true` in step 2.
+
+Lambda concurrency headroom. The function reserves 2, and the account must keep at least 10 unreserved, so the second number must be at least `12`; if it is lower, stop (apply 1 would fail on the function):
+
+```sh
+aws lambda get-account-settings --region us-east-1 --profile eric-mgmt-readonly-tf --query 'AccountLimit.[ConcurrentExecutions,UnreservedConcurrentExecutions]' --output text
+```
 
 No `ericreilly.com` identity exists yet (expect `NotFoundException`; if it exists, stop: it would need an import, not a create):
 
@@ -72,10 +83,11 @@ No `ericreilly.com` identity exists yet (expect `NotFoundException`; if it exist
 aws sesv2 get-email-identity --email-identity ericreilly.com --region us-east-1 --profile eric-mgmt-readonly-tf
 ```
 
-Record-set pre-image, saved in your home directory, not in the repo (the zone holds a DMARC record with a personal report address):
+Record-set pre-image, saved once under a fixed name in your home directory, not in the repo (the zone holds a DMARC record with a personal report address). A re-run keeps the first pre-image instead of overwriting it with a later state:
 
 ```sh
-aws route53 list-resource-record-sets --hosted-zone-id Z09302003LDW15NJ86V5W --profile eric-mgmt-readonly-tf --output json > ~/ericreilly-com-preimage-$(date -u +%Y%m%dT%H%MZ).json
+PRE=~/ericreilly-com-preimage-mail-forwarder.json
+[ -e "$PRE" ] && echo "kept existing $PRE" || aws route53 list-resource-record-sets --hosted-zone-id Z09302003LDW15NJ86V5W --profile eric-mgmt-readonly-tf --output json > "$PRE"
 ```
 
 No apex MX today (both print nothing, or `[]`):
@@ -85,35 +97,45 @@ aws route53 list-resource-record-sets --hosted-zone-id Z09302003LDW15NJ86V5W --p
 dig +short MX ericreilly.com
 ```
 
-## 2. Init and plan
+## 2. Record step 1 in `terraform.tfvars`
 
-The backend (bucket `ericreilly-website-tfstate`, lock table `ericreilly-website-tfstate-lock`, key `interim/mail-forwarder/terraform.tfstate`, `us-east-1`) is in `versions.tf`, so no `-backend-config` is needed. The read-only profile plans with `-lock=false` because it cannot write the lock item; the plan writes nothing, and the apply in step 3 takes the lock.
+Edit `terraform/interim/mail-forwarder/terraform.tfvars` (names only, nothing secret):
+
+| Step 1 printed | `active_rule_set_observed` | `existing_rule_set_name` |
+|---|---|---|
+| `None` | `"None"` | `null` |
+| a set's name, e.g. `some-set` | `"some-set"` | `"some-set"` |
+
+and, only on the sandbox verify route (step 5 A), `sandbox_recipient_grant = true`. Leave `mx_record_enabled = false` and `receipt_rule_enabled = true`.
+
+The plan enforces this. It fails, with a message naming the fix, when `active_rule_set_observed` is still the placeholder `UNREAD-run-runbook-step-1`, or when the two values disagree: for example a set was observed active but `existing_rule_set_name` is `null`, which would create and activate a new set and switch the observed one off. Never get past it with `-var`; fix the file.
+
+After apply 1, commit the edited `terraform.tfvars` (a PR, or send the two values to the PM for a one-line PR). A checkout without it fails the plan at the placeholder, never silently.
+
+## 3. Init, plan and apply 1 (everything but the MX)
+
+The backend (bucket `ericreilly-website-tfstate`, lock table `ericreilly-website-tfstate-lock`, key `interim/mail-forwarder/terraform.tfstate`, `us-east-1`) is in `versions.tf`, so no `-backend-config` is needed. The read-only profile plans with `-lock=false` because it cannot write the lock item; the plan writes nothing, and the apply takes the lock.
 
 ```sh
 AWS_PROFILE=eric-mgmt-readonly-tf terraform init -input=false
 AWS_PROFILE=eric-mgmt-readonly-tf terraform plan -lock=false -input=false -out=mail-forwarder.tfplan
 ```
 
-Variants (add to the plan line; combine both if both apply):
-
-- A rule set is already active (step 1): `-var 'existing_rule_set_name=<active set name>'`
-- Sandbox, verify-the-destination route (step 1): `-var 'sandbox_recipient_grant=true'`
-
 Expected:
 
-- No set active: `Plan: 21 to add, 0 to change, 0 to destroy.`
-- A set already active: `Plan: 19 to add, 0 to change, 0 to destroy.` (no `aws_ses_receipt_rule_set` or `aws_ses_active_receipt_rule_set`).
+- `None` in step 1: `Plan: 20 to add, 0 to change, 0 to destroy.`
+- A set already active: `Plan: 18 to add, 0 to change, 0 to destroy.` (no `aws_ses_receipt_rule_set` or `aws_ses_active_receipt_rule_set`).
 - The sandbox grant changes no count, only the role policy's content.
-- Route 53: exactly `module.mail_dns.aws_route53_record.dkim[0]`, `[1]`, `[2]` and `module.mail_dns.aws_route53_record.mx[0]`, and nothing else.
-- Check block `active_receipt_rule_set`: with no set active, a warning that no active receipt rule set was found is expected. A warning that says another set is active means step 1 was skipped or the state changed: stop, and do not apply.
+- Route 53: exactly `module.mail_dns.aws_route53_record.dkim[0]`, `[1]`, `[2]`, and no MX.
+- Check block `active_receipt_rule_set` (a second layer behind step 2's validation): with no set active, a warning that no active receipt rule set was found is expected. A warning that says another set is active means SES changed since step 1: stop, do not apply, and go back to step 1.
 
 List the planned addresses to compare with the table above:
 
 ```sh
-terraform show -no-color mail-forwarder.tfplan | grep -E '^  # '
+AWS_PROFILE=eric-mgmt-readonly-tf terraform show -no-color mail-forwarder.tfplan | grep -E '^  # '
 ```
 
-## 3. Apply
+Apply:
 
 ```sh
 AWS_PROFILE=eric-mgmt-admin-tf terraform apply -input=false mail-forwarder.tfplan
@@ -121,16 +143,21 @@ rm mail-forwarder.tfplan
 AWS_PROFILE=eric-mgmt-readonly-tf terraform output
 ```
 
-Then record the apply in `.project/deployment-log.md` (what, when, why, the plan count, the outputs; never the destination). This is an out-of-band change outside a pipeline, so the line is written when it is made (IAC-10).
+Then record the apply in `.project/deployment-log.md` (what, when, why, the plan count, the outputs; never the destination). This is an out-of-band change outside a pipeline, so the line is written when it is made (IAC-10). Commit `terraform.tfvars` (step 2).
 
-Until step 4 runs, a message to either address is stored and the Lambda fails with `destination_unavailable`; it retries once and lands on the DLQ, and the raw mail stays in the bucket for 7 days.
+There is no MX yet, so no mail reaches SES and nothing can land on the DLQ.
 
 ## 4. Set the destination
 
-Type the address at the hidden prompt and press Enter. It is never echoed, never in shell history and never in Terraform.
+The address goes from a hidden prompt into a private temporary file (mode 600) that the AWS CLI reads with `--cli-input-json`, then the file is removed. `read` and `printf` are shell builtins, so the address is never in any process's arguments, never echoed, never in shell history and never in Terraform. Paste the block, type the address at the silent prompt, press Enter:
 
 ```sh
-read -rs DEST; aws ssm put-parameter --profile eric-mgmt-admin-tf --region us-east-1 --name /eric-reilly-website/prod/mail-forward-destination --type SecureString --value "$DEST" --overwrite; unset DEST
+DEST_JSON=$(mktemp) && chmod 600 "$DEST_JSON"
+read -rs DEST
+printf '{"Name":"/eric-reilly-website/prod/mail-forward-destination","Type":"SecureString","Overwrite":true,"Value":"%s"}' "$DEST" > "$DEST_JSON"
+unset DEST
+aws ssm put-parameter --profile eric-mgmt-admin-tf --region us-east-1 --cli-input-json "file://$DEST_JSON" --query Version --output text
+rm -f "$DEST_JSON"; unset DEST_JSON
 ```
 
 Read-back (name, type and version only, never the value):
@@ -145,19 +172,24 @@ Expect `/eric-reilly-website/prod/mail-forward-destination	SecureString	1` (a hi
 
 In the sandbox SES sends only to verified addresses (200 a day, 1 a second). Pick one route.
 
-**A. Verify the destination address.** Needs the plan in step 2 to have used `-var 'sandbox_recipient_grant=true'`. The management account may already have the address verified for the contact form; this lists the account's address identities (the output shows addresses, keep it in your terminal):
+**A. Verify the destination address.** Needs `sandbox_recipient_grant = true` in apply 1 (step 2). The management account may already have the address verified for the contact form; this lists the account's address identities (the output shows addresses, keep it in your terminal):
 
 ```sh
 aws sesv2 list-email-identities --region us-east-1 --profile eric-mgmt-readonly-tf --query "EmailIdentities[?IdentityType=='EMAIL_ADDRESS'].[IdentityName,VerificationStatus]" --output text
 ```
 
-If the destination is not listed as `SUCCESS`, create the identity, then click the link AWS sends to that mailbox:
+If the destination is not listed as `SUCCESS`, create the identity the same way as step 4, then click the link AWS sends to that mailbox:
 
 ```sh
-read -rs DEST; aws sesv2 create-email-identity --profile eric-mgmt-admin-tf --region us-east-1 --email-identity "$DEST"; unset DEST
+ID_JSON=$(mktemp) && chmod 600 "$ID_JSON"
+read -rs DEST
+printf '{"EmailIdentity":"%s"}' "$DEST" > "$ID_JSON"
+unset DEST
+aws sesv2 create-email-identity --profile eric-mgmt-admin-tf --region us-east-1 --cli-input-json "file://$ID_JSON" --query IdentityType --output text
+rm -f "$ID_JSON"; unset ID_JSON
 ```
 
-Every later plan of this root must keep `-var 'sandbox_recipient_grant=true'` until production access is granted; then re-plan without it (1 to change, the role policy) and apply.
+Keep `sandbox_recipient_grant = true` in `terraform.tfvars` until production access is granted; then set it to `false`, plan (`0 to add, 1 to change, 0 to destroy`, the role policy), apply, and commit.
 
 **B. Request production access** (AWS reviews it, usually within a day):
 
@@ -165,9 +197,32 @@ Every later plan of this root must keep `-var 'sandbox_recipient_grant=true'` un
 aws sesv2 put-account-details --profile eric-mgmt-admin-tf --region us-east-1 --production-access-enabled --mail-type TRANSACTIONAL --website-url https://ericreilly.com --use-case-description "Forward mail sent to two addresses on my personal domain ericreilly.com (eric@ and contact@) to my own mailbox. Low volume, a few messages a day. No marketing or bulk mail. Bounces and complaints are monitored in the SES console."
 ```
 
-Check the answer with the `aws sesv2 get-account` command from step 1.
+Check the answer with the `aws sesv2 get-account` command from step 1. Wait for `ProductionAccessEnabled: true` before step 6.
 
-## 6. Post-checks
+## 6. Apply 2: the MX
+
+Only when all three hold:
+
+- step 4's read-back shows the parameter;
+- step 5 is settled: production access is granted, or the destination identity shows `SUCCESS` and `sandbox_recipient_grant = true` was applied;
+- DKIM and the domain identity are verified (expect `true` and `SUCCESS`; usually minutes, up to 72 hours):
+
+  ```sh
+  aws sesv2 get-email-identity --email-identity ericreilly.com --region us-east-1 --profile eric-mgmt-readonly-tf --query '{VerifiedForSending:VerifiedForSendingStatus,Dkim:DkimAttributes.Status}'
+  ```
+
+Set `mx_record_enabled = true` in `terraform.tfvars`, then:
+
+```sh
+AWS_PROFILE=eric-mgmt-readonly-tf terraform plan -lock=false -input=false -out=mail-forwarder.tfplan
+AWS_PROFILE=eric-mgmt-readonly-tf terraform show -no-color mail-forwarder.tfplan | grep -E '^  # '
+AWS_PROFILE=eric-mgmt-admin-tf terraform apply -input=false mail-forwarder.tfplan
+rm mail-forwarder.tfplan
+```
+
+Expect `Plan: 1 to add, 0 to change, 0 to destroy.` (`module.mail_dns.aws_route53_record.mx[0]` only). Add a `.project/deployment-log.md` line, and commit `terraform.tfvars`.
+
+## 7. Post-checks and the DLQ
 
 MX, public and authoritative (both print `10 inbound-smtp.us-east-1.amazonaws.com.`):
 
@@ -176,23 +231,19 @@ dig +short MX ericreilly.com
 dig +short MX ericreilly.com @ns-1643.awsdns-13.co.uk
 ```
 
-DKIM and identity status (expect `true` and `SUCCESS`; usually minutes, up to 72 hours):
-
-```sh
-aws sesv2 get-email-identity --email-identity ericreilly.com --region us-east-1 --profile eric-mgmt-readonly-tf --query '{VerifiedForSending:VerifiedForSendingStatus,Dkim:DkimAttributes.Status}'
-```
-
 Active rule set and its rules (expect the set from step 1 or `eric-reilly-website-mail-inbound`, with `eric-reilly-website-mail-forward` among its rules):
 
 ```sh
 aws ses describe-active-receipt-rule-set --region us-east-1 --profile eric-mgmt-readonly-tf --query '[Metadata.Name, Rules[].Name]' --output text
 ```
 
-Nothing else in the zone changed (the diff shows only the 3 DKIM CNAMEs and the MX as added):
+Nothing else in the zone changed (the diff shows only the 3 DKIM CNAMEs and the MX as added). The file names are fixed, so the diff compares this pre-image with this post-image:
 
 ```sh
-aws route53 list-resource-record-sets --hosted-zone-id Z09302003LDW15NJ86V5W --profile eric-mgmt-readonly-tf --output json > ~/ericreilly-com-postimage-$(date -u +%Y%m%dT%H%MZ).json
-diff <(jq -S '.ResourceRecordSets' ~/ericreilly-com-preimage-*.json) <(jq -S '.ResourceRecordSets' ~/ericreilly-com-postimage-*.json)
+PRE=~/ericreilly-com-preimage-mail-forwarder.json
+POST=~/ericreilly-com-postimage-mail-forwarder.json
+aws route53 list-resource-record-sets --hosted-zone-id Z09302003LDW15NJ86V5W --profile eric-mgmt-readonly-tf --output json > "$POST"
+diff <(jq -S '.ResourceRecordSets' "$PRE") <(jq -S '.ResourceRecordSets' "$POST")
 ```
 
 Neighbours unchanged (apex DMARC still `"v=DMARC1; p=none;"`, the GenCast DKIM CNAME still answers):
@@ -207,40 +258,92 @@ Test send (T-06): from a mailbox that is NOT the destination (Gmail hides a copy
 Lambda outcomes (one JSON line per message: `"outcome": "forwarded"`) and an empty DLQ (`0`):
 
 ```sh
-aws logs tail /aws/lambda/eric-reilly-website-mail-forwarder --since 15m --region us-east-1 --profile eric-mgmt-readonly-tf --format short
-aws sqs get-queue-attributes --queue-url "$(AWS_PROFILE=eric-mgmt-readonly-tf terraform output -raw dlq_url)" --attribute-names ApproximateNumberOfMessages --region us-east-1 --profile eric-mgmt-readonly-tf --query 'Attributes.ApproximateNumberOfMessages' --output text
+Q=$(AWS_PROFILE=eric-mgmt-readonly-tf terraform output -raw dlq_url)
+FN=$(AWS_PROFILE=eric-mgmt-readonly-tf terraform output -raw function_name)
+aws logs tail "/aws/lambda/$FN" --since 15m --region us-east-1 --profile eric-mgmt-readonly-tf --format short
+aws sqs get-queue-attributes --queue-url "$Q" --attribute-names ApproximateNumberOfMessages --region us-east-1 --profile eric-mgmt-readonly-tf --query 'Attributes.ApproximateNumberOfMessages' --output text
 ```
 
-Outcome reasons you may see: `self_sender`, `already_forwarded`, `null_return_path`, `mailer_daemon`, `spam_fail`, `virus_fail`, `verdict_missing`, `dmarc_reject` (dropped on purpose); `destination_unavailable`, `destination_invalid`, `destination_refused`, `send_failed` with an `error_code` (failed: retried once, then the DLQ). `send_failed` with `MessageRejected` while in the sandbox means the destination is not verified or the plan lacked the sandbox grant (step 5 A).
+Outcome reasons you may see: `self_sender`, `already_forwarded`, `null_return_path`, `mailer_daemon`, `spam_fail`, `virus_fail`, `verdict_missing`, `dmarc_reject` (dropped on purpose); `destination_unavailable`, `destination_invalid`, `destination_refused`, `send_failed` with an `error_code` (failed: retried once, then the DLQ). `send_failed` with `MessageRejected` while in the sandbox means the destination is not verified or `sandbox_recipient_grant` was not applied (step 5 A).
 
-## 7. Rollback
-
-Each lever is a plan with the read-only profile, then an apply of that plan with the admin profile, and a line in `.project/deployment-log.md`.
-
-**Stop accepting mail at the domain (fastest, no DNS wait):** disable the forward rule. SES then has no rule for the addresses and rejects them; everything else stays.
+**Inspect and replay a DLQ message.** A message on the DLQ is the SES event of one failed forward (the subject and addresses are in it, see the top of this runbook). Its raw mail stays in the bucket for 7 days from receipt, and a replay works only inside that window. Fix the cause first (the `error_code` in the log line, or the `ErrorMessage` below), then, with `Q` and `FN` set as above:
 
 ```sh
-AWS_PROFILE=eric-mgmt-readonly-tf terraform plan -lock=false -input=false -var 'receipt_rule_enabled=false' -out=rollback.tfplan
+# Take one message off the queue for 10 minutes into a private file; print only its error and SES ids.
+M=$(mktemp) && chmod 600 "$M"
+aws sqs receive-message --queue-url "$Q" --max-number-of-messages 1 --visibility-timeout 600 --message-attribute-names All --region us-east-1 --profile eric-mgmt-admin-tf --output json > "$M"
+jq '.Messages[0] | {ErrorCode: .MessageAttributes.ErrorCode.StringValue, ErrorMessage: .MessageAttributes.ErrorMessage.StringValue, SesMessageId: (.Body | fromjson | .Records[0].ses.mail.messageId), Received: (.Body | fromjson | .Records[0].ses.mail.timestamp)}' "$M"
+
+# Replay: invoke the function asynchronously with the original event (expect 202).
+P=$(mktemp) && chmod 600 "$P"
+jq -r '.Messages[0].Body' "$M" > "$P"
+aws lambda invoke --function-name "$FN" --invocation-type Event --payload "fileb://$P" --region us-east-1 --profile eric-mgmt-admin-tf --query StatusCode --output text /dev/null
+```
+
+Wait for a log line with that `message_id` and `"outcome": "forwarded"` (the `aws logs tail` command above), then delete the message from the DLQ and the private files:
+
+```sh
+aws sqs delete-message --queue-url "$Q" --receipt-handle "$(jq -r '.Messages[0].ReceiptHandle' "$M")" --region us-east-1 --profile eric-mgmt-admin-tf
+rm -f "$M" "$P"; unset M P
+```
+
+If the replay fails again, the message returns to the queue when the 10 minutes pass (and the failed replay adds its own DLQ entry); remove the files the same way. Repeat for each message.
+
+## 8. Rollback, recovery and teardown
+
+Each lever is a change in `terraform.tfvars`, a plan with the read-only profile, an apply of that plan with the admin profile, a line in `.project/deployment-log.md`, and a commit of `terraform.tfvars`:
+
+```sh
+AWS_PROFILE=eric-mgmt-readonly-tf terraform plan -lock=false -input=false -out=rollback.tfplan
 AWS_PROFILE=eric-mgmt-admin-tf terraform apply -input=false rollback.tfplan
+rm rollback.tfplan
 ```
 
-Expect `Plan: 0 to add, 1 to change, 0 to destroy.` (`module.mail_forwarder.aws_ses_receipt_rule.forward`).
+**Stop accepting mail at the domain (fastest, no DNS wait):** `receipt_rule_enabled = false`. SES then has no enabled rule for the addresses and rejects them; everything else stays. Expect `Plan: 0 to add, 1 to change, 0 to destroy.` (`module.mail_forwarder.aws_ses_receipt_rule.forward`).
 
-**Remove the MX (back to today's DNS):** removes only the apex MX; the DKIM records and the stack stay.
+**Remove the MX (back to today's DNS):** `mx_record_enabled = false`. Removes only the apex MX; the DKIM records and the stack stay. Expect `Plan: 0 to add, 0 to change, 1 to destroy.` (`module.mail_dns.aws_route53_record.mx[0]`).
+
+### The activation resource is never deleted by Terraform
+
+With AWS provider 5.x, deleting `module.mail_forwarder.aws_ses_active_receipt_rule_set.this[0]` calls `SetActiveReceiptRuleSet` with no name, which **switches off whatever rule set is active at that moment**, ours or anyone else's. So the resource carries `prevent_destroy` (a plan that would delete it fails with `Instance cannot be destroyed`) and ignores later changes (if another set is activated, a plan does not switch SES back to ours). Every path that would delete it first drops it from state, which changes nothing in SES:
 
 ```sh
-AWS_PROFILE=eric-mgmt-readonly-tf terraform plan -lock=false -input=false -var 'mx_record_enabled=false' -out=rollback.tfplan
-AWS_PROFILE=eric-mgmt-admin-tf terraform apply -input=false rollback.tfplan
+AWS_PROFILE=eric-mgmt-admin-tf terraform state rm 'module.mail_forwarder.aws_ses_active_receipt_rule_set.this[0]'
 ```
 
-Expect `Plan: 0 to add, 0 to change, 1 to destroy.` (`module.mail_dns.aws_route53_record.mx[0]`). Keep passing the same `-var` on later plans, or the next apply puts the lever back.
+Never get past `Instance cannot be destroyed` by editing out `prevent_destroy` or with `-target`.
 
-Add any variant flags from step 2 (`existing_rule_set_name`, `sandbox_recipient_grant`) to every rollback plan too, or the plan will also show those changes.
+### A rule set that was active before was switched off by mistake
 
-**A rule set that was active before was switched off by mistake** (step 1 skipped): re-activate it at once, then re-plan with `-var 'existing_rule_set_name=<that set>'` and review before any apply:
+(SES changed between step 1 and apply 1, or step 1 was misread.) In this order:
 
-```sh
-aws ses set-active-receipt-rule-set --rule-set-name <previously active set> --region us-east-1 --profile eric-mgmt-admin-tf
+1. Re-activate it at once:
+
+   ```sh
+   aws ses set-active-receipt-rule-set --rule-set-name <previously active set> --region us-east-1 --profile eric-mgmt-admin-tf
+   ```
+
+2. Drop the activation from state (the `terraform state rm` command above). Without this, the next plan fails on `prevent_destroy`; and an apply that did delete it would switch off the set you just restored.
+3. In `terraform.tfvars`, set `active_rule_set_observed` and `existing_rule_set_name` both to `"<previously active set>"`.
+4. Plan and review before any apply. Expect `Plan: 2 to add, 1 to change, 3 to destroy.`: the forward rule replaced into the restored set (`aws_ses_receipt_rule.forward`), the Lambda permission replaced for the new rule ARN (`aws_lambda_permission.ses`), the bucket policy updated in place for that ARN (`aws_s3_bucket_policy.raw_mail`), and our own, now inactive, rule set destroyed (`aws_ses_receipt_rule_set.this[0]`). `aws_ses_active_receipt_rule_set` must not appear. Then apply, log it, commit `terraform.tfvars`.
+
+### Teardown, or the move to website-prod
+
+Not a lever: the raw-mail bucket carries `prevent_destroy` (IAC-04), and so does the activation. It takes a reviewed PR first. That PR removes the bucket's `prevent_destroy` and replaces the `aws_ses_active_receipt_rule_set` resource block with
+
+```hcl
+removed {
+  from = aws_ses_active_receipt_rule_set.this
+  lifecycle {
+    destroy = false
+  }
+}
 ```
 
-**Full teardown** is not a lever here: the raw-mail bucket carries `prevent_destroy` (IAC-04). It takes a reviewed PR that removes that line, then an emptied bucket, `terraform destroy`, and `aws ssm delete-parameter` for the destination. Deleting the bucket's mail is irreversible, so it goes to the owner as its own decision first.
+so the plan shows the activation as `will no longer be managed by Terraform, but will not be destroyed` (or run the `terraform state rm` above before planning, if the PR has not landed that block). Deleting the bucket's mail is irreversible, so the teardown goes to the owner as its own decision first. Then, in order:
+
+1. MX off: `mx_record_enabled = false`, plan, apply (the move to website-prod instead repoints the MX there first).
+2. Read the active set with the step 1 command. SES refuses to delete an active set, so:
+   - it prints `eric-reilly-website-mail-inbound` (ours): deactivate it with the call that names no set (safe here only because the set you just read is ours): `aws ses set-active-receipt-rule-set --region us-east-1 --profile eric-mgmt-admin-tf`, and read again (`None`);
+   - it prints another set's name: leave it active; Terraform deletes only our rule from it, or our inactive set.
+3. Empty the bucket, `terraform destroy` (the activation is no longer in state, so nothing calls the name-less delete), and `aws ssm delete-parameter` for the destination. Log each step.
