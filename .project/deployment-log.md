@@ -4,6 +4,17 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2026-12-09 - v0.3.1 - Production
+
+**Deployed by:** GitHub Actions `Deploy Production` run 48407103040 (dispatch, tag `v0.3.1`, signoff 75); Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded. Verify Release Tag ran 2026-12-09T21:15:55Z to 21:16:02Z; the other three waited on the `production` environment review and ran 2026-12-10T00:59:50Z to 01:00:26Z. The owner approved the review (approvals API: `ericreilly999`, approved, `production`).
+**Commit:** b4a2301af82cb6cd501bc21692fdc1e20b753af6 (tag `v0.3.1`)
+**Approval:** decision WS-19, owner-approved through queue item Q-128 (recorded 2026-12-09T18:28:46Z): release to production after review, staging and verifier pass.
+**Staging:** `Deploy Staging` run 48403817289 on the same commit, conclusion success, E2E 318 passed / 2 skipped. Verifier PASS: `.project/verification/75.md` (PR 76).
+**Contents:** PR 75 ("White Glove Integrated Solutions LLC" in the footer of all six main-site pages).
+**Status:** Live. Post-deploy curl of /, /about, /projects, /contact, /links and /privacy on https://ericreilly.com found the LLC name on each page.
+
+---
+
 ## 2026-12-04 - v0.3.0 - Production
 
 **Deployed by:** GitHub Actions `Deploy Production` run 47420115995 (dispatch, tag `v0.3.0`, signoff 67); verify, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded (20:35:24Z to 20:38:30Z). The coordinator made the two `production` environment review approvals by CLI at the owner's chat request.

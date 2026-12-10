@@ -3,6 +3,7 @@
 **Status:** Draft, ready for QA test-writing
 **Author:** Requirement Analyst
 **Date:** 2026-11-27
+**Revision:** 1.1 (2026-12-09, run website-2026-12-09-2000): WS3-AC-37 amended for owner decision WS-19 / queue Q-128 (the footer may name "White Glove Integrated Solutions LLC"). See the revision history at the end of this file.
 **Run:** website-2026-11-27-1921
 **Backlog rows:** B-030-01 (/links), B-030-02 (hero A/B test), B-030-03 (Google Analytics)
 **Repo:** `ericreilly999/website`, live at https://ericreilly.com
@@ -316,6 +317,8 @@ Platform: Web (desktop and mobile browsers, one surface).
 
 ### 7.2 Footer (all six main-site pages)
 
+The first footer `<div>` (the `©` line) also names the LLC as copyright holder since rev 1.1; that requirement lives in `spec/footer-llc.md` (LLC-AC-01..04).
+
 - **WS3-FR-06** The second footer `<div>` on `/`, `/about`, `/projects`, `/contact`, `/links`, `/privacy` shall read, in order: `linkedin`, `github`, the page's existing contact link (`say hi` or `contact`; `say hi` on the new pages), `links` (`href="/links"`), `privacy` (`href="/privacy"`), and the `privacy choices` button (hidden unless WS3-FR-17 applies), separated by the existing `&nbsp;·&nbsp;` pattern. The separator before the hidden button is inside the button's wrapper so no dangling `·` shows when it is hidden. The button is styled to look like the footer links (same font, color, hover) and has a visible focus ring.
 
 ### 7.3 Home hero A/B test (B-030-02)
@@ -422,7 +425,7 @@ Proposed spec files: `e2e/links.spec.js`, `e2e/hero-experiment.spec.js`, `e2e/an
 **Regression and NFR**
 
 - **WS3-AC-36** Given the updated suite, When the full Playwright suite runs against staging with the shipped config, Then all tests pass, including every pre-existing assertion (only the locator scoping of WS3-FR-26 changed). Tests: full suite run in Deploy Staging.
-- **WS3-AC-37** Given each of the six pages, Then no em dash appears in body innerText (for `/` with both `?hero=a` and `?hero=b`), titles and meta descriptions are unique across the six, and no page source contains `white glove`. Tests: navigation.spec.js hygiene tests (extended).
+- **WS3-AC-37** Given each of the six pages, Then no em dash appears in body innerText (for `/` with both `?hero=a` and `?hero=b`), titles and meta descriptions are unique across the six, and no page source contains `white glove` (any case, with or without the space) anywhere except the exact name `White Glove Integrated Solutions LLC`, once, inside the single `<footer>` (amended rev 1.1, WS-19 / Q-128; the rule still holds in the hero, body copy, variant copy, titles and meta; footer requirement in `spec/footer-llc.md`). Tests: navigation.spec.js hygiene tests (extended; `WS3-AC-37 ... except the footer LLC name (WS-19)`), footer-llc.spec.js TC-LIVE-LLC-003 (exactly once).
 - **WS3-AC-38** Given `package.json` before and after, Then `dependencies` is unchanged and no `<script src>` on any page points to a host other than the site itself (gtag.js is injected at runtime only, per WS3-FR-15). Tests: navigation.spec.js `WS3-AC-38`.
 
 ## 10. Non-functional requirements
@@ -490,3 +493,10 @@ Sections (each a `section` with a `.section-label` heading):
 6. **Questions**: "Ask me through the contact page." (link `/contact`)
 
 Footer line above the standard footer: `Last updated <date of the implementing commit>.`
+
+## Revision history
+
+| Rev | Date | Change | Source |
+|---|---|---|---|
+| 1.0 | 2026-11-27 | First version (run website-2026-11-27-1921); shipped as v0.3.0 on 2026-12-04. | Q-118 |
+| 1.1 | 2026-12-09 | WS3-AC-37 amended: `white glove` may appear only as the exact name `White Glove Integrated Solutions LLC`, once, inside the single `<footer>`; it stays banned everywhere else. Section 7.2 points to the new `spec/footer-llc.md` (LLC-AC-01..04). Tasks T-07, T-08; PR 75. | Owner decision WS-19 (option A), queue Q-128; `.project/decisions.md` entry of 2026-12-09 |

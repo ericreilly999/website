@@ -161,9 +161,16 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 | [x] | T-01 | DEVOPS | [M5] ACM DNS-validation CNAME for `picks.ericreilly.com` added to shared `ericreilly.com` Route53 zone | — | XS | Done 2026-09-23 — PR #22, merge `084f4635` |
 | [x] | T-02 | DEVOPS | [M5] `picks.ericreilly.com` A/AAAA alias record to `d2pw617i58c5iw.cloudfront.net` | T-01 | S | Done 2026-09-24 — PR #23 merge `f90bcb3`, applied +2/0/0; log PR #25 |
 | [ ] | T-03 | QA | [M5] Verify `https://picks.ericreilly.com` resolves via external resolvers and serves over valid TLS | T-02 | XS | Unblocked 2026-09-24; QA live sign-off needed to close AC-18/M5 |
-| [ ] | T-04 | DEVOPS | [M6] Read-only check of the ericreilly.com zone (existing MX/TXT/DKIM, gencast.ericreilly.com MAIL FROM records) and which AWS account owns SES inbound | WS-4 | XS | Blocked on WS-4 |
+| [x] | T-04 | DEVOPS | [M6] Read-only check of the ericreilly.com zone (existing MX/TXT/DKIM, gencast.ericreilly.com MAIL FROM records) and which AWS account owns SES inbound | WS-4 | XS | findings 2026-12-09: zone in mgmt 290993374431, no pipeline path; interim root PR 74 |
 | [ ] | T-05 | DEVOPS | [M6] SES inbound rule + private S3 (7-day expiry) + forwarder Lambda + apex MX/SPF, via pipeline, plan-first | T-04 | M | Reuse GenCast GC-114 pattern |
 | [ ] | T-06 | QA | [M6] Test mail to eric@ and contact@ arrives in owner's Gmail; gencast.ericreilly.com sending still passes | T-05 | XS | |
+
+### WS-19: LLC name in the main-site footer (owner decision WS-19, queue Q-128; spec: `spec/footer-llc.md`, amends `spec/website-0.3.0.md` WS3-AC-37)
+
+| Status | ID | Owner | Description | Depends On | Size | Notes |
+|---|---|---|---|---|---|---|
+| [x] | T-07 | QA | RED tests for the LLC footer: `e2e/footer-llc.spec.js` (TC-LIVE-LLC-001..003, LLC-AC-01..04) and the WS3-AC-37 hygiene checks narrowed to the footer LLC name (WS-19) | - | S | Done 2026-12-09, commit 92d2ea5 on PR 75 |
+| [ ] | T-08 | DEV | Footer line `© <year> White Glove Integrated Solutions LLC · eric reilly · <place>` on `/`, `/about`, `/projects`, `/contact`, `/links`, `/privacy` (LLC-FR-01) | T-07 | XS | PR 75 in review (fe1ce65) |
 
 ## Q-24 — Projects page refresh (queued by owner 2026-10-17; worked first)
 
