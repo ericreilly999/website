@@ -84,6 +84,15 @@ run "apply1_creates_and_activates_rule_set_without_mx" {
   }
 
   assert {
+    condition = output.receipt_rule_actions == [
+      { position = 1, action = "s3" },
+      { position = 2, action = "lambda" },
+      { position = 3, action = "stop:RuleSet" },
+    ]
+    error_message = "the forward rule should store to S3 (1), invoke the Lambda (2), then stop the rule set (3), so no later rule in a shared set processes eric@ or contact@ mail"
+  }
+
+  assert {
     condition     = output.sender_address == "forwarder@ericreilly.com"
     error_message = "forwarded copies should come from forwarder@ericreilly.com"
   }
@@ -129,6 +138,13 @@ run "existing_active_set_is_reused_not_replaced" {
   assert {
     condition     = output.rule_set_activated_here == false
     error_message = "no set may be activated when one is already active"
+  }
+
+  # In a shared set a rule below ours (a catch-all with no recipients) would
+  # otherwise also process eric@ and contact@ mail.
+  assert {
+    condition     = contains(output.receipt_rule_actions, { position = 3, action = "stop:RuleSet" })
+    error_message = "in an existing set the forward rule must end with a RuleSet stop at position 3"
   }
 }
 

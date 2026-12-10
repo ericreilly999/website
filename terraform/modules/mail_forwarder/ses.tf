@@ -2,7 +2,8 @@
 # WS-4 (T-05): SES. The domain identity with Easy DKIM (SES v2 verifies the
 # domain through the DKIM CNAMEs, so no _amazonses TXT record is needed), the
 # receipt rule set (created and activated here unless the account already has
-# an active one), and the forward rule: store to S3, then invoke the Lambda.
+# an active one), and the forward rule: store to S3, invoke the Lambda, then
+# stop the rule set.
 # No DNS record is written by this module; the root's mail_dns module writes
 # the DKIM CNAMEs and the MX, MX last.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -66,6 +67,9 @@ resource "aws_ses_active_receipt_rule_set" "this" {
 # Without an `after`, SES inserts the rule at the top of the set, so a rule set
 # that already exists keeps every rule it had, in order, after this one. The
 # rule matches only var.recipients, so it changes nothing for other addresses.
+# Its last action stops the rule set, so no rule below it in a shared set (a
+# catch-all with no recipients, for example) also processes eric@ or contact@
+# mail. Runbook step 1 already rules out a later rule meant for them.
 resource "aws_ses_receipt_rule" "forward" {
   name          = local.rule_name
   rule_set_name = local.create_rule_set ? aws_ses_receipt_rule_set.this[0].rule_set_name : var.existing_rule_set_name
@@ -84,6 +88,11 @@ resource "aws_ses_receipt_rule" "forward" {
     function_arn    = aws_lambda_function.forwarder.arn
     invocation_type = "Event"
     position        = 2
+  }
+
+  stop_action {
+    scope    = "RuleSet"
+    position = 3
   }
 
   depends_on = [

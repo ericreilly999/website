@@ -28,6 +28,11 @@ output "receipt_rule_name" {
   value       = module.mail_forwarder.receipt_rule_name
 }
 
+output "receipt_rule_actions" {
+  description = "The forward rule's actions with their positions (s3, lambda, stop:RuleSet)."
+  value       = module.mail_forwarder.receipt_rule_actions
+}
+
 output "sender_address" {
   description = "The address forwarded copies are sent from."
   value       = module.mail_forwarder.sender_address

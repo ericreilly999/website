@@ -33,6 +33,15 @@ output "receipt_rule_name" {
   value       = aws_ses_receipt_rule.forward.name
 }
 
+output "receipt_rule_actions" {
+  description = "The forward rule's actions in position order: s3, lambda, then stop with its scope (stop:RuleSet keeps later rules in a shared set off this rule's recipients)."
+  value = concat(
+    [for a in aws_ses_receipt_rule.forward.s3_action : { position = a.position, action = "s3" }],
+    [for a in aws_ses_receipt_rule.forward.lambda_action : { position = a.position, action = "lambda" }],
+    [for a in aws_ses_receipt_rule.forward.stop_action : { position = a.position, action = "stop:${a.scope}" }],
+  )
+}
+
 output "sender_address" {
   description = "The address forwarded copies are sent from."
   value       = local.sender_address

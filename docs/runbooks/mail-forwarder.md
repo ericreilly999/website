@@ -16,14 +16,16 @@ The forwarding destination (your Gmail address) is typed only at the hidden prom
 Two applies:
 
 - **Apply 1** (step 3): everything except the MX. 20 resources when no rule set is active, 18 when step 1 finds one. No mail is routed to SES yet.
-- **Apply 2** (step 6): the apex MX alone (1 resource), only after the destination is placed, the sandbox route is settled and DKIM shows `SUCCESS`. Mail starts arriving from here.
+- **Apply 2** (step 6): the apex MX alone (1 resource), only after the destination is placed, the sandbox route is settled, DKIM shows `SUCCESS` and the coordinator has confirmed it. Mail starts arriving from here.
+
+**Pasting into zsh.** Every `sh` block below can be pasted whole into an interactive zsh on macOS: none holds a `#` comment line or an unquoted `(`, `?`, `*` or `<`. Where a command needs a value from you, the block sets it in a variable on its own line first, and the text above the block says which line to edit. Where a block asks for the forwarding address, it prints a prompt and waits: press Enter to run the block, type the address (nothing is shown), press Enter again.
 
 | Address | Apply | What |
 |---|---|---|
 | `module.mail_forwarder.aws_sesv2_email_identity.domain` | 1 | `ericreilly.com` identity, Easy DKIM (RSA 2048) |
 | `module.mail_forwarder.aws_ses_receipt_rule_set.this[0]` | 1 | rule set `eric-reilly-website-mail-inbound` (only when none is active) |
 | `module.mail_forwarder.aws_ses_active_receipt_rule_set.this[0]` | 1 | activates that set (only when none is active). `prevent_destroy`: see step 8 |
-| `module.mail_forwarder.aws_ses_receipt_rule.forward` | 1 | rule `eric-reilly-website-mail-forward`: `eric@`, `contact@`; spam scan; TLS required; S3, then Lambda |
+| `module.mail_forwarder.aws_ses_receipt_rule.forward` | 1 | rule `eric-reilly-website-mail-forward`: `eric@`, `contact@`; spam scan; TLS required; actions S3 (1), Lambda (2), then stop the rule set (3), so no rule below it in the set also processes this mail |
 | `module.mail_forwarder.aws_s3_bucket.raw_mail` + `_public_access_block`, `_server_side_encryption_configuration`, `_ownership_controls`, `_lifecycle_configuration`, `_policy` (6) | 1 | private raw-mail bucket, SSE-S3, 7-day expiry, only SES may put (`aws:SourceAccount` + rule ARN) |
 | `module.mail_forwarder.aws_sqs_queue.dlq` | 1 | DLQ, 7 days |
 | `module.mail_forwarder.aws_cloudwatch_log_group.forwarder` | 1 | 30 days; message ids and outcomes only |
@@ -49,18 +51,23 @@ aws sts get-caller-identity --profile eric-mgmt-readonly-tf --query Account --ou
 aws sts get-caller-identity --profile eric-mgmt-admin-tf --query Account --output text
 ```
 
-Active receipt rule set (SES allows one per region). **Keep the exact output; step 2 puts it in `terraform.tfvars`.**
+Active receipt rule set (SES allows one per region). The block keeps the name in `ACTIVE` for the next command and prints it. **Keep the exact output; step 2 puts it in `terraform.tfvars`.**
 
 ```sh
-aws ses describe-active-receipt-rule-set --region us-east-1 --profile eric-mgmt-readonly-tf --query 'Metadata.Name' --output text
+ACTIVE=$(aws ses describe-active-receipt-rule-set --region us-east-1 --profile eric-mgmt-readonly-tf --query 'Metadata.Name' --output text)
+echo "$ACTIVE"
 ```
 
 - `None`: no set is active.
-- Any name: a set is already active. It is not replaced: the forward rule is added to it. Look at its rules first, and stop if any rule already names `eric@ericreilly.com`, `contact@ericreilly.com` or the whole `ericreilly.com` domain:
+- Any name: a set is already active. It is not replaced: the forward rule is added to it, at the top. List its rules first (in the same terminal, so `ACTIVE` is still set). Each line is a rule: name, enabled, then its recipients, or `ALL-ADDRESSES` when the rule names none:
 
   ```sh
-  aws ses describe-receipt-rule-set --rule-set-name <active set name> --region us-east-1 --profile eric-mgmt-readonly-tf --query 'Rules[].[Name,Enabled,join(`,`,Recipients || `[]`)]' --output text
+  aws ses describe-receipt-rule-set --rule-set-name "$ACTIVE" --region us-east-1 --profile eric-mgmt-readonly-tf --query 'Rules[].[Name,Enabled,join(`,`,Recipients || `["ALL-ADDRESSES"]`)]' --output text
   ```
+
+  **Stop** (do not go on to step 2; take the output to the owner) if any rule:
+  - names `eric@ericreilly.com`, `contact@ericreilly.com` or the whole `ericreilly.com` domain; or
+  - is enabled (`True`) and shows `ALL-ADDRESSES`. A rule with no recipients matches every address on every verified domain in the account, and that includes `ericreilly.com` once apply 1 verifies it. The forward rule ends by stopping the rule set, so a rule below it never sees eric@ or contact@ mail, but the owner decides whether a catch-all in the same set is acceptable at all.
 
 SES account state (sandbox or production access):
 
@@ -149,11 +156,11 @@ There is no MX yet, so no mail reaches SES and nothing can land on the DLQ.
 
 ## 4. Set the destination
 
-The address goes from a hidden prompt into a private temporary file (mode 600) that the AWS CLI reads with `--cli-input-json`, then the file is removed. `read` and `printf` are shell builtins, so the address is never in any process's arguments, never echoed, never in shell history and never in Terraform. Paste the block, type the address at the silent prompt, press Enter:
+The address goes from a hidden prompt into a private temporary file (mode 600) that the AWS CLI reads with `--cli-input-json`, then the file is removed. `read` and `printf` are shell builtins, so the address is never in any process's arguments, never echoed, never in shell history and never in Terraform. Paste the block and press Enter; at the `Destination address (hidden):` prompt type the address (nothing is shown) and press Enter:
 
 ```sh
 DEST_JSON=$(mktemp) && chmod 600 "$DEST_JSON"
-read -rs DEST
+printf 'Destination address (hidden): '; read -rs DEST; echo
 printf '{"Name":"/eric-reilly-website/prod/mail-forward-destination","Type":"SecureString","Overwrite":true,"Value":"%s"}' "$DEST" > "$DEST_JSON"
 unset DEST
 aws ssm put-parameter --profile eric-mgmt-admin-tf --region us-east-1 --cli-input-json "file://$DEST_JSON" --query Version --output text
@@ -178,11 +185,13 @@ In the sandbox SES sends only to verified addresses (200 a day, 1 a second). Pic
 aws sesv2 list-email-identities --region us-east-1 --profile eric-mgmt-readonly-tf --query "EmailIdentities[?IdentityType=='EMAIL_ADDRESS'].[IdentityName,VerificationStatus]" --output text
 ```
 
-If the destination is not listed as `SUCCESS`, create the identity the same way as step 4, then click the link AWS sends to that mailbox:
+If the destination is not listed as `SUCCESS`, create the identity the same way as step 4 (paste, press Enter, type the address at the `Destination address (hidden):` prompt, press Enter), then click the link AWS sends to that mailbox.
+
+This makes the destination an SES email identity in the management account. It is listed by `list-email-identities` (the command above) for anyone who can read SES there, and the `CreateEmailIdentity` request, with the address, is recorded in CloudTrail. That comes with route A, not from this code; route B avoids it. When production access is granted later, the identity can be deleted (`aws sesv2 delete-email-identity`); a log line in `.project/deployment-log.md` records that, without the address.
 
 ```sh
 ID_JSON=$(mktemp) && chmod 600 "$ID_JSON"
-read -rs DEST
+printf 'Destination address (hidden): '; read -rs DEST; echo
 printf '{"EmailIdentity":"%s"}' "$DEST" > "$ID_JSON"
 unset DEST
 aws sesv2 create-email-identity --profile eric-mgmt-admin-tf --region us-east-1 --cli-input-json "file://$ID_JSON" --query IdentityType --output text
@@ -201,8 +210,9 @@ Check the answer with the `aws sesv2 get-account` command from step 1. Wait for 
 
 ## 6. Apply 2: the MX
 
-Only when all three hold:
+Only when all four hold:
 
+- the coordinator (or the PM) has confirmed apply 2 in chat. The owner's placement decision makes this a condition (`.project/decisions.md`, 2026-12-10, Guards: the MX is applied last, as a separate apply, "only after the coordinator confirms"). Ask once the three checks below pass, and quote their output in the ask;
 - step 4's read-back shows the parameter;
 - step 5 is settled: production access is granted, or the destination identity shows `SUCCESS` and `sandbox_recipient_grant = true` was applied;
 - DKIM and the domain identity are verified (expect `true` and `SUCCESS`; usually minutes, up to 72 hours):
@@ -266,15 +276,19 @@ aws sqs get-queue-attributes --queue-url "$Q" --attribute-names ApproximateNumbe
 
 Outcome reasons you may see: `self_sender`, `already_forwarded`, `null_return_path`, `mailer_daemon`, `spam_fail`, `virus_fail`, `verdict_missing`, `dmarc_reject` (dropped on purpose); `destination_unavailable`, `destination_invalid`, `destination_refused`, `send_failed` with an `error_code` (failed: retried once, then the DLQ). `send_failed` with `MessageRejected` while in the sandbox means the destination is not verified or `sandbox_recipient_grant` was not applied (step 5 A).
 
-**Inspect and replay a DLQ message.** A message on the DLQ is the SES event of one failed forward (the subject and addresses are in it, see the top of this runbook). Its raw mail stays in the bucket for 7 days from receipt, and a replay works only inside that window. Fix the cause first (the `error_code` in the log line, or the `ErrorMessage` below), then, with `Q` and `FN` set as above:
+**Inspect and replay a DLQ message.** A message on the DLQ is the SES event of one failed forward (the subject and addresses are in it, see the top of this runbook). Its raw mail stays in the bucket for 7 days from receipt, and a replay works only inside that window. Fix the cause first (the `error_code` in the log line, or the `ErrorMessage` below), then, with `Q` and `FN` set as above, run the two blocks below in the same terminal.
+
+Take one message off the queue for 10 minutes into a private file, and print only its error and SES ids:
 
 ```sh
-# Take one message off the queue for 10 minutes into a private file; print only its error and SES ids.
 M=$(mktemp) && chmod 600 "$M"
 aws sqs receive-message --queue-url "$Q" --max-number-of-messages 1 --visibility-timeout 600 --message-attribute-names All --region us-east-1 --profile eric-mgmt-admin-tf --output json > "$M"
 jq '.Messages[0] | {ErrorCode: .MessageAttributes.ErrorCode.StringValue, ErrorMessage: .MessageAttributes.ErrorMessage.StringValue, SesMessageId: (.Body | fromjson | .Records[0].ses.mail.messageId), Received: (.Body | fromjson | .Records[0].ses.mail.timestamp)}' "$M"
+```
 
-# Replay: invoke the function asynchronously with the original event (expect 202).
+Replay: invoke the function asynchronously with the original event. The command prints `202` when Lambda accepted it:
+
+```sh
 P=$(mktemp) && chmod 600 "$P"
 jq -r '.Messages[0].Body' "$M" > "$P"
 aws lambda invoke --function-name "$FN" --invocation-type Event --payload "fileb://$P" --region us-east-1 --profile eric-mgmt-admin-tf --query StatusCode --output text /dev/null
@@ -317,14 +331,15 @@ Never get past `Instance cannot be destroyed` by editing out `prevent_destroy` o
 
 (SES changed between step 1 and apply 1, or step 1 was misread.) In this order:
 
-1. Re-activate it at once:
+1. Re-activate it at once. Before you paste, replace `replace-with-the-set-name` on the first line with the set's exact name (from step 1's output or the record of it). Unedited, the call fails with `RuleSetDoesNotExist` and changes nothing:
 
    ```sh
-   aws ses set-active-receipt-rule-set --rule-set-name <previously active set> --region us-east-1 --profile eric-mgmt-admin-tf
+   PREV='replace-with-the-set-name'
+   aws ses set-active-receipt-rule-set --rule-set-name "$PREV" --region us-east-1 --profile eric-mgmt-admin-tf
    ```
 
 2. Drop the activation from state (the `terraform state rm` command above). Without this, the next plan fails on `prevent_destroy`; and an apply that did delete it would switch off the set you just restored.
-3. In `terraform.tfvars`, set `active_rule_set_observed` and `existing_rule_set_name` both to `"<previously active set>"`.
+3. In `terraform.tfvars`, set `active_rule_set_observed` and `existing_rule_set_name` both to that set's name (the value of `PREV`).
 4. Plan and review before any apply. Expect `Plan: 2 to add, 1 to change, 3 to destroy.`: the forward rule replaced into the restored set (`aws_ses_receipt_rule.forward`), the Lambda permission replaced for the new rule ARN (`aws_lambda_permission.ses`), the bucket policy updated in place for that ARN (`aws_s3_bucket_policy.raw_mail`), and our own, now inactive, rule set destroyed (`aws_ses_receipt_rule_set.this[0]`). `aws_ses_active_receipt_rule_set` must not appear. Then apply, log it, commit `terraform.tfvars`.
 
 ### Teardown, or the move to website-prod

@@ -40,14 +40,18 @@ The forwarding address lives only in the SSM SecureString `/eric-reilly-website/
 
 ## Local checks (no AWS)
 
+From the repo root. Terraform:
+
 ```sh
-# Terraform
 terraform -chdir=terraform/interim/mail-forwarder init -backend=false -input=false
 terraform fmt -check -recursive terraform/interim/mail-forwarder terraform/modules/mail_forwarder terraform/modules/mail_dns
 terraform -chdir=terraform/interim/mail-forwarder validate
 terraform -chdir=terraform/interim/mail-forwarder test
+```
 
-# Lambda handler (standard library only; pytest also collects these)
+The Lambda handler (standard library only; pytest also collects these):
+
+```sh
 python3 -m unittest discover -s terraform/modules/mail_forwarder/tests
 ```
 
