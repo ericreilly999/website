@@ -44,23 +44,7 @@ const VIEWPORTS = [
 // the same rule, or any other rule, still fails.
 // Shape: { [`${surface}:${theme}`]: [{ rule, targets: string[], why }] }
 //
-// /contact, both themes, both widths: WCAG 2.2 SC 2.5.8 Target Size (Minimum),
-// axe rule `target-size`. The sidebar "Elsewhere" <dd> holds the inline
-// `linkedin` / `github` text links (19px tall, 22.8px safe spacing between
-// them, 24px required). Fix: give `.side dd a` a 24px min-height/inline-block
-// or wider gap. Reported in the B-A11Y-01 PR for a follow-up fix; when it
-// ships, the stale-exclusion check below fails until this entry is deleted.
-const CONTACT_TARGET_SIZE = {
-  rule: 'target-size',
-  targets: [
-    'dd > a[target="_blank"][rel="noopener noreferrer"]:nth-child(1)', // linkedin
-    'a[target="_blank"][rel="noopener noreferrer"]:nth-child(3)', // github
-  ],
-  why: 'contact sidebar inline social links below 24px target size (WCAG 2.5.8); tracked follow-up',
-};
 const DOCUMENTED_EXCLUSIONS = {
-  '/contact:dark': [CONTACT_TARGET_SIZE],
-  '/contact:light': [CONTACT_TARGET_SIZE],
 };
 
 function promptedOrigin(baseURL) {
