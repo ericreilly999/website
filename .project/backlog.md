@@ -249,7 +249,7 @@
 
 - **ID**: B-A11Y-02
 - **Type**: Fix
-- **Status**: Ready
+- **Status**: In review (PR 81, 2026-12-14; awaiting staging axe run)
 - **Estimate**: XS
 - **Created**: 2026-12-07 by PM
 - **Source**: PR 71 axe spec (documented `target-size` exclusion on /contact)

@@ -302,3 +302,10 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Open: new row B-A11Y-02 (contact link target size). Both changes are untested live: next Deploy Staging must run the axe spec green, next prod deploy must show smoke without a second click. Owner items unchanged: 0.3.0 private-window consent check, GA4 enhanced measurement off.
 - Next: dispatch Deploy Staging when owner wants; B-A11Y-02; rest of B-REL-01 (a,c-f), B-REL-02.
 - Standards: 8 pass, 0 fail, 1 waived (CI-01). Waiting on a local session: none. Skipped: fleet-state steps.
+
+## Session - 2026-12-14 (`website-2026-12-14-1318`)
+### RESUME (latest - B-A11Y-02 in review)
+- Done: relay R-platform-20261209-2 (FYI, role list) acknowledged, no conflict. PR 81 opened for B-A11Y-02 (24px target size on contact sidebar links; stale axe exclusion removed). Not run locally (sandbox Playwright browser mismatch): next Deploy Staging must run the axe spec green on /contact.
+- Open: PR 79 (owner's, mgmt-account OIDC) untouched. Owner items unchanged: 0.3.0 private-window consent check, GA4 enhanced measurement off. Stale lock (run 2026-12-09-2000 never released) taken.
+- Next: Deploy Staging when owner wants; rest of B-REL-01 (a,c-f), B-REL-02.
+- Waiting on a local session: none. Skipped: fleet-state steps, standards check.
