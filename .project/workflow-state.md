@@ -309,3 +309,10 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Open: PR 79 (owner's, mgmt-account OIDC) untouched. Owner items unchanged: 0.3.0 private-window consent check, GA4 enhanced measurement off. Stale lock (run 2026-12-09-2000 never released) taken.
 - Next: Deploy Staging when owner wants; rest of B-REL-01 (a,c-f), B-REL-02.
 - Waiting on a local session: none. Skipped: fleet-state steps, standards check.
+
+## Session - 2026-12-21 (`website-2026-12-21-1317`)
+### RESUME (latest - quiet run)
+- Done: relay R-platform-20261217-18 (platform pipeline templates v1.25.0) answered done: website does not use them, nothing to vendor. No owner answers pending; no open queue items or local tasks. PR 79 (owner's, mgmt-account OIDC) untouched. Standards: 9 pass, 0 fail, 1 waived (CI-01), 1 warn (CLOUD-06).
+- Open: Ready rows B-REL-01 (a, c-f) and B-REL-02 (a-e) not started this run (low priority, no owner ask). Owner items unchanged: 0.3.0 private-window consent check, GA4 enhanced measurement off. Next Deploy Staging must run the axe spec green on /contact.
+- Next: Deploy Staging when owner wants; B-REL-01 d/e (sitemap lastmod, home-tile test wording) as one XS PR.
+- Waiting on a local session: none. Worktrees: none. Skipped: fleet-state steps.
