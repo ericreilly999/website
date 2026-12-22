@@ -468,10 +468,14 @@ function gateBlockSummary(lines) {
 // checkFile (T-114) so the T-114 aggregation code below can reuse the exact same rule to compute
 // which lines are excluded from every aggregate (DM-12(a): "a superseded line is excluded from
 // every aggregate"), without duplicating it.
-function computeSupersededBy(parsedLines) {
+// With a `validator` (checkFile passes the file's own), only a VALID later line supersedes: a line whose own
+// schema check fails is itself an error and cannot clear another line's error, so an old bad line stays an
+// error until a good line supersedes it (the old line is never edited; the correction is a new appended line).
+function computeSupersededBy(parsedLines, validator) {
   const supersededBy = new Set();
   for (const p of parsedLines) {
     if (p.ok && Number.isInteger(p.obj.supersedes) && p.obj.supersedes >= 1 && p.obj.supersedes < p.lineNum) {
+      if (validator && validator(p.obj, p.lineNum)) continue;
       supersededBy.add(p.obj.supersedes);
     }
   }
@@ -504,7 +508,7 @@ function applyAccepted(dir, checks, appendViolations) {
 
 /** @returns {{messages: Array, hasError: boolean}} */
 function checkFile(parsedLines, filename, validator) {
-  const supersededBy = computeSupersededBy(parsedLines);
+  const supersededBy = computeSupersededBy(parsedLines, validator);
   const messages = [];
   for (const p of parsedLines) {
     if (!p.ok) {
@@ -557,66 +561,94 @@ function contentAt(dir, hash, relPath) {
   }
 }
 
-/** Blob id of `relPath` at each commit (null where absent), in one `git cat-file --batch-check`. */
+/** Blob id and size of `relPath` at each commit (null where absent), in one `git cat-file --batch-check`. */
 function blobIdsAt(dir, hashes, relPath) {
   if (!hashes.length) return [];
   const input = hashes.map((h) => `${h}:${relPath}`).join('\n') + '\n';
-  const out = execFileSync('git', ['cat-file', '--batch-check=%(objectname) %(objecttype)'], { cwd: dir, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
+  const out = execFileSync('git', ['cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)'], { cwd: dir, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
   const lines = out.split('\n');
   return hashes.map((_, i) => {
-    const m = /^([0-9a-f]{40,64}) blob$/.exec(lines[i] || '');
-    return m ? m[1] : null;
+    const m = /^([0-9a-f]{40,64}) blob (\d+)$/.exec(lines[i] || '');
+    return m ? { id: m[1], size: Number(m[2]) } : null;
   });
 }
 
-/** Contents of the given blob ids (utf8), in one `git cat-file --batch`. */
-function blobContents(dir, ids) {
+/** Raw bytes of the given blob ids (Buffer views into one read), in one `git cat-file --batch` sized to `totalBytes`. Bytes,
+ * not utf8 strings: decoding every version doubled the memory (a utf8 string is held beside its buffer, two bytes a character
+ * outside latin1), and FR-18.2(b) compares byte for byte anyway. */
+function blobContents(dir, ids, totalBytes) {
   const uniq = [...new Set(ids)];
   const res = new Map();
   if (!uniq.length) return res;
-  const buf = execFileSync('git', ['cat-file', '--batch'], { cwd: dir, input: uniq.join('\n') + '\n', maxBuffer: 1024 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
+  const maxBuffer = totalBytes + uniq.length * 128 + 1024 * 1024;
+  const buf = execFileSync('git', ['cat-file', '--batch'], { cwd: dir, input: uniq.join('\n') + '\n', maxBuffer, stdio: ['pipe', 'pipe', 'pipe'] });
   let pos = 0;
   for (const id of uniq) {
     const nl = buf.indexOf(0x0a, pos);
     const header = buf.slice(pos, nl).toString('utf8');
     const m = /^(\S+) (\S+) (\d+)$/.exec(header);
-    if (!m) { pos = nl + 1; res.set(id, ''); continue; }
+    if (!m) { pos = nl + 1; res.set(id, EMPTY); continue; }
     const size = Number(m[3]);
-    res.set(id, buf.slice(nl + 1, nl + 1 + size).toString('utf8'));
+    res.set(id, buf.subarray(nl + 1, nl + 1 + size));
     pos = nl + 1 + size + 1;
   }
   return res;
 }
+
+// Most blob bytes one `git cat-file --batch` call may return. Every version of a long-lived ledger
+// together passed 1 GiB (gencast, 2026-12-10: spawnSync ENOBUFS), so versions are read in chunks.
+// 32 MiB, not 256 (2026-12-13): with 256 MiB chunks decoded to strings the run peaked at about 2.5 GB on
+// gencast (567 ledger versions of up to 4.4 MB) and failed with a Buffer allocation error on a 16 GB Mac
+// already under memory pressure. A single blob larger than a chunk is still read whole (its own chunk).
+const BLOB_CHUNK_BYTES = 32 * 1024 * 1024;
+const EMPTY = Buffer.alloc(0);
 
 /**
  * FR-18.2(b): for consecutive COMMITS THAT TOUCH the file (its content actually differs from the
  * previous first-parent commit's), the later content must begin with the earlier one, byte for
  * byte. Commits that don't touch the file are transparent and never named.
  */
-function checkAppendOnly(dir, relPath, label, commits) {
-  // Performance (2026-10-20): one `git cat-file --batch-check` for the blob id at every commit and one
-  // `--batch` for the distinct blobs, instead of a `git show` per commit (gencast: 1,584 first-parent
-  // commits x 2 files did not finish in 120 s). Same semantics: a commit "touches" the file when its
-  // content differs from the previous first-parent commit's (absent = "").
+function checkAppendOnly(dir, relPath, label, commits, chunkBytes = BLOB_CHUNK_BYTES) {
+  // Performance (2026-10-20): one `git cat-file --batch-check` for the blob id at every commit, and
+  // the distinct blobs through `--batch`, instead of a `git show` per commit (gencast: 1,584
+  // first-parent commits x 2 files did not finish in 120 s). Memory (2026-12-10): the blobs are read
+  // in chunks of at most `chunkBytes` and only the previous version is kept. Same semantics: a
+  // commit "touches" the file when its content differs from the previous first-parent commit's
+  // (absent = ""), an empty file and an absent one both read as "", a run of equal contents counts
+  // once (at its first commit), and a leading "" is dropped.
   const ids = blobIdsAt(dir, commits.map((c) => c.hash), relPath);
   const touches = [];
   let prevId = null;
   for (let i = 0; i < commits.length; i++) {
-    if (ids[i] !== prevId) touches.push({ hash: commits[i].hash, blob: ids[i] });
-    prevId = ids[i];
+    const id = ids[i] ? ids[i].id : null;
+    if (id !== prevId) touches.push({ hash: commits[i].hash, blob: id, size: ids[i] ? ids[i].size : 0 });
+    prevId = id;
   }
-  const contents = blobContents(dir, touches.map((t) => t.blob).filter(Boolean));
-  for (const t of touches) t.content = t.blob ? contents.get(t.blob) : '';
-  // An empty file and an absent one both read as "" (the per-commit `git show` behaviour).
-  for (let i = touches.length - 1; i > 0; i--) if (touches[i].content === touches[i - 1].content) touches.splice(i, 1);
-  if (touches.length && touches[0].content === '') touches.shift();
   const violations = [];
-  for (let i = 1; i < touches.length; i++) {
-    const earlier = touches[i - 1];
-    const later = touches[i];
-    if (!later.content.startsWith(earlier.content)) {
-      violations.push({ file: label, earlier: earlier.hash, later: later.hash });
+  let earlier = null; // { hash, content: Buffer } of the last kept version (a copy, so its chunk can be freed)
+  let i = 0;
+  while (i < touches.length) {
+    let j = i;
+    let total = 0;
+    const chunkIds = [];
+    while (j < touches.length && (j === i || total + touches[j].size <= chunkBytes)) {
+      if (touches[j].blob) { chunkIds.push(touches[j].blob); total += touches[j].size; }
+      j++;
     }
+    const contents = blobContents(dir, chunkIds, total);
+    for (let k = i; k < j; k++) {
+      const t = touches[k];
+      const content = (t.blob && contents.get(t.blob)) || EMPTY;
+      if (earlier === null) {
+        if (content.length) earlier = { hash: t.hash, content: Buffer.from(content) };
+        continue;
+      }
+      if (content.equals(earlier.content)) continue;
+      const prefix = content.length >= earlier.content.length && content.subarray(0, earlier.content.length).equals(earlier.content);
+      if (!prefix) violations.push({ file: label, earlier: earlier.hash, later: t.hash });
+      earlier = { hash: t.hash, content: Buffer.from(content) };
+    }
+    i = j;
   }
   return violations;
 }
@@ -1244,5 +1276,5 @@ if (require.main === module) main();
 module.exports = {
   splitLines, readFileOrEmpty, parseLedgerLines, keptLines, joinUsage, isSessionUsage, validateLedgerLine,
   validateGateLine, gateBlockSummary, roundHalfAwayFromZero, validTs, QUALIFYING_OUTCOMES, REWORK_OUTCOMES,
-  LEDGER_USAGE_VERSIONS, closedTodoIds,
+  LEDGER_USAGE_VERSIONS, closedTodoIds, checkAppendOnly, firstParentCommits, BLOB_CHUNK_BYTES,
 };

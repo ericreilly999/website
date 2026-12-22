@@ -1,0 +1,37 @@
+# TEMPLATE (spec/pl1-fleet-agent-access.md 1.34.49, FA-FR-208 (c), FA-FR-213, AC-208-7; tools/pipeline v1.26.0): the caller of the
+# central pipeline for management roots. Platform only: copied to .github/workflows/terraform-release-mgmt.yml of the
+# platform repository with the one token __REPOSITORY__ replaced by <owner>/<repo>; an adopter does not copy it.
+#
+# A management release is never a pushed request branch. It is this `workflow_dispatch`, started on `main` with three required
+# inputs: the root, the release commit (an ancestor of main) and the decided release card. The `release` job calls the reusable
+# workflow at @main (the OIDC claim job_workflow_ref then names main's terraform-pipeline.yml, FA-FR-76). The called
+# workflow tells this caller apart by `github.workflow_ref` (the file name), reads the three inputs through `env:` only, runs
+# `release_gate.py settings` with no credential, waits on the protected GitHub environment `platform-mgmt`, checks the card
+# snapshot again in `request`, and only then assumes `pipeline/platform-mgmt-apply`. There is no `with:`, no `secrets:` and no
+# other job: there is no request branch to clean up.
+name: terraform-release-mgmt
+
+on:
+  workflow_dispatch:
+    inputs:
+      root:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+      card:
+        type: string
+        required: true
+
+jobs:
+  release:
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+      pull-requests: read
+    concurrency:
+      group: tf-${{ github.repository }}-release-mgmt
+      cancel-in-progress: false
+    uses: __REPOSITORY__/.github/workflows/terraform-pipeline.yml@main

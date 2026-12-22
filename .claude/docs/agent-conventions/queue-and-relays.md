@@ -52,6 +52,20 @@ Written by the on-call SRE (`sre-engineer` in On-call mode, dispatched by a `<sl
 - An alarm repeating inside the dedup window joins the open incident: append to its `actions` rather than writing a second document.
 - A record is never an approval, and writing one needs no `decide` card.
 
+## `releases/<id>`: the window-release record (proposed, not yet written by any pipeline)
+
+**Status: proposal (relay R-fleet-console-20261216-3).** No pipeline, hook or script writes this collection today, and nothing reads it. FL-37 window releases reach the owner only through the weekly digest and run reports; this record would give the page one small, queryable row per release. Until a pipeline writes it and fleet-console renders it, treat everything here as a design, not a convention.
+
+```json
+{ "id": "releases/gencast-20261216-1", "project": "gencast", "environment": "prod",
+  "commit": "4c1d9e2a7b3f0a5d6e8c9b1a2d3e4f5a6b7c8d9e", "gate_result": "pass",
+  "run_url": "https://github.com/ericreilly999/gencast/actions/runs/19022", "released_at": "2026-12-16T05:12:40Z" }
+```
+
+- `id` is `releases/<project>-<YYYYMMDD>-<n>`: `query` the collection for the project and day and take the next `n`; create with `set` and no `if_version`, so a taken id is refused and you take `n + 1`.
+- `environment` is `staging` or `prod`; `commit` is the full 40-character SHA; `gate_result` is `pass` or `rolled_back` (a gate failure never releases, so it writes no record); `run_url` is the release run; `released_at` is UTC.
+- A record is informational: never an approval, and writing one needs no `decide` card.
+
 ## Arrays on these documents
 
 A `thread` (or any other array) on a queue item, relay, local task or decision card is append-only. `update` replaces an array field wholesale, so `get` the document first, send the whole `thread` with your entry appended, and pin the write with `if_version`; an `update` carrying only your entry erases every earlier one (gencast runs 2026-11-06 to 11-09: four relay and chores-card threads overwritten and restored by hand).

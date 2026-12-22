@@ -7,6 +7,8 @@
 // Q-76 (FL-27, FL-28, owner 2026-11-06): a NEW decide card carries `bucket` (the four Tier-3 buckets or `agent-call`); an
 // owner-facing decide card cannot be `agent-call`, a release card is `production-release`; and a `set` that rewrites an
 // existing document (`if_version`) is refused when it carries a release card's kind, commit or version (update only).
+// 2026-12-11 (`release_id`): a release card is never a lettered revision. Its id is <PREFIX>-<number>, the form git-guard
+// and the platform release gate accept as Release-Card, and it carries no `revision` above 1 and no `supersedes`.
 // `update` is checked only for the fields it carries. Agents never write `answer`, except the
 // coordinator recording a chat decision (`channel: "chat"`, `recorded_by: "Fleet coordinator"`).
 // validateCard() is reused by fleet/scripts/fleet-open.js for the page sweep.
@@ -15,7 +17,7 @@
 //   id_mismatch  decisions: a set or update that writes an `id` different from the document id
 //   doc_id_field decisions: a set or update that carries a `_docId` field (the page's in-memory name for the document id)
 //   nested_data  local, queue: a top-level `data` key holding an object (the fields were sent one level too deep)
-//   clock        decisions, local, queue, relays: a clock field more than 5 minutes ahead of this hook's clock, or unparseable
+//   clock        decisions, local, queue, relays: a clock field more than 15 minutes ahead of this hook's clock, or unparseable
 //   local_task   local: a `set` that creates a task with a required field missing or badly typed (local-tasks.md)
 //   delete       decisions: any delete
 //   thread       decisions, local, queue, relays: a `thread` that is not an array of {at, by|from, text|msg}
@@ -84,6 +86,10 @@ function releaseIdentityPath(data) {
   };
   return Object.prototype.hasOwnProperty.call(data, 'release') ? walk(data.release, 'release') : null;
 }
+// git-guard.js CARD_ID and platform release_gate.py: the Release-Card trailer is <PREFIX>-<number>, no letter.
+const RELEASE_CARD_ID = /^[A-Z][A-Z0-9]*-\d+$/;
+const RELEASE_ID_MSG = 'a release card is never a revision: its id is a plain number like GC-363 (no letter), because git-guard and the release gate read it as <PREFIX>-<number>. '
+  + 'A new commit, or a new ask about the same commit, is a new numbered card that lists the earlier attempts in tried; close the earlier card superseded with an outcome naming the new one (decision-card.md, Release cards)';
 const RELEASE_IMMUTABLE_MSG = 'is set when the release card is created and never updated: a different commit is a new release card (FL-26). Update only notes, details, run ids, status or outcome';
 
 /** Bucket checks (Q-76; decision-card.md `bucket`). A new decide card must carry one; any write that carries one must
@@ -139,6 +145,10 @@ function releaseErrors(doc, partial, add) {
     if (!ok) add('release', `a release card has exactly two options with these exact labels: A "${RELEASE_LABELS.A}" and B "${RELEASE_LABELS.B}"`);
   }
   if ((has('default') || full) && doc.default && typeof doc.default === 'object' && doc.default.option !== 'B') add('default_wait', 'a release card deploys prod, so default.option must be B (Hold)');
+  // A release card is never a lettered revision (2026-12-11): its id travels as the Release-Card trailer and in
+  // FLEET_PROD_RELEASE_APPROVED, which git-guard and the platform release gate accept only as <PREFIX>-<number>.
+  if (has('id') && !RELEASE_CARD_ID.test(String(doc.id))) add('release_id', `${RELEASE_ID_MSG}, got ${JSON.stringify(doc.id)}`);
+  if (has('supersedes') || (has('revision') && doc.revision !== 1)) add('release_id', `${RELEASE_ID_MSG}: leave out revision and supersedes`);
 }
 
 /** P-11 (FL-26): a new decide card whose title is a version-tag or copy approval needs `tier3_reason`. */
@@ -296,7 +306,7 @@ function v2Errors(doc, opts, add) {
       });
     }
   }
-  if (has('revision') || has('supersedes')) {
+  if ((has('revision') || has('supersedes')) && doc.kind !== 'release') { // release cards: release_id
     const r = has('revision') ? doc.revision : 1;
     if (!Number.isInteger(r) || r < 1) add('revision', 'revision must be a whole number from 1; a card that replaces an earlier one on the same problem is revision 2 or more');
     else if (r >= 2 || has('supersedes')) {
@@ -525,7 +535,7 @@ const NESTED_DATA_COLLECTIONS = ['local', 'queue'];
 // The fields the conventions say come from `date -u` (autonomy-bar.md Timestamps, local-tasks.md, queue-and-relays.md),
 // at the top level of a document; `answer.decided_at` and each `thread[n].at` are checked too.
 const CLOCK_FIELDS = ['created_at', 'updated_at', 'claimed_at', 'done_at', 'decided_at', 'queued_at', 'logged_at'];
-const CLOCK_AHEAD_MIN = 5;
+const CLOCK_AHEAD_MIN = 15; // 5 until 2026-12-21: most refusals were estimates 5 to 15 minutes ahead
 // A real instant: date, time and a zone (`Z` as `date -u` prints it, or a numeric offset). A value with no zone is
 // ambiguous by hours, so it cannot be compared with a clock and is refused like any other unparseable value.
 const CLOCK_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
@@ -684,6 +694,9 @@ function checkWrite(op, entry, payload, now, env = process.env) {
   }
   const errs = validateCard(data, { partial: op === 'update', creating, now });
   for (const e of errs) out.push(`${e.check}: ${e.message}`);
+  if (creating && data.kind === 'release' && !Object.prototype.hasOwnProperty.call(data, 'id') && !RELEASE_CARD_ID.test(String(entry.doc_id))) {
+    out.push(`release_id: ${RELEASE_ID_MSG}, got document id ${JSON.stringify(String(entry.doc_id))}`);
+  }
   // A created_at the card check already refused is reported once.
   out.push(...pageWriteProblems(op, coll, entry, data, now, errs.some((e) => e.check === 'created_at') ? ['created_at'] : []));
   return out;

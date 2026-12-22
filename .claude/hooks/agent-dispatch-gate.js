@@ -54,15 +54,19 @@ function inFleetContext(payload, env, registry, ctx = {}) {
     }
   }
   if (roots.some((r) => within(cwd, r))) return true;
-  // A worktree of a registry checkout: its git common dir is <checkout>/.git.
+  const c = commonDir(payload, ctx); // a worktree of a registry checkout: its git common dir is <checkout>/.git
+  return !!c && roots.some((r) => c === `${r}/.git`);
+}
+
+/** The session directory's git common dir, normalised, or null. */
+function commonDir(payload, ctx = {}) {
+  if (!payload.cwd) return null;
   let common = null;
-  if (ctx.gitCommonDir) common = ctx.gitCommonDir(cwd);
+  if (ctx.gitCommonDir) common = ctx.gitCommonDir(norm(payload.cwd));
   else {
     try { common = C.git(C.nativePath(payload.cwd), ['rev-parse', '--path-format=absolute', '--git-common-dir'], { timeout: 5000 }).trim(); } catch { common = null; }
   }
-  if (!common) return false;
-  const c = norm(common);
-  return roots.some((r) => c === `${r}/.git`);
+  return common ? norm(common) : null;
 }
 
 function hasRedConfirmed(ledgerFile, task) {
@@ -133,6 +137,19 @@ function redRowsOf(todoFile, task) {
 // Added to the untagged block (FL-33 B): where else the tag is read.
 const IN_PROMPT = ' The tag may instead start the first non-blank line of the prompt.';
 
+const alwaysEnforcedType = (type) => type === 'project-manager' || C.ENGINEER_TYPES.includes(type);
+
+/** The project an untagged dispatch belongs to: its parent's, else the registry checkout the session is in or in a worktree of, else null. */
+function homeSlug(payload, env, registry, ctx) {
+  const parent = parentDispatch(payload, env);
+  if (parent && parent.slug) return parent.slug;
+  const cwd = payload.cwd ? norm(payload.cwd) : '';
+  const local = (r) => { const p = C.localCheckout(r.path, env); return p ? norm(p) : null; };
+  const common = commonDir(payload, ctx);
+  const home = registry.find((r) => within(cwd, local(r))) || registry.find((r) => common && local(r) && common === `${local(r)}/.git`);
+  return home ? home.slug : null;
+}
+
 function decide(payload, ctx = {}) {
   const env = ctx.env || process.env;
   if (!['Agent', 'Task'].includes(payload.tool_name)) return null;
@@ -151,6 +168,13 @@ function decide(payload, ctx = {}) {
     // Only a description tag, as before FL-33: a prompt that starts with a tag out here writes no record.
     const known = tag && tag.source === 'description' && (C.KNOWN_SLUGS.includes(tag.slug) || registry.some((r) => r.slug === tag.slug));
     if (known) record(payload, input, type, tag, desc, env, ctx);
+    return null;
+  }
+  // The tag is bookkeeping for every type but two: the test-first gate reads an engineer's task, and a project-manager's
+  // tag names its project. For the rest a missing tag is filled in (owner chat 2026-12-21), not refused.
+  if (!tag && !alwaysEnforcedType(type) && !/^\s*\[/.test(desc)) { // a malformed tag is still an error
+    const slug = pc ? pc.slug : homeSlug(payload, env, registry, ctx);
+    if (slug) record(payload, input, type, { slug, task: 'adhoc', source: 'default' }, desc, env, ctx);
     return null;
   }
   if (pc && !tag) {
@@ -212,7 +236,7 @@ function record(payload, input, type, tag, desc, env, ctx) {
     run_id: runId || (parent && parent.run_id) || null,
     parent_agent_id: payload.agent_id || null, background: !!input.run_in_background, model: input.model || null,
   };
-  if (tag.source === 'prompt') rec.tag_source = 'prompt'; // the tag led the prompt, not the description
+  if (tag.source !== 'description') rec.tag_source = tag.source; // the tag led the prompt, or was filled in
   try { C.appendJsonl(dispatchFile(env, payload.session_id), rec); } catch { /* bookkeeping only */ }
   return null;
 }

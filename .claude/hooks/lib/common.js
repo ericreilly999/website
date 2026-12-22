@@ -212,12 +212,17 @@ const GATE_REASONS = {
   git_clean_force: 'git-guard',
   force_push_protected: 'git-guard', // force push or +refspec to main/master
   push_main: 'git-guard', // git push that writes main/master (not .project/-only, not fleet-state) or cannot be checked; MCP file write to the default branch
-  push_chained: 'git-guard', // git push in a Bash call that also runs a git command that changes the repo (fleet-state chains excepted)
+  push_chained: 'git-guard', // git push in a Bash call that also runs a git command that changes the repo (fleet-state chains and pushes to a named feature branch excepted)
   tag_push_unapproved: 'git-guard', // tag push without FLEET_TAG_APPROVED=<decision id>
+  tag_push_no_manifest: 'git-guard', // git push of a tools/* or modules/* tag in a repo with scripts/vendor/check_tag_manifest.py that does not pass it
   prod_release_unapproved: 'git-guard', // git push / gh api git/refs write of release/prod/<sha> (not a prod plan request) without FLEET_PROD_RELEASE_APPROVED=<card id> equal to its Release-Card; any MCP write there
-  release_request_trailers: 'git-guard', // git push of release/<dev|staging|prod>/<sha> whose request commit has a trailer key outside Release-Root, Release-Mode, Release-Card, Release-Change-Hash, or a key twice (the Release gate's trailers refusal)
+  release_request_trailers: 'git-guard', // git push of release/<dev|staging|prod>/<sha> whose request commit has a trailer key outside Release-Root, Release-Mode, Release-Card, Release-Change-Hash, or a key twice (the Release gate's trailers refusal), or Release-Rollback-Of outside the B-158 rollback form or on a gate that does not list it
   request_branch_rename: 'git-guard', // gh api branches/<b>/rename into release/ or test/dev/ (a request branch is made by a checked push)
-  branch_delete_checked_out: 'git-guard', // git branch -D of a branch checked out in a worktree
+  branch_delete_checked_out: 'git-guard', // retired 2026-12-21 (git refuses this itself); kept so older ledger lines still validate
+  commit_unmerged: 'git-guard', // a committing git command while the index has unmerged paths
+  commit_conflict_markers: 'git-guard', // a commit whose added lines hold a <<<<<<< line and a later >>>>>>> line in one file (or the check could not run)
+  commit_chained: 'git-guard', // a committing git command after a git command that can leave conflicts, in the same Bash call
+  shell_input_unread: 'git-guard', // a shell reading its commands from a pipe, a here-string or a redirect, which git-guard cannot check
   terraform_prod: 'git-guard', // terraform/tofu apply or destroy against a prod path
   merge_no_approve: 'git-guard', // FC-14: no `Verdict: APPROVE` on the head commit
   merge_changes_requested: 'git-guard', // FC-14: the latest verdict on the head is not an approval

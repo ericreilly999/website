@@ -1,0 +1,129 @@
+# TEMPLATE (spec/pl1-fleet-agent-access.md 1.31.2, section 12.83.7 (b), FA-FR-174, B-170): the nightly release-window scheduler.
+# Copied byte for byte to .github/workflows/release-window.yml of an adopting repo, except the one token __REPOSITORY__, which
+# becomes <owner>/<repo>. "Window check" (terraform-pipeline.yml) compares the git blob of this file at the scheduler run's
+# head_sha with the vendored template, so an edited copy cannot dispatch a release (12.83.7 (e) rule 2).
+#
+# It runs at 04:17 and 05:17 UTC: 00:17 and 01:17 in EDT, 23:17 (outside the window, a no-op) and 00:17 in EST. It holds no AWS
+# credential, no OIDC permission and no repository secret, and writes no ref. Its only write is one `workflow_dispatch` of the
+# release caller, made with the job token (a push made with it starts no workflow, a dispatch does: 12.83.7 (d)); every
+# decision is code in release_gate.py, run from a checkout of main. The window-pick line is uploaded before the dispatch, so the
+# dispatched run can always read it (12.83.7 (b), S-T3364-3 (1)).
+name: release-window
+
+on:
+  schedule:
+    - cron: '17 4,5 * * *'
+
+jobs:
+  window:
+    if: ${{ github.repository == '__REPOSITORY__' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    concurrency:
+      group: release-window-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out main (trusted)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+      # The settings of the trusted config: `window_enabled`, and the first missing prerequisite (12.83.3 (c)) when there is one.
+      - name: Read the settings
+        id: settings
+        run: |
+          mkdir -p "$RUNNER_TEMP/pick"
+          out=$(python3 -I trusted/scripts/pipeline/release_gate.py settings --config trusted/.github/pipeline-config.json --git-dir trusted/.git --ref refs/heads/release/prod/0000000000000000000000000000000000000000)
+          jq '{window_enabled: (.window_enabled // false), window_prerequisite: (.window_prerequisite // null)}' <<< "$out" > "$RUNNER_TEMP/pick/settings.json"
+          echo "enabled=$(jq -r '.window_enabled' "$RUNNER_TEMP/pick/settings.json")" >> "$GITHUB_OUTPUT"
+      - name: Window
+        id: window
+        run: |
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          line=$(python3 -I trusted/scripts/pipeline/release_gate.py window --now "$now")
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          read -r _ local_date _ _ _ state_field <<< "$line"
+          echo "now=$now" >> "$GITHUB_OUTPUT"
+          echo "local_date=$local_date" >> "$GITHUB_OUTPUT"
+          echo "state=${state_field#state=}" >> "$GITHUB_OUTPUT"
+      # The open gate requests, their push runs' latest attempts and gate lines, the dispatched window runs of the last 30 days
+      # and the scheduler's own runs, read over REST with the job token into $RUNNER_TEMP/pick (files only, 12.83.7 (h)). Only in
+      # an enabled, open window: otherwise the lists are empty and `window-pick` prints why nothing is dispatched.
+      - name: Fetch the window inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOW: ${{ steps.window.outputs.now }}
+          STATE: ${{ steps.window.outputs.state }}
+          ENABLED: ${{ steps.settings.outputs.enabled }}
+        run: |
+          d="$RUNNER_TEMP/pick"
+          if [ "$ENABLED" = true ] && [ "$STATE" = open ]; then
+            python3 -I trusted/scripts/pipeline/release_cli.py window-inputs --repo "$GITHUB_REPOSITORY" --now "$NOW" --out "$d" --git-dir trusted/.git
+          else
+            for f in candidates window-runs scheduler-runs; do echo '[]' > "$d/$f.json"; done
+          fi
+      - name: Pick the candidate
+        id: pick
+        env:
+          NOW: ${{ steps.window.outputs.now }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/window-pick"
+          line=$(python3 -I trusted/scripts/pipeline/release_gate.py window-pick --now "$NOW" --config trusted/.github/pipeline-config.json --in "$RUNNER_TEMP/pick")
+          echo "$line"
+          printf '%s\n' "$line" > "$RUNNER_TEMP/window-pick/window-pick.txt"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          echo "line=$line" >> "$GITHUB_OUTPUT"
+      - name: Upload the pick (before the dispatch)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: window-pick-${{ github.run_id }}
+          path: ${{ runner.temp }}/window-pick/window-pick.txt
+          retention-days: 90
+          if-no-files-found: error
+      - name: Dispatch the release run
+        if: "${{ startsWith(steps.pick.outputs.line, 'window-pick: dispatch ') }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PICK: ${{ steps.pick.outputs.line }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          [[ "$PICK" =~ ^window-pick:\ dispatch\ ([A-Za-z0-9._/-]+)\ ([0-9a-f]{8})\ ref=(release/prod/gate-[A-Za-z0-9._-]+-[0-9a-f]{40})$ ]] || { echo "release-window: bad pick line" >&2; exit 1; }
+          ref="${BASH_REMATCH[3]}"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/terraform-release.yml/dispatches" -f ref="$ref" -f "inputs[window_run]=$RUN_ID"
+      # The result line of 12.83.9 (b) for the picks that end the night without a release run: one per project (the root is `-`).
+      # `outside-window` and `already-attempted` print no result line. A dispatched run writes its own.
+      - name: Result line
+        id: result
+        env:
+          PICK: ${{ steps.pick.outputs.line }}
+          LOCAL_DATE: ${{ steps.window.outputs.local_date }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          outcome=; sha=-; detail=-
+          case "$PICK" in
+            "window-pick: none not-enabled "*) outcome=not-enabled; detail=${PICK##* }; detail=${detail//_/-} ;;
+            "window-pick: none no-candidate") outcome=no-candidate ;;
+            "window-pick: none gate-failed "*) outcome=gate-failed; detail=${PICK##* } ;;
+            "window-pick: none candidate-failed "*) outcome=candidate-failed; sha=${PICK##* } ;;
+          esac
+          [ -n "$outcome" ] || exit 0
+          line="release-window: $GITHUB_REPOSITORY - $LOCAL_DATE $outcome sha=$sha prev=- gate=- run=$RUN_ID detail=$detail"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/release-result"
+          printf '%s\n' "$line" > "$RUNNER_TEMP/release-result/release-result.txt"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Upload the result line
+        if: ${{ steps.result.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-result-${{ github.run_id }}
+          path: ${{ runner.temp }}/release-result/release-result.txt
+          retention-days: 90
+          if-no-files-found: error

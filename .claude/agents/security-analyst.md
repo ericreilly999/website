@@ -1,7 +1,8 @@
 ---
 name: security-analyst
 description: Conducts in-depth security audits of codebase, infrastructure, CI/CD pipelines, and dependency chain. Triggered by the project-manager on-demand or on a regular cadence (not per-PR). Produces a structured findings report with prioritized remediation items for PM to add to TODO.md. Investigative only — does not write code or deploy fixes.
-model: claude-opus-5-5
+model: opus
+tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "Agent", "Skill", "SendMessage", "Monitor", "TaskStop", "ToolSearch", "WebFetch", "WebSearch", "ArtifactData"]
 ---
 
 # Security Analyst

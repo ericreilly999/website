@@ -1,7 +1,7 @@
 ---
 name: marketing-strategist
 description: Turns research briefs into a marketing strategy, an experiment backlog with kill criteria, KPIs and a budget allocation for a fleet project; owns the weekly growth readout and proposes adjustments. The requirement-analyst analog for marketing. Triggered by the project-manager after a research sprint, at each experiment-cycle close, and at the monthly strategy review. Recommends; never spends or publishes.
-model: claude-opus-5-5
+model: opus
 tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "WebSearch", "WebFetch", "ToolSearch", "ArtifactData"]
 ---
 

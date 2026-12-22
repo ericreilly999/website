@@ -19,16 +19,24 @@ Parses the front matter of <project-dir>/.project/verification/<pr>.md and print
 (pr: release, covers: [<PR>, ...]); --sha is required and must match, and its ux-sweep and
 release-smoke checks must be pass. Any record with result PASS beside a fail check is invalid, except
 mutation-diff while the project's .project/checks.json leaves it advisory (mutation.blocking not true):
-an advisory check's fail (survivors, or not run) is recorded but never decides the result.
+an advisory check's fail (survivors) or not-run (could not finish) is recorded but never decides the result.
+A check's value is pass, fail, n/a (does not apply, or exempt) or not-run; not-run is valid only on an
+advisory check (a required check that did not run is fail).
 --covers <pr> also requires the release record's covers list to name that PR.
+A release record of the window path names its commit in candidate: <sha> and then needs soak_tier (1, 2 or 3) and
+version (X.Y.Z); the result carries candidate, soak_tier, version and expected_destroys (null when absent).
 
 Exit: 0 result PASS, 1 result FAIL or record missing/invalid/sha mismatch, 2 usage.
 `;
 
-const CHECK_VALUES = new Set(['pass', 'fail', 'n/a']);
+// not-run: an advisory check that applied but did not finish (over its cap, a red baseline, out of time). Distinct from
+// n/a (does not apply, or exempt) so a reader can tell the two apart (GenCast B-614). Valid only on an advisory check.
+const CHECK_VALUES = new Set(['pass', 'fail', 'n/a', 'not-run']);
 const RELEASE_REQUIRED = ['ux-sweep', 'release-smoke']; // always run for a release record
 const COVERS = /^\[\s*\d+(\s*,\s*\d+)*\s*\]$/; // covers: [412, 419]
 const RELEASE_SHA = /^[0-9a-f]{8,40}$/i;
+const SOAK_TIER = /^[123]$/; // sprint-cadence Soak tiers
+const VERSION = /^\d+\.\d+\.\d+$/; // the release version the window's tag job pushes as v<X.Y.Z>
 
 function scalar(v) {
   const s = String(v).trim();
@@ -93,11 +101,23 @@ function validate(fm, { pr, sha, advisory = [] } = {}) {
   if (!fm.checks || typeof fm.checks !== 'object') problems.push('checks missing');
   else {
     for (const [k, v] of Object.entries(fm.checks)) if (!CHECK_VALUES.has(v)) problems.push(`checks.${k} is "${v}"`);
+    const notRunRequired = Object.entries(fm.checks).filter(([k, v]) => v === 'not-run' && !advisory.includes(k)).map(([k]) => k);
+    if (notRunRequired.length) problems.push(`not-run on a required check (${notRunRequired.join(', ')}); a required check that did not run is fail`);
     const failing = Object.entries(fm.checks).filter(([k, v]) => v === 'fail' && !advisory.includes(k)).map(([k]) => k);
     if (fm.result === 'PASS' && failing.length) problems.push(`result is PASS but a check is fail (${failing.join(', ')})`);
     if (pr === 'release') for (const k of RELEASE_REQUIRED) if (fm.checks[k] !== 'pass') problems.push(`release record needs checks.${k}: pass`);
   }
   if (pr === 'release' && !COVERS.test(String(fm.covers || ''))) problems.push('release record needs covers: [<PR>, ...]');
+  // The window path's release record (platform spec pl1 12.83.12 item 3, B-171): `candidate: <sha>` marks it, and the gate reads
+  // its `soak_tier` (criterion d) and `version` (the tag), so a window record without a valid one of either is invalid. A field
+  // given on any release record must be well formed. A card-path record (no `candidate`) needs neither.
+  if (pr === 'release') {
+    const window = fm.candidate !== undefined;
+    if (window && !/^[0-9a-f]{40}$/i.test(String(fm.candidate))) problems.push('candidate must be the 40-character sha of the release commit');
+    else if (window && fm.sha && !String(fm.candidate).toLowerCase().startsWith(String(fm.sha).toLowerCase())) problems.push(`candidate ${fm.candidate} is not the record's sha ${fm.sha}`);
+    if (fm.soak_tier !== undefined ? !SOAK_TIER.test(String(fm.soak_tier)) : window) problems.push('release record with a candidate needs soak_tier: 1, 2 or 3');
+    if (fm.version !== undefined ? !VERSION.test(String(fm.version)) : window) problems.push('release record with a candidate needs version: X.Y.Z');
+  }
   if (sha) {
     const a = String(sha).toLowerCase();
     const b = String(fm.sha || '').toLowerCase();
@@ -128,6 +148,8 @@ function read(projectDir, pr, { sha, covers } = {}) {
     exitCode: pass ? EXIT.PASS : EXIT.FAIL,
     summary: `${pr === 'release' ? 'release' : `PR #${pr}`} ${fm.result} @ ${String(fm.sha).slice(0, 7)} (${fm.verified_at})`,
     file, result: fm.result, record: fm,
+    // The window path's fields (12.83.12 item 3); null when the record does not carry them.
+    ...(pr === 'release' ? Object.fromEntries(['candidate', 'soak_tier', 'version', 'expected_destroys'].map((k) => [k, fm[k] === undefined ? null : fm[k]])) : {}),
   };
 }
 
