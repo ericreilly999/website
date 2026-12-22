@@ -3,7 +3,7 @@
 #
 # The `odds-analysis` project is standing up a new CloudFront site on
 # `picks.ericreilly.com`. Its ACM certificate lives in the odds-analysis AWS
-# account (102429470155), not this repo's account (290993374431) — but the
+# account, not this repo's account (the management account) — but the
 # `ericreilly.com` public hosted zone lives here, so the DNS validation
 # record for that cert has to be added in this repo's Terraform against the
 # shared zone (`module.certificate_zone.zone_id`), same pattern as

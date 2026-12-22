@@ -1,8 +1,8 @@
 # ---------------------------------------------------------------------------
 # AWS SES sender authentication for mail.ericreilly.com (DrinkUp staging)
 #
-# These records authorize AWS SES (in the drinkup-staging AWS account,
-# 208937957023) to send transactional mail as `noreply@mail.ericreilly.com`.
+# These records authorize AWS SES (in the drinkup-staging AWS account)
+# to send transactional mail as `noreply@mail.ericreilly.com`.
 # They migrate DrinkUp's transactional email channel off SendGrid's shared IP
 # pool and onto AWS SES per:
 #   - DrinkUp Epic 32 (Transactional Email Migration: SendGrid -> AWS SES)

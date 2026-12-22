@@ -137,3 +137,4 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 ## 2026-12-22 — AWS account id removed from project records (owner request)
 - The owner asked for the management account id to be taken out of the T-04 row in `.project/TODO.md`, because the repository is public. The same id was replaced in the other prose records and docs, including two older entries in this file: only the identifier changed, the decisions read as before.
 - [auto] Values that Terraform code and scripts hold are unchanged, and git history is not rewritten.
+- Follow-up, same day: the owner also approved removing the odds-analysis and drinkup-staging account ids from the records, docs and Terraform comments. Comment and text changes only; no Terraform value changed.
