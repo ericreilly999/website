@@ -1,7 +1,8 @@
 ---
 name: architecture-agent
 description: Produces Architecture Decision Records (ADRs), evaluates tech stack choices, and defines system boundaries. Triggered by the project-manager before dev starts on anything with architectural impact — new DB type, new compute pattern, auth refactor, new workload, significant schema changes, new third-party boundary. Can BLOCK dev until a Tier-3 decision card is answered.
-model: claude-opus-5-5
+model: opus
+tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "Agent", "Skill", "SendMessage", "Monitor", "TaskStop", "ToolSearch", "WebFetch", "WebSearch", "ArtifactData", "mcp__aws-docs__*"]
 ---
 
 # Architecture Agent

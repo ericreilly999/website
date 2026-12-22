@@ -1,0 +1,302 @@
+# image-build.yml (spec 12.82.4 (b), FA-FR-160 item 1, B-155): build the container image of one `images` entry from exactly
+# the commit `sha`, and push it to that environment's repository with the entry's push role, as `sha-<sha>` and
+# `sha-<sha:0:12>` only. Inputs reach the shell only through `env:`. The repository, the push role and the Dockerfile come
+# from the trusted config on main, never from an input. In prod the push is part of the prod release: `image-build-check`
+# refuses it before any credential unless the release record for `sha`, the card (C1) and prod's position (C2) allow it, and
+# the prod apply refuses an image no such run built (`image-build-unbound`). Copy this file to `.github/workflows/` of the
+# consumer repository, beside `terraform-release.yml`; the README's "Release integrity" section names the push role's trust.
+name: image-build
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: The release commit (40 lowercase hex) to build.
+        type: string
+        required: true
+      env:
+        description: dev, staging or prod.
+        type: string
+        required: true
+      image:
+        description: The `images[].id` of the trusted config.
+        type: string
+        required: true
+      card:
+        description: The release card of `sha` (prod only; refused otherwise).
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The release commit (40 lowercase hex) to build.
+        type: string
+        required: true
+      env:
+        description: dev, staging or prod.
+        type: string
+        required: true
+      image:
+        description: The `images[].id` of the trusted config.
+        type: string
+        required: true
+      card:
+        description: The release card of `sha` (prod only; refused otherwise).
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: image-build-${{ inputs.image }}-${{ inputs.env }}-${{ inputs.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      # 1. Each input must fully match before anything else runs.
+      - name: Input check
+        env:
+          SHA: ${{ inputs.sha }}
+          TARGET_ENV: ${{ inputs.env }}
+          IMAGE: ${{ inputs.image }}
+          CARD: ${{ inputs.card }}
+        run: |
+          if [ "${#SHA}" -ne 40 ] || [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "image-build: bad-input: sha" >&2; exit 1; fi
+          case "$TARGET_ENV" in
+            dev|staging|prod) ;;
+            *) echo "image-build: bad-input: env" >&2; exit 1 ;;
+          esac
+          if [[ ! "$IMAGE" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]]; then echo "image-build: bad-input: image" >&2; exit 1; fi
+          if [ "$TARGET_ENV" = prod ]; then
+            if [[ ! "$CARD" =~ ^[A-Z][A-Z0-9]*-[0-9]+$ ]]; then echo "image-build: bad-input: card" >&2; exit 1; fi
+          elif [ -n "$CARD" ]; then
+            echo "image-build: bad-input: card" >&2
+            exit 1
+          fi
+      # 2. The trusted config and scripts from main, before any credential.
+      - name: Check out main (trusted)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+      # Prod only: the prod release runs, their request commits and the jobs C2 reads, fetched as the release job's "Fetch the
+      # prod release runs" fetches them (90 UTC days in `created` windows), for each prod root of the trusted config.
+      - name: Fetch the prod release runs (prod)
+        id: prodruns
+        if: ${{ inputs.env == 'prod' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          TARGET_ENV: ${{ inputs.env }}
+          CARD: ${{ inputs.card }}
+        run: |
+          if [ "$TARGET_ENV" != prod ]; then exit 0; fi
+          set -o pipefail
+          epoch=$(date -u +%s)
+          now=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)
+          echo "now=$now" >> "$GITHUB_OUTPUT"
+          d0=$(date -u -d "@$((epoch - 90 * 86400))" +%Y-%m-%d)
+          d0_epoch=$(date -u -d "${d0}T00:00:00Z" +%s)
+          : > "$RUNNER_TEMP/windows.ndjson"
+          read_window() {
+            gh api --method GET --paginate --slurp -f created="$1..$2" -f per_page=100 "repos/$GITHUB_REPOSITORY/actions/workflows/terraform-release.yml/runs" > "$RUNNER_TEMP/window.json"
+            total=$(jq -er '.[0].total_count | numbers' "$RUNNER_TEMP/window.json")
+          }
+          store_window() {
+            jq -n --arg from "$1" --arg to "$2" --slurpfile pages "$RUNNER_TEMP/window.json" '{from: $from, to: $to, pages: $pages[0]}' >> "$RUNNER_TEMP/windows.ndjson"
+          }
+          for week in 0 1 2 3 4 5 6 7 8 9 10 11 12; do
+            week_epoch=$((d0_epoch + week * 7 * 86400))
+            week_from="$(date -u -d "@$week_epoch" +%Y-%m-%d)T00:00:00Z"
+            week_to="$(date -u -d "@$((week_epoch + 6 * 86400))" +%Y-%m-%d)T23:59:59Z"
+            read_window "$week_from" "$week_to"
+            if [ "$total" -lt 1000 ]; then
+              store_window "$week_from" "$week_to"
+              continue
+            fi
+            for dayno in 0 1 2 3 4 5 6; do
+              day=$(date -u -d "@$((week_epoch + dayno * 86400))" +%Y-%m-%d)
+              read_window "${day}T00:00:00Z" "${day}T23:59:59Z"
+              if [ "$total" -lt 1000 ]; then
+                store_window "${day}T00:00:00Z" "${day}T23:59:59Z"
+                continue
+              fi
+              for hour in 00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do
+                read_window "${day}T${hour}:00:00Z" "${day}T${hour}:59:59Z"
+                store_window "${day}T${hour}:00:00Z" "${day}T${hour}:59:59Z"
+              done
+            done
+          done
+          jq -s '.' "$RUNNER_TEMP/windows.ndjson" > "$RUNNER_TEMP/prod-runs.json"
+          : > "$RUNNER_TEMP/selected.txt"
+          while IFS= read -r root; do
+            [ -n "$root" ] || continue
+            python3 -I trusted/scripts/pipeline/release_gate.py card-check --select-commits \
+              --card "$CARD" \
+              --sha "$SHA" \
+              --root "$root" \
+              --repository "$GITHUB_REPOSITORY" \
+              --run-id 0 \
+              --now "$now" \
+              --prod-runs "$RUNNER_TEMP/prod-runs.json" \
+              --git-dir trusted/.git \
+              --config trusted/.github/pipeline-config.json >> "$RUNNER_TEMP/selected.txt"
+          done <<< "$(jq -r '(.environments.prod.roots // {}) | keys[]' trusted/.github/pipeline-config.json)"
+          heads=$(sed -nE '/^[0-9a-f]{40}$/p' "$RUNNER_TEMP/selected.txt" | sort -u)
+          job_runs=$(sed -nE 's/^jobs ([0-9]+)$/\1/p' "$RUNNER_TEMP/selected.txt" | sort -u)
+          : > "$RUNNER_TEMP/prod-commits.ndjson"
+          for c in $heads; do
+            if ! rec=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$c" 2> "$RUNNER_TEMP/commit-error.txt"); then
+              grep -q 'HTTP 404' "$RUNNER_TEMP/commit-error.txt" || { echo "could not fetch commit $c: $(< "$RUNNER_TEMP/commit-error.txt")" >&2; exit 1; }
+              continue
+            fi
+            jq -c --arg c "$c" '{($c): .}' <<< "$rec" >> "$RUNNER_TEMP/prod-commits.ndjson"
+          done
+          jq -s 'add // {}' "$RUNNER_TEMP/prod-commits.ndjson" > "$RUNNER_TEMP/prod-commits.json"
+          : > "$RUNNER_TEMP/prod-jobs.ndjson"
+          for r in $job_runs; do
+            if ! gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$r/jobs?filter=all&per_page=100" > "$RUNNER_TEMP/run-jobs.json" 2> "$RUNNER_TEMP/jobs-error.txt"; then
+              echo "could not fetch the jobs of run $r: $(< "$RUNNER_TEMP/jobs-error.txt")" >&2
+              exit 1
+            fi
+            jq -c --arg r "$r" '{($r): {total_count: .[0].total_count, jobs: [.[].jobs[]]}}' "$RUNNER_TEMP/run-jobs.json" >> "$RUNNER_TEMP/prod-jobs.ndjson"
+          done
+          jq -s 'add // {}' "$RUNNER_TEMP/prod-jobs.ndjson" > "$RUNNER_TEMP/prod-jobs.json"
+      # The entry for this environment from the trusted config; in prod also the gate: (i) a release record for `sha` on main,
+      # (ii) C1 for the card, (iii) C2 for each prod root with a record. The first failure stops the job before any credential.
+      - name: Image build check
+        id: gate
+        env:
+          SHA: ${{ inputs.sha }}
+          TARGET_ENV: ${{ inputs.env }}
+          IMAGE: ${{ inputs.image }}
+          CARD: ${{ inputs.card }}
+          STEP_NOW: ${{ steps.prodruns.outputs.now }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/image-build"
+          prod=()
+          if [ "$TARGET_ENV" = prod ]; then
+            prod=(--card "$CARD" --repository "$GITHUB_REPOSITORY" --now "$STEP_NOW" --prod-runs "$RUNNER_TEMP/prod-runs.json" --commits "$RUNNER_TEMP/prod-commits.json" --prod-jobs "$RUNNER_TEMP/prod-jobs.json")
+          fi
+          out=$(python3 -I trusted/scripts/pipeline/release_gate.py image-build-check \
+            --env "$TARGET_ENV" \
+            --image "$IMAGE" \
+            --sha "$SHA" \
+            --git-dir trusted/.git \
+            --config trusted/.github/pipeline-config.json \
+            "${prod[@]}")
+          if [ -n "$out" ]; then
+            printf '%s\n' "$out" | tee -a "$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/image-build/image-build.txt"
+            printf '%s\n' "$out"
+          fi
+      # 3. Exactly `sha`, with no credential kept.
+      - name: Check out the release commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.sha }}
+          path: src
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the checkout
+        env:
+          SHA: ${{ inputs.sha }}
+          DOCKERFILE: ${{ steps.gate.outputs.dockerfile }}
+        run: |
+          head=$(git -C src rev-parse HEAD)
+          if [ "$head" != "$SHA" ]; then echo "image-build: checkout-mismatch" >&2; exit 1; fi
+          if ! git -C src merge-base --is-ancestor "$SHA" origin/main; then echo "image-build: not-on-main" >&2; exit 1; fi
+          # 12.82.22 ruling (F), INFO-2 (D-790): exactly one entry, a regular file (mode 100644 or 100755, type blob).
+          entry=$(git -C src ls-tree "$SHA" -- "$DOCKERFILE" 2> /dev/null || true)
+          case "$entry" in
+            *$'\n'*) echo "image-build: bad-input: dockerfile" >&2; exit 1 ;;
+            "100644 blob "*|"100755 blob "*) ;;
+            *) echo "image-build: bad-input: dockerfile" >&2; exit 1 ;;
+          esac
+      # 4. The build takes no credential: no build argument, secret or cache carries one, and nothing names a branch.
+      - name: Build
+        env:
+          SHA: ${{ inputs.sha }}
+          REPO: ${{ github.repository }}
+          URI: ${{ steps.gate.outputs.repository_uri }}
+          DOCKERFILE: ${{ steps.gate.outputs.dockerfile }}
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+          docker build --pull \
+            --label "org.opencontainers.image.revision=$SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$REPO" \
+            --tag "$URI:sha-$SHA" \
+            --tag "$URI:sha-${SHA:0:12}" \
+            --file "src/$DOCKERFILE" \
+            src
+      # 5. The entry's push role for this environment (the adopter's role; its trust pins this workflow on main).
+      - name: Assume the push role
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ steps.gate.outputs.push_role_arn }}
+          aws-region: ${{ vars.AWS_REGION }}
+      # 5 to 7. One describe-images call per tag (ImageNotFoundException is "absent"): both tags on one digest is a re-run
+      # that pushes nothing; one tag, or two digests, is alias-mismatch; neither is a push of exactly the two tags.
+      - name: Push
+        env:
+          SHA: ${{ inputs.sha }}
+          URI: ${{ steps.gate.outputs.repository_uri }}
+        run: |
+          set -o pipefail
+          registry=${URI%%/*}
+          account=${registry%%.*}
+          region=${registry#*.dkr.ecr.}
+          region=${region%.amazonaws.com}
+          name=${URI#*/}
+          tag_digest() {
+            if d=$(aws ecr describe-images --region "$region" --registry-id "$account" --repository-name "$name" --image-ids "imageTag=$1" --query 'imageDetails[0].imageDigest' --output text 2> "$RUNNER_TEMP/ecr-error.txt"); then
+              printf '%s' "$d"
+              return 0
+            fi
+            if grep -q '(ImageNotFoundException)' "$RUNNER_TEMP/ecr-error.txt"; then return 0; fi
+            code=$(sed -nE 's/.*An error occurred \(([A-Za-z0-9]{1,64})\).*/\1/p' "$RUNNER_TEMP/ecr-error.txt" | head -n 1)
+            echo "image-build: aws-error: ${code:-unknown}" >&2
+            return 1
+          }
+          full=$(tag_digest "sha-$SHA")
+          short=$(tag_digest "sha-${SHA:0:12}")
+          if [ -n "$full" ] || [ -n "$short" ]; then
+            if [[ "$full" =~ ^sha256:[0-9a-f]{64}$ ]] && [ "$full" = "$short" ]; then
+              line="image-build: exists $name sha=$SHA digest=sha256:${full#sha256:}"
+            else
+              echo "image-build: alias-mismatch" >&2
+              exit 1
+            fi
+          else
+            aws ecr get-login-password --region "$region" | docker login --username AWS --password-stdin "$registry" > /dev/null
+            docker push "$URI:sha-$SHA"
+            docker push "$URI:sha-${SHA:0:12}"
+            full=$(tag_digest "sha-$SHA")
+            short=$(tag_digest "sha-${SHA:0:12}")
+            if [[ ! "$full" =~ ^sha256:[0-9a-f]{64}$ ]] || [ "$full" != "$short" ]; then
+              echo "image-build: alias-mismatch" >&2
+              exit 1
+            fi
+            line="image-build: $name sha=$SHA digest=sha256:${full#sha256:}"
+          fi
+          printf '%s\n' "$line" | tee -a "$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/image-build/image-build.txt"
+          printf '%s\n' "$line"
+      # 6. The artifact the prod apply's rule 2b reads (in every environment, so a dry run can read it too).
+      - name: Upload image-build.txt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/image-build/image-build.txt
+          retention-days: 14
+          overwrite: false
+          if-no-files-found: error

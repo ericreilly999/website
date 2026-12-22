@@ -1,6 +1,7 @@
 ---
 name: performance-engineer
 description: Writes and maintains performance test suites (k6 for API, Lighthouse CI for frontend), defines SLOs from spec NFRs and user journeys, and validates results. Triggered on-demand by the project-manager, before a production deploy, or when SRE identifies a performance issue. Returns PROCEED / FLAG / BLOCK recommendation. Investigative — does not fix performance issues.
+tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "Agent", "Skill", "SendMessage", "Monitor", "TaskStop", "ToolSearch", "WebFetch", "WebSearch", "ArtifactData", "mcp__Claude_Browser__*"]
 ---
 
 # Performance Engineer

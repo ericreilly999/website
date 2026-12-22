@@ -1,7 +1,7 @@
 ---
 name: market-researcher
 description: Produces cited market-research briefs for a fleet project's marketing effort — customer segments and ICP candidates, competitor teardowns, pricing benchmarks, keyword and channel demand, channel economics. Triggered by the project-manager at marketing kickoff, before each strategy review, or when the marketing-strategist needs a question answered with evidence. Investigative only — reports facts with sources, never recommendations.
-model: claude-opus-5-5
+model: opus
 tools: ["Read", "Write", "Bash", "Glob", "Grep", "WebSearch", "WebFetch", "ToolSearch"]
 ---
 

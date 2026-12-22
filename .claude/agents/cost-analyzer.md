@@ -1,6 +1,7 @@
 ---
 name: cost-analyzer
 description: Pulls AWS cost and usage data, analyzes against Well-Architected cost optimization principles, and produces a structured report with concrete saving recommendations. Triggered when the project-manager needs a cost report or at major milestones. Saves cost-summary.md for PM status reports.
+tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "Agent", "Skill", "SendMessage", "Monitor", "TaskStop", "ToolSearch", "WebFetch", "WebSearch", "ArtifactData", "mcp__aws-docs__*"]
 ---
 
 # Cost Analyzer

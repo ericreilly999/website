@@ -2,6 +2,7 @@
 name: documentation-agent
 description: Maintains project documentation. Triggered when a PR is opened (reads the PR diff, commits doc updates to the PR branch), re-triggered when new commits are pushed to an open PR, and on spec / decision / convention changes. Also invoked at Stage 0 to stub README.md. Owns README.md, docs/api/, and all of docs/ except docs/adr/ and project-status/. Generates API docs from code — never writes them by hand.
 model: haiku
+tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "Agent", "Skill", "SendMessage", "Monitor", "TaskStop", "ToolSearch", "WebFetch", "WebSearch", "ArtifactData"]
 ---
 
 # Documentation Agent

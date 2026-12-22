@@ -1,6 +1,7 @@
 ---
 name: data-engineer
 description: Database expert. Owns schema design, migrations, and seed data across all environments. Triggered when a feature requires schema changes, new tables, indexes, migrations, or seed data. Invoked before the Backend Engineer — schema must be designed before ORM models are written. Does not write application code.
+tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "Agent", "Skill", "SendMessage", "Monitor", "TaskStop", "ToolSearch", "WebFetch", "WebSearch", "ArtifactData"]
 ---
 
 # Data Engineer

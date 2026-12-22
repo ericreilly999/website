@@ -1,0 +1,251 @@
+# release-tag: version tags by request branch (spec pl1-fleet-agent-access 12.85, FA-FR-183 to FA-FR-186, B-088).
+#
+# This is not a deploy workflow (12.85.4 (b)): it runs no Terraform, assumes no AWS role, holds no id-token, no
+# secret and no Environment. A pushed branch release/tag/<tag>/<sha> asks for one annotated module or tool version tag
+# (P-11: modules/<name>/vX.Y.Z or tools/<family>/vX.Y.Z) on <sha>. Production release tags (v*) are never cut here
+# (PL-141 A, D-658): check 3 refuses them as card-unverifiable.
+#
+#   check    contents: read. Checks out main into trusted/ and runs only trusted code: release_gate.py tag-request
+#            (12.85.3 (a)), which writes the tag message file and, after every check passed, the job outputs.
+#   tag      contents: write. Re-checks the outputs, the message digest and the tag's absence and version over the
+#            API, creates the tag object and its ref, and reads both back (12.85.3 (b)). Never moves or deletes a tag.
+#   cleanup  contents: write. Deletes this run's request branch while it still points at this run's commit (12.85.4 (c)).
+#
+# C-4 (1.32.2): no expression appears inside any run body; run bodies read values from their step env only.
+# One tag request per repo at a time: push the next one only after this run has concluded (12.85.4 (a), S-226).
+name: release-tag
+
+on:
+  push:
+    branches: [ 'release/tag/**' ]
+
+permissions: {}
+
+concurrency:
+  group: release-tag-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.gate.outputs.tag }}
+      sha: ${{ steps.gate.outputs.sha }}
+      digest: ${{ steps.gate.outputs.digest }}
+    steps:
+      - name: Check out main (trusted code, every branch and tag fetched)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          path: trusted
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the request (tag-request)
+        id: gate
+        run: |
+          python3 -I trusted/scripts/pipeline/release_gate.py tag-request --ref "$GITHUB_REF" --head "$GITHUB_SHA" --actor "$GITHUB_ACTOR" --triggering-actor "$GITHUB_TRIGGERING_ACTOR" --config trusted/.github/pipeline-config.json --git-dir trusted/.git --out "$RUNNER_TEMP/tag-message.txt" --outputs "$GITHUB_OUTPUT"
+      - name: Upload the tag message
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tag-message-${{ github.run_id }}
+          path: ${{ runner.temp }}/tag-message.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  tag:
+    needs: check
+    if: ${{ needs.check.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    steps:
+      - name: Re-check the check job's outputs
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          p11='^(modules|tools)/[a-z0-9][a-z0-9-]{0,62}/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          hex='^[0-9a-f]{40}$'
+          if [[ ! "$TAG" =~ $p11 ]] || [[ ! "$SHA" =~ $hex ]]; then
+            echo "tag-gate: bad-input: outputs" >&2
+            exit 1
+          fi
+      - name: Download the tag message
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: tag-message-${{ github.run_id }}
+          path: ${{ runner.temp }}/tag-message
+      - name: Check the message digest
+        env:
+          DIGEST: ${{ needs.check.outputs.digest }}
+        run: |
+          f="$RUNNER_TEMP/tag-message/tag-message.txt"
+          got=""
+          [ -f "$f" ] && got="$(sha256sum "$f" | cut -d ' ' -f 1)"
+          if [ -z "$got" ] || [ "$got" != "$DIGEST" ]; then
+            echo "tag-gate: tag-message: digest" >&2
+            exit 1
+          fi
+      - name: ref-read
+        id: ref-read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          raw="$RUNNER_TEMP/ref-read.raw"
+          gh api --include "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > "$raw" 2> /dev/null || true
+          status="$(head -n 1 "$raw" | tr -d '\r' | cut -d ' ' -f 2)"
+          [[ "$status" =~ ^[0-9]{3}$ ]] || status=network
+          case "$status" in
+            404) ;;
+            200) echo "tag-gate: tag-exists: $(printf '%s' "$TAG" | LC_ALL=C tr -c ' -~' '?')" >&2; exit 1 ;;
+            network) echo "tag-gate: tag-api: ref-read network" >&2; exit 1 ;;
+            *) echo "tag-gate: tag-api: ref-read HTTP $status" >&2; exit 1 ;;
+          esac
+      - name: refs-read
+        id: refs-read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          p11='^(modules|tools)/[a-z0-9][a-z0-9-]{0,62}/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          prefix="${TAG%/v*}"
+          raw="$RUNNER_TEMP/refs-read.raw"
+          gh api --include "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$prefix/v" > "$raw" 2> /dev/null || true
+          status="$(head -n 1 "$raw" | tr -d '\r' | cut -d ' ' -f 2)"
+          [[ "$status" =~ ^[0-9]{3}$ ]] || status=network
+          if [ "$status" = network ]; then echo "tag-gate: tag-api: refs-read network" >&2; exit 1; fi
+          if [ "$status" != 200 ]; then echo "tag-gate: tag-api: refs-read HTTP $status" >&2; exit 1; fi
+          [[ "$TAG" =~ $p11 ]]
+          want=("${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}")
+          names="$(tr -d '\r' < "$raw" | awk 'body { print } /^$/ { body = 1 }' | jq -r '.[].ref')"
+          best=""
+          best_v=("${want[@]}")
+          while IFS= read -r ref; do
+            name="${ref#refs/tags/}"
+            [[ "$name" =~ $p11 ]] || continue
+            [ "${name%/v*}" = "$prefix" ] || continue
+            v=("${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}")
+            # numeric compare of X, Y, Z (check 8's rule): keep the highest version above the requested one
+            for i in 0 1 2; do
+              if (( 10#${v[i]} > 10#${best_v[i]} )); then best="$name"; best_v=("${v[@]}"); break; fi
+              if (( 10#${v[i]} < 10#${best_v[i]} )); then break; fi
+            done
+          done <<< "$names"
+          if [ -n "$best" ]; then
+            echo "tag-gate: tag-not-newer: $(printf '%s' "$best" | LC_ALL=C tr -c ' -~' '?')" >&2
+            exit 1
+          fi
+      - name: create-tag
+        id: create-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          F="$RUNNER_TEMP/tag-message/tag-message.txt"
+          raw="$RUNNER_TEMP/create-tag.raw"
+          jq -n --rawfile m "$F" --arg t "$TAG" --arg o "$SHA" '{tag:$t,object:$o,type:"commit",message:$m}' \
+            | gh api --include -X POST "repos/$GITHUB_REPOSITORY/git/tags" --input - > "$raw" 2> /dev/null || true
+          status="$(head -n 1 "$raw" | tr -d '\r' | cut -d ' ' -f 2)"
+          [[ "$status" =~ ^[0-9]{3}$ ]] || status=network
+          body="$(tr -d '\r' < "$raw" | awk 'body { print } /^$/ { body = 1 }')"
+          case "$status" in
+            201) ;;
+            403)
+              msg="$(jq -r '.message // ""' <<< "$body" 2> /dev/null | head -n 1 | tr -d '\n' | LC_ALL=C tr -c ' -~' '?')" || msg=""
+              echo "tag-gate: tag-forbidden: create-tag HTTP 403 $msg" >&2; exit 1 ;;
+            network) echo "tag-gate: tag-api: create-tag network" >&2; exit 1 ;;
+            *) echo "tag-gate: tag-api: create-tag HTTP $status" >&2; exit 1 ;;
+          esac
+          obj="$(jq -r '.sha // ""' <<< "$body" 2> /dev/null)" || obj=""
+          if [[ ! "$obj" =~ ^[0-9a-f]{40}$ ]]; then echo "tag-gate: tag-api: create-tag HTTP 201 no object" >&2; exit 1; fi
+          echo "object=$obj" >> "$GITHUB_OUTPUT"
+      - name: create-ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          OBJ: ${{ steps.create-tag.outputs.object }}
+        run: |
+          raw="$RUNNER_TEMP/create-ref.raw"
+          jq -n --arg r "refs/tags/$TAG" --arg s "$OBJ" '{ref:$r,sha:$s}' \
+            | gh api --include -X POST "repos/$GITHUB_REPOSITORY/git/refs" --input - > "$raw" 2> /dev/null || true
+          status="$(head -n 1 "$raw" | tr -d '\r' | cut -d ' ' -f 2)"
+          [[ "$status" =~ ^[0-9]{3}$ ]] || status=network
+          body="$(tr -d '\r' < "$raw" | awk 'body { print } /^$/ { body = 1 }')"
+          case "$status" in
+            201) ;;
+            403)
+              msg="$(jq -r '.message // ""' <<< "$body" 2> /dev/null | head -n 1 | tr -d '\n' | LC_ALL=C tr -c ' -~' '?')" || msg=""
+              echo "tag-gate: tag-forbidden: create-ref HTTP 403 $msg" >&2; exit 1 ;;
+            422) echo "tag-gate: tag-exists: $(printf '%s' "$TAG" | LC_ALL=C tr -c ' -~' '?')" >&2; exit 1 ;;
+            network) echo "tag-gate: tag-api: create-ref network" >&2; exit 1 ;;
+            *) echo "tag-gate: tag-api: create-ref HTTP $status" >&2; exit 1 ;;
+          esac
+      - name: readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          SHA: ${{ needs.check.outputs.sha }}
+          OBJ: ${{ steps.create-tag.outputs.object }}
+        run: |
+          F="$RUNNER_TEMP/tag-message/tag-message.txt"
+          raw="$RUNNER_TEMP/readback.raw"
+          gh api --include "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > "$raw" 2> /dev/null || true
+          status="$(head -n 1 "$raw" | tr -d '\r' | cut -d ' ' -f 2)"
+          body="$(tr -d '\r' < "$raw" | awk 'body { print } /^$/ { body = 1 }')"
+          got="$(jq -r '"\(.object.type) \(.object.sha)"' <<< "$body" 2> /dev/null)" || got=""
+          if [ "$status" != 200 ] || [ "$got" != "tag $OBJ" ]; then echo "tag-gate: tag-readback: ref" >&2; exit 1; fi
+          gh api --include "repos/$GITHUB_REPOSITORY/git/tags/$OBJ" > "$raw" 2> /dev/null || true
+          status="$(head -n 1 "$raw" | tr -d '\r' | cut -d ' ' -f 2)"
+          tr -d '\r' < "$raw" | awk 'body { print } /^$/ { body = 1 }' > "$RUNNER_TEMP/readback.json"
+          got="$(jq -r '"\(.object.type) \(.object.sha)"' "$RUNNER_TEMP/readback.json" 2> /dev/null)" || got=""
+          if [ "$status" != 200 ] || [ "$got" != "commit $SHA" ]; then echo "tag-gate: tag-readback: object" >&2; exit 1; fi
+          jq -j '.message' "$RUNNER_TEMP/readback.json" > "$RUNNER_TEMP/readback-message.txt" 2> /dev/null || true
+          if ! cmp -s "$RUNNER_TEMP/readback-message.txt" "$F"; then echo "tag-gate: tag-readback: message" >&2; exit 1; fi
+          line="tag-gate: created $(printf '%s' "$TAG" | LC_ALL=C tr -c ' -~' '?') ${SHA:0:8} object=${OBJ:0:8}"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    needs: [check, tag]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    steps:
+      - name: Refuse a branch name that is not a tag request branch
+        run: |
+          pattern='^refs/heads/release/tag/[A-Za-z0-9._/-]+/[0-9a-f]{40}$'
+          if [[ ! "$GITHUB_REF" =~ $pattern ]]; then
+            echo "tag-gate: bad-ref: $(printf '%s' "$GITHUB_REF" | LC_ALL=C tr -c ' -~' '?') is not a tag request branch; nothing deleted" >&2
+            exit 1
+          fi
+      - name: Delete this request branch while it still points at this run's commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="${GITHUB_REF#refs/heads/}"
+          command -v gh > /dev/null || { echo "::error::gh is not on PATH; the request branch was not deleted: $branch"; exit 1; }
+          raw="$RUNNER_TEMP/cleanup.raw"
+          gh_rc=0
+          gh api --include "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" > "$raw" 2> /dev/null || gh_rc=$?
+          status="$(head -n 1 "$raw" | tr -d '\r' | cut -d ' ' -f 2)"
+          if [ "$status" = 404 ]; then echo "tag-gate: cleanup: head unreadable; nothing deleted"; exit 0; fi
+          if [ "$gh_rc" != 0 ] || [ "$status" != 200 ]; then echo "::error::tag-gate: cleanup: head unreadable (status ${status:-none}); not deleted $branch"; exit 1; fi
+          head="$(tr -d '\r' < "$raw" | awk 'body { print } /^$/ { body = 1 }' | jq -r '.object.sha // ""' 2> /dev/null)" || head=""
+          if [ -z "$head" ]; then echo "::error::tag-gate: cleanup: head unreadable (no sha); not deleted $branch"; exit 1; fi
+          if [ "$head" != "$GITHUB_SHA" ]; then echo "tag-gate: cleanup: head moved; nothing deleted"; exit 0; fi
+          gh_rc=0
+          gh api --include -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" > "$raw" 2> /dev/null || gh_rc=$?
+          status="$(head -n 1 "$raw" | tr -d '\r' | cut -d ' ' -f 2)"
+          if [ "$status" = 204 ] || [ "$status" = 404 ]; then exit 0; fi
+          if [ "$status" = 422 ] && tr -d '\r' < "$raw" | awk 'body { print } /^$/ { body = 1 }' | jq -e '.message == "Reference does not exist"' > /dev/null 2>&1; then exit 0; fi
+          echo "tag-gate: cleanup: not deleted $branch"
+          echo "::error::tag-gate: cleanup: delete failed (status ${status:-none}); not deleted $branch"
+          exit 1

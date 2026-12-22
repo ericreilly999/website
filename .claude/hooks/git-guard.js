@@ -6,7 +6,11 @@
 // refspecs, push.default, remote.<name>.push and push URLs; an update of refs/heads/main or master is blocked unless
 // the tree diff it brings is all under `.project/` or that push URL is fleet-state. A failed dry run blocks.
 // The dry run sees the repo before the command runs, so a push must be the only git command in its Bash call that can
-// change commits, branches, the index or refs (except a chain wholly in the fleet-state checkout).
+// change commits, branches, the index or refs, except a chain wholly in the fleet-state checkout and a plain call whose
+// pushes can only reach a feature branch (plainCall, onlyFeaturePushes).
+// A committing git command (`commit`, or `merge`/`cherry-pick`/`revert`/`rebase`/`am --continue`) is refused while the index
+// holds unmerged paths or when the lines it would add hold merge-conflict markers; and after a git command that can leave
+// conflicts in the same Bash call, since the check sees the repo before the call runs (coordinator P-8, 2026-12-13).
 // PreToolUse on `mcp__*__merge_pull_request`: always blocks, pointing to the `gh api` merge.
 // PreToolUse on `mcp__*__push_files` / `mcp__*__create_or_update_file`: blocks a write to the default branch.
 // Rules and what to do instead: docs/agent-conventions/hooks.md. Kill switch: FLEET_HOOKS=off.
@@ -16,6 +20,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
+const crypto = require('node:crypto');
 const C = require('./lib/common');
 
 /** The home directory the shell expands `~` and `$HOME` to (Git Bash sets HOME to `/c/Users/<me>`). */
@@ -68,9 +73,10 @@ function skipBody(s, from, done) {
  * `&>x`, `<<<word`, PowerShell `*>$null`) are not words of the command: the operator, its fd and its target are dropped. */
 function segments(cmd, opts = {}) {
   const segs = []; let cur = []; let word = ''; let inWord = false; let q = null;
-  const heredocs = []; const subs = [];
+  const heredocs = []; const subs = []; const bodies = []; // bodies: heredoc text, by the segment whose command reads it
   const quoted = []; let curQ = new Set(); let wordQ = false; // words built with quotes or escapes, by segment and index
   let dropNext = false; // the next word is a redirection target
+  let psVar = false; // inside a PowerShell `${...}` variable name
   const endWord = () => {
     if (inWord) { if (dropNext) dropNext = false; else { if (wordQ) curQ.add(cur.length); cur.push(word); } word = ''; inWord = false; }
     wordQ = false;
@@ -106,14 +112,18 @@ function segments(cmd, opts = {}) {
       const m = /^<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([^\s;&|()<>'"]+))/.exec(s.slice(i));
       if (m) {
         const delim = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : m[4]);
-        heredocs.push({ delim, strip: m[1] === '-' });
+        heredocs.push({ delim, strip: m[1] === '-', seg: segs.length });
         endWord(); i += m[0].length - 1; continue;
       }
     }
     if (ch === '\n' && heredocs.length) {
       endSeg();
       let pos = i + 1;
-      for (const h of heredocs.splice(0)) pos = skipBody(s, pos, (line) => (h.strip ? line.replace(/^\t+/, '') : line) === h.delim) + 1;
+      for (const h of heredocs.splice(0)) {
+        const end = skipBody(s, pos, (line) => (h.strip ? line.replace(/^\t+/, '') : line) === h.delim);
+        bodies.push({ seg: h.seg, body: s.slice(pos, end) });
+        pos = end + 1;
+      }
       i = pos - 1; continue;
     }
     if (ch === '@' && (s[i + 1] === "'" || s[i + 1] === '"') && /^\r?\n/.test(s.slice(i + 2, i + 4))) {
@@ -134,12 +144,17 @@ function segments(cmd, opts = {}) {
       continue;
     }
     if (ch === ';' || ch === '\n' || ch === '&' || ch === '|' || ch === '(' || ch === ')') { endSeg(); continue; }
+    // PowerShell script blocks (`ForEach-Object { git push }`, `%{...}`, switch arms): their commands are segments of their own.
+    if (opts.ps && ch === '{' && inWord && /\$$/.test(word)) { word += ch; psVar = true; continue; }
+    if (opts.ps && ch === '}' && psVar) { word += ch; psVar = false; continue; }
+    if (opts.ps && (ch === '{' || ch === '}')) { endSeg(); continue; }
     if (/\s/.test(ch)) { endWord(); continue; }
     word += ch; inWord = true;
   }
   endSeg();
   Object.defineProperty(segs, 'subs', { value: subs, enumerable: false });
   Object.defineProperty(segs, 'quoted', { value: quoted, enumerable: false });
+  Object.defineProperty(segs, 'heredocs', { value: bodies, enumerable: false });
   return segs;
 }
 
@@ -153,30 +168,78 @@ const WRAPPERS = {
   command: {}, exec: { arg: ['-a'] }, time: { arg: ['-f', '--format', '-o', '--output'] }, nohup: {},
   nice: { arg: ['-n', '--adjustment'] }, ionice: { arg: ['-c', '-n', '-p'] }, stdbuf: { arg: ['-i', '-o', '-e'] },
   timeout: { arg: ['-s', '--signal', '-k', '--kill-after'], positional: 1 },
+  builtin: {}, repeat: { positional: 1 }, caffeinate: { arg: ['-w', '-t'] },
+  // parallel, like xargs, adds arguments the hook cannot see.
+  parallel: { arg: ['-j', '--jobs', '-S', '--sshlogin', '-a', '--arg-file', '-d', '--delimiter', '-I', '--joblog', '--results', '--tmpdir', '-n', '--max-args', '-N', '--colsep', '-C'] },
+  // xargs runs the rest with arguments read from stdin, which the hook cannot see (`t.xargs`).
+  xargs: { arg: ['-I', '-L', '-n', '-P', '-s', '-d', '-E', '-a', '--max-args', '--max-procs', '--max-lines', '--delimiter', '--arg-file', '--replace', '--eof', '--max-chars', '--process-slot-var'] },
 };
+
+// Shell reserved words (Bash and PowerShell) that may stand before a command in a segment: `if true; then git push; fi`
+// is the segments `if true` and `then git push`, and `{ git commit; }` the segment `{ git commit`. The command after
+// them runs, so they are dropped like a wrapper (coordinator, 2026-12-13, after the review of PR 200).
+// zsh precommand modifiers (`noglob`, `nocorrect`, `-`) stand before a command the same way.
+const KEYWORDS = new Set(['!', '{', '}', 'if', 'then', 'else', 'elif', 'while', 'until', 'do', 'elseif', 'try', 'finally', 'noglob', 'nocorrect', '-']);
 
 function stripPrefix(tokens) {
   let t = tokens.slice();
-  const env = {};
+  const env = {}; let xargs = false; let xargsStdin = false;
   while (t.length) {
     const m = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(t[0]);
     if (m) { env[m[1]] = m[2]; t = t.slice(1); continue; }
+    if (KEYWORDS.has(t[0])) { t = t.slice(1); continue; }
+    if (t[0] === 'function') { t = t.slice(2); continue; } // `function name { ...`: the body's first command follows
+    if (t[0] === 'coproc') { t = t.slice(t[2] === '{' ? 2 : 1); continue; } // `coproc cmd` or `coproc NAME { cmd; }`
     const w = WRAPPERS[t[0]];
     if (!w) break;
+    const xw = t[0];
+    if (xw === 'xargs' || xw === 'parallel') xargs = true;
     t = t.slice(1);
     while (t.length && t[0].startsWith('-')) {
       if (t[0] === '--') { t = t.slice(1); break; }
+      // Options that leave the command's stdin on the pipe: GNU xargs -a/--arg-file (its arguments come from the file),
+      // GNU parallel --pipe/--pipepart/--spreadstdin (the input goes to the job's stdin) and -a.
+      if ((xw === 'xargs' || xw === 'parallel') && /^(-a|--arg-file)/.test(t[0])) xargsStdin = true;
+      if (xw === 'parallel' && /^--(pipe|pipepart|spreadstdin)$/.test(t[0])) xargsStdin = true;
+      // `env -S 'cmd args'` splits its value into the command's words.
+      if (w === WRAPPERS.env && /^(-S|--split-string)(=|$)/.test(t[0])) {
+        const v = /^(-S|--split-string)$/.test(t[0]) ? String(t[1] || '') : t[0].replace(/^(-S|--split-string=)/, '');
+        t = [...v.split(/\s+/).filter(Boolean), ...t.slice(/^(-S|--split-string)$/.test(t[0]) ? 2 : 1)]; break;
+      }
+      if (w === WRAPPERS.env && /^-S./.test(t[0])) { t = [...t[0].slice(2).split(/\s+/).filter(Boolean), ...t.slice(1)]; break; }
       t = t.slice((w.arg || []).includes(t[0]) ? 2 : 1);
     }
     t = t.slice(w.positional || 0);
   }
   t.env = env;
+  if (xargs) t.xargs = true;
+  if (xargsStdin) t.xargsStdin = true;
   return t;
+}
+
+const SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish'];
+
+/** True when shell words `t` (no -c) read commands from stdin: `-s`, or no script operand (`echo cmd | bash`, `bash <<< 'cmd'`). */
+function readsStdin(t) {
+  for (let k = 1; k < t.length; k++) {
+    const x = t[k];
+    if (/^--?(version|help)$/.test(x)) return false;
+    if (x === '--') return k + 1 >= t.length;
+    if (['-o', '+o', '-O', '+O', '--rcfile', '--init-file', '-C', '--init-command'].includes(x)) { k += 1; continue; }
+    if (/^-[a-zA-Z]*s[a-zA-Z]*$/.test(x)) return true;
+    if (/^[-+]/.test(x)) continue;
+    return false; // a script file: not read (a known limit)
+  }
+  return true;
+}
+/** Heredoc bodies in `segs` that a shell runs (`bash <<EOF`, `sh -s <<EOF`): commands, not data. `{ seg, body }`, in order. */
+function shellBodies(segs) {
+  return segs.heredocs.filter((h) => { const t = segs[h.seg] ? stripPrefix(segs[h.seg]) : []; return t.length && SHELLS.includes(baseName(t[0])) && !innerCommand(baseName(t[0]), t); });
 }
 
 /** The command text a shell wrapper runs (`bash -c '...'`, `eval ...`, `pwsh -Command ...`, `iex ...`), else null. */
 function innerCommand(b, t) {
-  if (['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(b)) {
+  if (SHELLS.includes(b)) {
     const i = t.findIndex((x, k) => k > 0 && /^-[a-z]*c[a-z]*$/.test(x));
     return i > 0 && t[i + 1] !== undefined ? { cmd: t[i + 1], ps: false } : null;
   }
@@ -213,19 +276,6 @@ function currentBranch(cwd, ctx) {
   try { return C.git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(); } catch { return null; }
 }
 
-function worktreeBranches(cwd, ctx) {
-  if (ctx.worktreeBranches) return ctx.worktreeBranches(cwd);
-  try {
-    const out = C.git(cwd, ['worktree', 'list', '--porcelain']);
-    const res = []; let wt = null;
-    for (const line of out.split(/\r?\n/)) {
-      if (line.startsWith('worktree ')) wt = line.slice(9);
-      else if (line.startsWith('branch ')) res.push({ path: wt, branch: line.slice(7).replace(/^refs\/heads\//, '') });
-    }
-    return res;
-  } catch { return []; }
-}
-
 function localBranch(cwd, name, ctx) {
   if (ctx.localBranch) return ctx.localBranch(cwd, name);
   try { C.git(cwd, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`]); return true; } catch { return false; }
@@ -243,7 +293,104 @@ const MAIN_REF = /^refs\/heads\/(main|master)$/;
 
 /** Environment for the hook's own git calls: the session's, never the command's `VAR=x` prefixes (a GIT_* or SSH*
  * one blocks first), no system config, and never a credential prompt. */
-const gitEnv = () => ({ ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
+// GIT_NO_REPLACE_OBJECTS: a `git replace` ref would otherwise make every read here (the request commit, the remote main's
+// config, a tag's ancestry) see an object of the agent's choosing in place of the real one (review of claude PR 183).
+const gitEnv = () => ({ ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_NO_REPLACE_OBJECTS: '1' });
+
+// ---- The remote's main, read from GitHub --------------------------------------------------------------------------------
+// What is on the remote's main (the FL-21 tag rule, the window config, the window version tag) is read from GitHub's API
+// for the repository the push goes to, never with `git ls-remote`: the repo's own config (`url.<x>.insteadOf`) can send
+// ls-remote to another repository while `pushInsteadOf` keeps the push on the real one, and ls-remote also matches
+// `refs/heads/main` as a suffix (review of claude PRs 183 and 184). A read that fails, or the push's time budget running
+// out, fails closed. Tests inject ctx.gh (hooks/test/fake-github.js answers from a bare repository).
+
+/** The text of one `gh api <endpoint>` read, within the push's time budget; throws when it fails or the budget is spent. */
+function ghRead(ctx, endpoint) {
+  const left = ctx.pushBudget ? ctx.pushBudget.until - Date.now() : DRY_RUN_MS;
+  const ms = Math.min(DEFAULT_LOOKUP_MS, left);
+  if (ms < 500) throw new Error('out of time for the checks');
+  return String(ctx.gh ? ctx.gh(['api', endpoint]) : runGh(['api', endpoint], ctx.env || process.env, ms));
+}
+
+/** The sha of `refs/heads/main` of `slug` on GitHub (the exact ref); throws when it cannot be read. */
+function githubMainSha(ctx, slug) {
+  const v = JSON.parse(ghRead(ctx, `repos/${slug}/git/ref/heads/main`));
+  if (!(v && v.ref === 'refs/heads/main' && v.object && v.object.type === 'commit' && /^[0-9a-f]{40}$/.test(String(v.object.sha)))) throw new Error('no main commit in the answer');
+  return v.object.sha;
+}
+
+// ---- The push's repository (review of claude PR 185, coordinator decision 2026-12-13) --------------------------------
+// What the checks read from GitHub is the push's repository only when the push really goes there. The dry run's `To` must
+// be a github.com repository URL, and nothing may send the push elsewhere than that URL shows: `core.sshCommand`
+// (or GIT_SSH / GIT_SSH_COMMAND) runs another program for an ssh URL, and `url.<x>.pushInsteadOf` and
+// `remote.<name>.pushurl` rewrite where a push goes. Any of them, set anywhere git reads config (an include too), fails
+// closed; so does a target that is not github.com, and a config that cannot be read. Tests name their bare repositories as
+// GitHub repos with ctx.githubRemotes ({url: 'owner/repo'}).
+const GITHUB_URL = /^(?:https:\/\/(?:[A-Za-z0-9._~!$&'()*+,;=:%-]+@)?github\.com\/|ssh:\/\/git@github\.com(?::22)?\/|git@github\.com:)([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i;
+/** `owner/repo` of a github.com repository URL, or null for anything else. */
+function githubSlugOf(url) {
+  const m = GITHUB_URL.exec(String(url || ''));
+  return m && !/^\.+$/.test(m[2]) ? `${m[1]}/${m[2]}` : null;
+}
+const PUSH_REDIRECT = /^(core\.sshcommand|url\..*\.pushinsteadof|remote\..*\.pushurl)$/;
+// The keys that hold a URL the push may use: a remote's url, an insteadOf base (in the key), and the keys that pick the push's
+// remote, which may hold a URL instead of a name (`remote.pushDefault`, `branch.<name>.pushRemote`/`.remote`).
+const PUSH_URL_KEYS = '^(core\\.sshcommand|url\\..*\\.(push)?insteadof|remote\\..*\\.(push)?url|remote\\.pushdefault|branch\\..*\\.(push)?remote)$';
+// git prints `To` with everything up to `@` dropped, while curl ends the authority at `?`, `#` or `\`: so
+// `https://127.0.0.1:8443?@github.com/o/r` shows as github.com and goes to 127.0.0.1 (review of PR 188). A URL the push
+// may use must have no `@`, or only an RFC 3986 userinfo before its last one.
+const USERINFO = /^[A-Za-z0-9._~!$&'()*+,;=:%-]*$/;
+function hidesHost(s) {
+  const str = String(s || '');
+  const at = str.lastIndexOf('@');
+  if (at < 0) return false;
+  const i = str.indexOf('://');
+  if (i >= 0) return i > at || !USERINFO.test(str.slice(i + 3, at));
+  // scp-like `user@host:path`; a refspec such as `HEAD@{1}:main` has a plain name before its `@`.
+  return /^[^/]*:/.test(str.slice(at)) ? !USERINFO.test(str.slice(0, at)) : false;
+}
+/** Why the push may go elsewhere than its `To` URL shows, or null. */
+function pushRedirect(g, ctx) {
+  const base = ctx.env || process.env;
+  const v = ['GIT_SSH', 'GIT_SSH_COMMAND'].find((k) => base[k]);
+  if (v) return `\`${v}\` is set in the environment`;
+  // Every argument may be the repository (an option bundle such as `-uo x <url>` moves it; round 3 of PR 188), except a
+  // reflog refspec (`feature/x@{1}:y`): `@{` before any `:` and no `://`.
+  const reflogSpec = (x) => !x.includes('://') && /@\{/.test(x.split(':')[0]);
+  const arg = (g.args || []).map(String).filter((x) => !reflogSpec(x)).find(hidesHost);
+  if (arg) return `the push URL ${arg} hides another host in its user part (git shows only what follows its \`@\` as the target)`;
+  // The config the real push reads: the session's environment, the system config included (no GIT_CONFIG_NOSYSTEM unless
+  // the session sets it); it runs no program.
+  const env = { ...base, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_NO_REPLACE_OBJECTS: '1' };
+  // -z: NUL ends each entry and a newline ends its key, so a value with a newline stays one value.
+  const r = spawnSync('git', [...g.runPrefix, 'config', '-z', '--get-regexp', PUSH_URL_KEYS], { cwd: g.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: DIFF_MS, env });
+  if (r.status === 1 && !String(r.stdout || '')) return null; // none set
+  if (r.status !== 0) return `git's config could not be read (${String(r.stderr || r.error || `exit ${r.status}`).trim().split('\n')[0]})`;
+  for (const entry of String(r.stdout).split('\0').filter(Boolean)) {
+    const nl = entry.indexOf('\n');
+    const key = nl < 0 ? entry : entry.slice(0, nl);
+    const val = nl < 0 ? '' : entry.slice(nl + 1);
+    if (PUSH_REDIRECT.test(key.toLowerCase())) return `\`${key}\` is set in git's config`;
+    const url = /\.insteadof$/i.test(key) ? key.slice(4, -'.insteadof'.length) : val;
+    if (hidesHost(url)) return `\`${key}\` (${url}) hides another host in its user part (git shows only what follows its \`@\` as the target)`;
+  }
+  return null;
+}
+const namedRemote = (url, ctx) => (ctx.githubRemotes && Object.prototype.hasOwnProperty.call(ctx.githubRemotes, url) ? ctx.githubRemotes[url] : githubSlugOf(url));
+/** {slug} of the push's GitHub repository (the dry run's `To`), or {why} it cannot be trusted to be one. */
+function pushTarget(g, url, ctx) {
+  const named = namedRemote(url, ctx);
+  if (!named) {
+    // A cloud session's origin is the GitHub proxy, whose URL form is not yet recorded (coordinator decision 3, P-8): fail
+    // closed and say so, so the next cloud run records it and the form can then be accepted here.
+    const cloud = isCloud(ctx) ? '. In a cloud session the origin is the GitHub proxy: cloud origin URL form unknown; record it (`git remote get-url origin`) in docs/cloud-environment.md so this check can accept it' : '';
+    return { why: `the push goes to ${url || 'no URL'}, which is not a github.com repository, so what it changes cannot be read from GitHub${cloud}` };
+  }
+  const red = pushRedirect(g, ctx);
+  if (red) return { why: `${red}, which can send the push to another repository than ${url} shows` };
+  return { slug: named };
+}
+const firstLineOf = (e) => String((e && e.message) || e).split('\n')[0];
 
 /** The dry run's argv: the push's own words (segments() already stopped at `|`, `;`, `&&`, `||` and dropped redirections). */
 function dryRunArgv(g) {
@@ -255,6 +402,14 @@ function dryRunArgv(g) {
 /** Run the push as `git push --dry-run --porcelain` in g.cwd -> {stdout, stderr, status, timedOut, error}. Tests inject ctx.dryRunPush. */
 function dryRunPush(g, ctx) {
   const argv = dryRunArgv(g);
+  const key = JSON.stringify([g.cwd, argv, g.env]); // decide reads a call twice; each push runs once
+  if (ctx.dryRuns && ctx.dryRuns.has(key)) return ctx.dryRuns.get(key);
+  const r = runDryRun(g, ctx, argv);
+  if (ctx.dryRuns) ctx.dryRuns.set(key, r);
+  return r;
+}
+
+function runDryRun(g, ctx, argv) {
   if (ctx.dryRunPush) return ctx.dryRunPush(g.cwd, argv, g);
   const left = ctx.pushBudget ? ctx.pushBudget.until - Date.now() : DRY_RUN_MS;
   if (left < 2000) return { stdout: '', stderr: `no time left in the ${PUSH_BUDGET_MS / 1000} s budget for one command's pushes; run each push in its own Bash call`, status: null };
@@ -283,7 +438,17 @@ function diffFiles(g, from, to, ctx) {
   } catch { return null; }
 }
 
-const isFleetState = (url) => { const r = slugFrom(url); return !!(r && r.repo.toLowerCase() === 'fleet-state'); };
+// The fleet-state exception holds only when the push really goes to ericreilly999/fleet-state (coordinator decision 1, P-8):
+// locally the `To` must be that github.com repository; in a cloud session, whose origin is the GitHub proxy (its URL form
+// not yet recorded, decision 3), an http(s) URL whose path is /ericreilly999/fleet-state(.git) after at most one segment
+// (`/git/`, with no `%`; review of PR 190: a longer or percent-encoded path could name another repository first) is accepted. Either way
+// nothing may send the push elsewhere (pushRedirect: GIT_SSH*, core.sshCommand, pushInsteadOf, pushurl, a hidden host).
+const CLOUD_FLEET_STATE_URL = /^https?:\/\/[^/?#\\@\s]+\/(?:[^/?#\\@%\s]+\/)?ericreilly999\/fleet-state(?:\.git)?\/?$/i;
+function isFleetState(g, url, ctx) {
+  const named = namedRemote(url, ctx);
+  if (named ? named.toLowerCase() !== FLEET_STATE_SLUG : !(isCloud(ctx) && CLOUD_FLEET_STATE_URL.test(url))) return false;
+  return !pushRedirect(g, ctx);
+}
 
 // ---- Release-request branches (FL-19 B, FL-20 B, owner 2026-10-24; docs/agent-conventions/cloud-releases.md) --------
 // `release/<dev|staging|prod>/<sha>` and `test/dev/<sha>` pushes start pipeline runs; they are ordinary branch pushes
@@ -303,27 +468,39 @@ const TAG_MSG = 'Tag pushes need an owner decision when they are release-candida
   + 'and once that card is approved push with its id, `FLEET_TAG_APPROVED=GC-123 git push origin <tag>`. A module or template version tag (`<path>/vX.Y.Z`) on a commit on origin/main '
   + 'needs no card (FL-21, P-11): until the pipeline cuts tags from a `release/tag/<tag>/<sha>` request, push it with `FLEET_TAG_APPROVED=FL-21 git push origin <tag>`.';
 
-/** True when `rev` resolves to a commit that is an ancestor of the local `origin/main`. Tests may inject ctx.onMain. */
-/** null when `rev` names a commit that is an ancestor of the REMOTE's main, else why not. The remote's main comes from
- * `git ls-remote <url> refs/heads/main`, never the local origin/main ref, which a command can move (review of #60);
- * a remote that cannot be read, or a main commit not fetched yet, fails closed. Tests may inject ctx.remoteMainCheck. */
+/** null when `rev` names a commit that is an ancestor of the REMOTE's main, else why not. The remote's main and the
+ * ancestry are read from GitHub's API for the push's repository (above), never the local origin/main ref, which a command
+ * can move (review of #60), and never ls-remote. GitHub that cannot be read fails closed. Tests may inject
+ * ctx.remoteMainCheck, or ctx.gh. */
 function onRemoteMain(g, url, rev, ctx) {
   if (ctx.remoteMainCheck) return ctx.remoteMainCheck(g.cwd, url, rev);
   if (!rev || /^-/.test(rev)) return 'the tag names no commit';
-  const run = (args, ms = DIFF_MS) => spawnSync('git', [...g.runPrefix, ...args], { cwd: g.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: ms, env: gitEnv() });
-  const c = run(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]);
-  if (c.status !== 0) return `${rev} is not a commit here`;
-  const ls = run(['ls-remote', '--', url || 'origin', 'refs/heads/main'], DRY_RUN_MS);
-  const main = ls.status === 0 && /^([0-9a-f]{40})\s/.exec(String(ls.stdout));
-  if (!main) return `the remote's main could not be read (${url || 'origin'})`;
-  if (run(['cat-file', '-e', `${main[1]}^{commit}`]).status !== 0) return `the remote's main ${main[1].slice(0, 12)} is not fetched here; run \`git fetch origin\``;
-  return run(['merge-base', '--is-ancestor', String(c.stdout).trim(), main[1]]).status === 0 ? null : `${rev} is not an ancestor of the remote's main ${main[1].slice(0, 12)}`;
+  const c = spawnSync('git', [...g.runPrefix, 'rev-parse', '--verify', '--quiet', `${rev}^{commit}`], { cwd: g.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: DIFF_MS, env: gitEnv() });
+  const sha = c.status === 0 ? String(c.stdout).trim() : '';
+  if (!/^[0-9a-f]{40}$/.test(sha)) return `${rev} is not a commit here`;
+  const t = pushTarget(g, url, ctx);
+  if (t.why) return t.why;
+  const slug = t.slug;
+  let main;
+  try { main = githubMainSha(ctx, slug); } catch (e) { return `the remote's main of ${slug} could not be read from GitHub (${firstLineOf(e)})`; }
+  let st;
+  try { st = JSON.parse(ghRead(ctx, `repos/${slug}/compare/${sha}...${main}`)).status; } catch (e) {
+    return `${rev} is not an ancestor of the remote's main ${main.slice(0, 12)} as far as GitHub shows (the compare could not be read from GitHub: ${firstLineOf(e)}; is the commit pushed?)`;
+  }
+  return st === 'ahead' || st === 'identical' ? null : `${rev} is not an ancestor of the remote's main ${main.slice(0, 12)} (compare status ${st})`;
 }
 
 /** The FL-21 tag rule for one tag write, shared by `git push` and the API: `create` is true only for a new tag.
  * Returns the block message, or null. `mainCheck()` returns null when the commit is on the remote's main. */
-function tagRule({ id, name, create, del, mainCheck }) {
-  if (!TAG_ID.test(id)) return TAG_MSG;
+function tagRule({ id, name, create, del, mainCheck, windowRun, windowCheck }) {
+  if (!TAG_ID.test(id)) {
+    // The release window's version tag (below): only through `git push`, which passes windowCheck.
+    if (!windowRun || !windowCheck) return TAG_MSG;
+    if (del) return `Tag pushes under FLEET_TAG_WINDOW_RUN cut a window version tag once; this deletes ${name}. A tag delete needs its own owner decision.`;
+    if (!create) return `Tag pushes under FLEET_TAG_WINDOW_RUN cut a window version tag once; this moves the existing tag ${name}. A tag move needs its own owner decision.`;
+    const why = windowCheck();
+    return why ? `Tag pushes under FLEET_TAG_WINDOW_RUN need a window run that released this commit as this version: ${name}: ${why}. Otherwise push with the release card, ${TAG_MSG}` : null;
+  }
   if (id !== 'FL-21') return null; // a card id: the reviewer and the PM's card check verify it
   if (del) return `Tag pushes under FL-21 cut new version tags; this deletes ${name}. A tag delete needs its own owner decision.`;
   if (!create) return `Tag pushes under FL-21 cut new version tags only; this moves the existing tag ${name}, which changes what everything pinned to it gets. A tag move needs its own owner decision.`;
@@ -333,10 +510,187 @@ function tagRule({ id, name, create, del, mainCheck }) {
   return null;
 }
 
+// ---- The release window's version tag (coordinator decision, P-8, 2026-12-13; platform spec pl1 12.83.12) ------------
+// A window run's `tag` job pushes `vX.Y.Z` itself; when a tag ruleset refuses it (`tag: not-pushed refused`) a session may
+// push it with no card, as `FLEET_TAG_WINDOW_RUN=<run id> git push origin vX.Y.Z`, only when all of these hold, every one
+// read from GitHub's API for the repo the push goes to (never `ls-remote`, which the repo's own `insteadOf` can point at
+// another repo, and never a local ref or a replace ref; review of claude PR 184):
+//  - the tag's commit (`<sha>`) is on main and is the `candidate` of a valid PASS window release record
+//    (`.project/verification/release-<8>.md`) at main whose `version` is X.Y.Z;
+//  - the run is a completed, `success`, first-attempt `workflow_dispatch` run of terraform-release.yml in this repo,
+//    dispatched (as `release-window.yml` does) on `release/prod/gate-<root slug>-<sha>`, whose head commit has the one
+//    parent `<sha>` and `<sha>`'s tree: so the workflow files it ran are the candidate's own, reviewed on main, not an
+//    edited copy on some branch. Its head sha is that request commit, never `<sha>`, so the decision's "head sha equal to
+//    the commit" is checked as this head branch and parent;
+//  - its `release / result` job printed exactly one result line, and it reads `released sha=<first 8 of sha> ... run=<id>`
+//    for this repo: a rolled-back run also ends `success`, and only `released` means the verdict was ok;
+//  - no `vX.Y.Z` tag exists (a new ref in the dry run, and none in the API).
+// Anything else keeps the card rule. A move or a delete stays refused, and the API and MCP routes still need the card.
+// Every call shares the push's time budget and fails closed when it runs out (a hook that times out does not block).
+const WINDOW_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const WINDOW_RUN_ID = /^[1-9]\d{0,19}$/;
+const WINDOW_RESULT_LINE = /^(?:\d{4}-\d{2}-\d{2}T\S+Z )?release-window: (\S+) (\S+) (\d{4}-\d{2}-\d{2}) ([a-z-]+) sha=([0-9a-f]{8}) prev=(\S+) gate=(\S+) run=(\d+) detail=(\S+)$/;
+const RELEASE_WORKFLOW = '.github/workflows/terraform-release.yml';
+const RESULT_JOB = 'release / result'; // the caller's `release` job calls terraform-pipeline.yml, whose job is `result`
+const SHA40 = /^[0-9a-f]{40}$/;
+
+/** null when run `runId` released commit `rev` as version `name` (see above), else why not. */
+function windowTagCheck(g, url, rev, name, runId, ctx) {
+  if (!WINDOW_TAG.test(name)) return 'only a plain vX.Y.Z tag is a window version tag';
+  if (!WINDOW_RUN_ID.test(runId)) return `FLEET_TAG_WINDOW_RUN must be the window run id (digits), not ${JSON.stringify(runId)}`;
+  if (!rev || /^-/.test(rev)) return 'the tag names no commit';
+  const c = spawnSync('git', [...g.runPrefix, 'rev-parse', '--verify', '--quiet', `${rev}^{commit}`], { cwd: g.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: DIFF_MS, env: gitEnv() });
+  const sha = c.status === 0 ? String(c.stdout).trim() : '';
+  if (!SHA40.test(sha)) return `${rev} is not a commit here`;
+  const t = pushTarget(g, url, ctx);
+  if (t.why) return t.why;
+  const slug = t.slug;
+  const json = (endpoint) => JSON.parse(ghRead(ctx, endpoint));
+  const text = (endpoint) => ghRead(ctx, endpoint);
+  const step = (what, fn) => { try { return { v: fn() }; } catch (e) { return { why: `${what} could not be read (${String((e && e.message) || e).split('\n')[0]})` }; } };
+  // The tag.
+  let s = step(`the tags of ${slug}`, () => json(`repos/${slug}/git/matching-refs/tags/${name}`));
+  if (s.why) return s.why;
+  if (!Array.isArray(s.v)) return `the tags of ${slug} could not be read`;
+  if (s.v.some((x) => x && x.ref === `refs/tags/${name}`)) return `${name} already exists on ${slug}`;
+  // Main, and the commit on it.
+  s = step(`main of ${slug}`, () => githubMainSha(ctx, slug));
+  if (s.why) return s.why;
+  const main = s.v;
+  s = step(`the compare of ${sha.slice(0, 12)} with main`, () => json(`repos/${slug}/compare/${sha}...${main}`));
+  if (s.why) return s.why;
+  if (!s.v || !['ahead', 'identical'].includes(s.v.status)) return `${sha.slice(0, 12)} is not on main of ${slug} (compare status ${s.v && s.v.status})`;
+  // The record at main.
+  const recPath = `.project/verification/release-${sha.slice(0, 8)}.md`;
+  s = step(`${recPath} at main ${main.slice(0, 12)}`, () => json(`repos/${slug}/contents/${recPath}?ref=${main}`));
+  if (s.why) return `no window release record: ${s.why}`;
+  if (!s.v || s.v.type !== 'file' || s.v.encoding !== 'base64') return `no window release record ${recPath} at main ${main.slice(0, 12)}`;
+  let SR; try { SR = require('../scripts/checks/signoff-read.js'); } catch { return 'signoff-read.js could not be loaded to read the record'; }
+  const fm = SR.parseFrontMatter(Buffer.from(String(s.v.content || ''), 'base64').toString('utf8'));
+  if (!fm) return `${recPath} has no front matter`;
+  const problems = SR.validate(fm, { pr: 'release', sha });
+  if (problems.length) return `${recPath} is not a valid release record (${problems.join('; ')})`;
+  if (fm.result !== 'PASS') return `${recPath} is not PASS`;
+  if (String(fm.candidate || '').toLowerCase() !== sha) return `${recPath} is not a window record of ${sha.slice(0, 12)} (its candidate is ${fm.candidate || 'missing'})`;
+  if (`v${fm.version}` !== name) return `${recPath} names version ${fm.version}, not ${name.slice(1)}`;
+  // The run.
+  s = step(`run ${runId} of ${slug}`, () => json(`repos/${slug}/actions/runs/${runId}`));
+  if (s.why) return s.why;
+  const wr = s.v || {};
+  const wfPath = String(wr.path || '').split('@')[0];
+  if (String(wr.id) !== runId || wfPath !== RELEASE_WORKFLOW || wr.event !== 'workflow_dispatch' || wr.status !== 'completed' || wr.conclusion !== 'success'
+    || Number(wr.run_attempt) !== 1 || String((wr.repository || {}).full_name || '').toLowerCase() !== slug.toLowerCase()) {
+    return `run ${runId} is not a completed, successful, first-attempt window run (workflow_dispatch of ${RELEASE_WORKFLOW}) of ${slug}`
+      + ` (it is ${wfPath || '?'}, ${wr.event || '?'}, ${wr.status || '?'}/${wr.conclusion || '?'}, attempt ${wr.run_attempt || '?'}, ${(wr.repository || {}).full_name || '?'})`;
+  }
+  if (!new RegExp(`^release/prod/gate-[A-Za-z0-9._-]+-${sha}$`).test(String(wr.head_branch || ''))) return `run ${runId} was dispatched on ${wr.head_branch || '?'}, not on a gate request of ${sha.slice(0, 12)}`;
+  if (!SHA40.test(String(wr.head_sha || ''))) return `run ${runId} has no head commit`;
+  s = step(`the head commit of run ${runId}`, () => [json(`repos/${slug}/git/commits/${wr.head_sha}`), json(`repos/${slug}/git/commits/${sha}`)]);
+  if (s.why) return s.why;
+  const [head, cand] = s.v;
+  const parents = ((head && head.parents) || []).map((p) => p && p.sha);
+  if (parents.length !== 1 || parents[0] !== sha || !head.tree || !cand || !cand.tree || head.tree.sha !== cand.tree.sha) {
+    return `run ${runId}'s head commit ${String(wr.head_sha).slice(0, 12)} is not a gate request of ${sha.slice(0, 12)} (one parent ${sha.slice(0, 12)} and its tree), so the workflow it ran is not the candidate's`;
+  }
+  s = step(`the jobs of run ${runId}`, () => json(`repos/${slug}/actions/runs/${runId}/jobs?per_page=100`));
+  if (s.why) return s.why;
+  const jobs = ((s.v && s.v.jobs) || []).filter((j) => j && j.name === RESULT_JOB);
+  if (jobs.length !== 1 || !/^\d+$/.test(String(jobs[0].id))) return `run ${runId} has no single \`${RESULT_JOB}\` job`;
+  s = step(`the ${RESULT_JOB} job log of run ${runId}`, () => text(`repos/${slug}/actions/jobs/${jobs[0].id}/logs`));
+  if (s.why) return s.why;
+  const lines = s.v.split(/\r?\n/).map((l) => WINDOW_RESULT_LINE.exec(l)).filter(Boolean);
+  if (lines.length !== 1) return `run ${runId} printed ${lines.length} release-window result lines, not one`;
+  const [, repo, , , outcome, short, , , rid] = lines[0];
+  if (repo.toLowerCase() !== slug.toLowerCase() || rid !== runId) return `the result line of run ${runId} is for ${repo} run ${rid}`;
+  if (outcome !== 'released') return `the result line of run ${runId} says ${outcome}, not released`;
+  if (short !== sha.slice(0, 8)) return `run ${runId} released ${short}, not ${sha.slice(0, 8)}`;
+  return null;
+}
+
 /** Block message for one tag ref of the dry run, else null. Only `*` (a new ref) is a create; `+` is a forced move. */
 function checkTagRef(g, ref, ctx, url) {
   const name = ref.to.replace(/^refs\/tags\//, '');
-  return tagRule({ id: String((g.env || {}).FLEET_TAG_APPROVED || ''), name, create: ref.flag === '*', del: ref.flag === '-', mainCheck: () => onRemoteMain(g, url, ref.from, ctx) });
+  const windowRun = String((g.env || {}).FLEET_TAG_WINDOW_RUN || '');
+  const rule = tagRule({ id: String((g.env || {}).FLEET_TAG_APPROVED || ''), name, create: ref.flag === '*', del: ref.flag === '-', mainCheck: () => onRemoteMain(g, url, ref.from, ctx),
+    windowRun, windowCheck: () => windowTagCheck(g, url, ref.from, name, windowRun, ctx) });
+  if (rule || ref.flag === '-') return rule;
+  return checkTagManifest(g, ref, name, ctx);
+}
+
+// ---- A family tag carries its VENDOR-MANIFEST block (relay R-platform-20261217-5; platform T-4560, PR 849) -------------
+// platform's tools/pipeline/v1.21.0 was pushed with a one-line message, so `vendor.py` refuses it (`no-manifest`), and a
+// pushed tag is never moved or deleted (v1.21.1 repaired it). So in a repo whose checkout holds
+// `scripts/vendor/check_tag_manifest.py` (platform), a `git push` that writes a `tools/*` or `modules/*` tag, once the tag
+// rule above passes, runs `python3 -I scripts/vendor/check_tag_manifest.py --tag <tag>` at the repo's top level and blocks
+// unless it exits 0 (a timeout or a failure to start fails closed). The script reads the LOCAL `refs/tags/<tag>`, so the push
+// must send that same object (a `<sha>:refs/tags/<tag>` push of anything else blocks). Any other tag, a delete, a repo
+// without the script and a bare repository (no work tree, so no checked-out script) are not checked; any other failure to
+// find the top level (a timeout, a git that cannot start, a push run from inside .git) blocks (review of PR 218). Nor are
+// `gh api` and `gh release` tag writes checked: they write the tag on GitHub, so no local tag object exists for the script
+// to read (they still need a card or FL-21). The script is the checkout's own copy: a rail against a forgotten block, not
+// against an edited script. Tests may inject ctx.tagManifest(g, name) -> {status, stderr} for the script run,
+// ctx.tagManifestMs for its time limit, and ctx.tagManifestGit(args, run) for the hook's own git calls here.
+const FAMILY_TAG_PREFIX = /^(tools|modules)\//;
+const TAG_MANIFEST_SCRIPT = 'scripts/vendor/check_tag_manifest.py';
+const TAG_MANIFEST_MS = 8000;
+
+/** Block message when a family tag push in a repo with check_tag_manifest.py does not pass it, else null. */
+function checkTagManifest(g, ref, name, ctx) {
+  if (!FAMILY_TAG_PREFIX.test(name)) return null;
+  // The hook's git calls, each bounded by what is left of the push budget.
+  const gitRun = (args) => {
+    const left = ctx.pushBudget ? ctx.pushBudget.until - Date.now() : DIFF_MS;
+    if (left <= 0) return { status: null, stdout: '', stderr: '', error: Object.assign(new Error('the push time budget ran out'), { code: 'ETIMEDOUT' }) };
+    return spawnSync('git', [...g.runPrefix, ...args], { cwd: g.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: Math.min(DIFF_MS, left), env: gitEnv() });
+  };
+  const run = ctx.tagManifestGit ? (args) => ctx.tagManifestGit(args, gitRun) : gitRun;
+  const top = run(['rev-parse', '--show-toplevel']);
+  const root = !top.error && top.status === 0 ? String(top.stdout).trim() : '';
+  if (!root) {
+    // Let the push through only when the repository is bare: it has no work tree, so no checked-out script to run.
+    const bare = top.error ? null : run(['rev-parse', '--is-bare-repository']);
+    if (bare && !bare.error && bare.status === 0 && String(bare.stdout).trim() === 'true') return null;
+    const said = String(top.stderr || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
+    const why = top.error ? (top.error.code === 'ETIMEDOUT' ? 'timed out' : `could not run (${top.error.code || top.error.message})`)
+      : top.status === 0 ? 'printed no path' : `exited ${top.status}${said ? `: ${said.slice(0, 200)}` : ''}`;
+    return `Family tag pushes (\`tools/*\`, \`modules/*\`) run \`${TAG_MANIFEST_SCRIPT}\` when the repo has one, and the guard could not find the repository's top level `
+      + `to look for it, so it fails closed: ${name} (\`git rev-parse --show-toplevel\` in ${g.cwd} ${why}, and the repository is not bare). `
+      + `Push the tag from the repository's work tree (not from inside .git); if git was only slow, retry the push on its own.`;
+  }
+  if (!fs.existsSync(path.join(root, ...TAG_MANIFEST_SCRIPT.split('/')))) return null; // not a repo with the check
+  const head = `Family tag pushes in a repo with \`${TAG_MANIFEST_SCRIPT}\` must pass it first (vendor.py refuses a \`tools/*\` or \`modules/*\` tag without a valid VENDOR-MANIFEST block, and a pushed tag is never moved or deleted): ${name}`;
+  const fix = ` To fix: run \`python3 -I ${TAG_MANIFEST_SCRIPT} --tag ${name}\` in ${root} and read its \`check-tag-manifest: <code>\` line. If the tag is not on the remote yet, delete the local tag (\`git tag -d ${name}\`), `
+    + `write its message with the block (\`make_manifest.py --family <family> --tag ${name}\` at the tagged commit), check the file with \`${TAG_MANIFEST_SCRIPT} --tag ${name} --message-file <file> --commit <sha>\`, `
+    + `cut it with \`git tag -a -F <file> ${name} <sha>\` and push it by name again. If ${name} already went out without a block, cut the next patch version on the same commit instead (scripts/vendor/README.md, At tag time).`;
+  const local = run(['rev-parse', '--verify', '--quiet', `refs/tags/${name}`]);
+  const localSha = local.status === 0 ? String(local.stdout).trim() : '';
+  const sent = ref.from && !/^-/.test(ref.from) ? run(['rev-parse', '--verify', '--quiet', ref.from]) : null;
+  const sentSha = sent && sent.status === 0 ? String(sent.stdout).trim() : '';
+  const failed = [local, sent].find((x) => x && x.error);
+  if (failed) {
+    return `${head}: the guard could not read the local tag or the object this push sends (\`git rev-parse\` ${failed.error.code === 'ETIMEDOUT' ? 'timed out' : `could not run (${failed.error.code || failed.error.message})`}), so it fails closed. Retry the push on its own.${fix}`;
+  }
+  if (!localSha || sentSha !== localSha) {
+    return `${head}: the check reads the local tag refs/tags/${name}, and this push sends ${ref.from || 'an object it does not name'}${localSha ? ', which is not that tag' : ' while no such local tag exists'}. Push the tag by its own name (\`git push origin ${name}\`).${fix}`;
+  }
+  const cap = ctx.tagManifestMs || TAG_MANIFEST_MS;
+  const left = ctx.pushBudget ? ctx.pushBudget.until - Date.now() : cap;
+  const ms = Math.min(cap, left);
+  if (ms < 500) return `${head}: the push ran out of time before \`${TAG_MANIFEST_SCRIPT} --tag ${name}\` could run, so it fails closed. Retry the push on its own.${fix}`;
+  let r;
+  if (ctx.tagManifest) r = ctx.tagManifest(g, name);
+  else {
+    const args = ['-I', path.join(root, ...TAG_MANIFEST_SCRIPT.split('/')), '--tag', name];
+    const opts = { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env: gitEnv() };
+    r = spawnSync('python3', args, opts);
+    if (r.error && r.error.code === 'ENOENT') r = spawnSync('python', args, opts);
+  }
+  if (r && r.status === 0 && !r.error) return null;
+  const said = String((r && r.stderr) || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
+  const why = r && r.error && r.error.code === 'ETIMEDOUT' ? `it timed out after ${Math.round(ms / 1000)} s`
+    : r && r.error ? `python3 could not run it (${r.error.code || r.error.message})`
+      : `it exited ${r ? r.status : 'without a status'}${said ? `: ${said.slice(0, 200)}` : ''}`;
+  return `${head}: \`python3 -I ${TAG_MANIFEST_SCRIPT} --tag ${name}\` in ${root} refused it (${why}).${fix}`;
 }
 
 /** `gh release create <tag>` (makes the tag when it does not exist), `gh release edit --tag <new>` (moves the release to
@@ -381,8 +735,19 @@ function onGitHubMain(owner, repo, sha, ctx) {
 
 const PROD_REQUEST_REF = /^refs\/heads\/release\/prod\//;
 const RELEASE_REQUEST_REF = /^refs\/heads\/release\/(dev|staging|prod)\//;
-const RELEASE_TRAILERS = ['Release-Root', 'Release-Mode', 'Release-Card', 'Release-Change-Hash']; // the gate's ALLOWED_TRAILERS
-const CARD_ID = /^[A-Z][A-Z0-9]*-\d+$/; // the gate's card-format rule for Release-Card
+const RELEASE_TRAILERS = ['Release-Root', 'Release-Mode', 'Release-Card', 'Release-Change-Hash']; // the gate's ALLOWED_TRAILERS up to v1.13.0
+// tools/pipeline v1.14.0 (B-158, platform PR 766; spec pl1 12.82.6 (b), (b1), 12.83.48 ruling (3)) adds a fifth key, taken in
+// one form only: once, on a `release: prod apply` request pushed to `release/prod/<sha>`, as 40 lowercase hex other than
+// `<sha>`, beside `Release-Card` and with no `Release-Change-Hash` (the gate's `trailers`, `bad-input`, `hash-not-allowed`).
+// A refused attempt still uses the card's one rollback (`rollback-used`, S-197), so the hook also checks what the gate's
+// request check reads from the commit itself (the subject `release: prod apply <root> <P>`, one parent `<P>`, the tree of
+// `<P>`, no `Release-Allow` or `Release-Drill`), and refuses the key in a repo whose gate on the remote's main (the pipeline
+// runs it from its trusted checkout of main) does not list it. What the gate reads from GitHub (whether the failed run is a
+// prepared rollback, its scope, the store) stays the gate's.
+const ROLLBACK_TRAILER = 'Release-Rollback-Of';
+const PROD_SHA_REF = /^release\/prod\/([0-9a-f]{40})$/;
+const GATE_PATH = 'scripts/pipeline/release_gate.py';
+const CARD_ID = /^[A-Z][A-Z0-9]*-\d+$/; // the gate's card-format rule for Release-Card; release cards are never lettered (decision-card-validate.js release_id)
 const PROD_PLAN_SUBJECT = /^release: prod plan \S+ [0-9a-f]{40}$/;
 
 /** The full message of the commit `rev` names in the push's repo, or null. Tests inject ctx.commitMessage. */
@@ -418,16 +783,83 @@ function requestFields(msg, ctx = {}) {
 /** Block message when the request commit `msg` carries a trailer key the pipeline's Release gate refuses (step 7 of
  * platform's release_gate.py: any key outside RELEASE_TRAILERS, or any key twice; keys compared as written, so case
  * matters), else null. An unreadable commit (null msg, or git cannot parse it) is null: today's behaviour holds. */
-function releaseTrailerBlock({ dest, where, msg, ctx }) {
+function releaseTrailerBlock({ dest, where, msg, ctx, windowConfig, trustedGate, shape }) {
   const f = requestFields(msg, ctx);
   if (!f) return null;
-  const unknown = [...new Set(f.keys.filter((k) => !RELEASE_TRAILERS.includes(k)))].sort();
+  // The gate also allows Release-Generator, Release-Drill and Release-Allow keys on any gate or drop request, and on every
+  // request of a repo whose trusted config has release_window (release_gate.py step 7); its value rules come after.
+  const windowKeys = f.keys.some((k) => WINDOW_TRAILERS.includes(k)) && ((f.trailers['Release-Mode'] || []).some((m) => m === 'gate' || m === 'drop')
+    || (windowConfig && (() => { const w = windowConfig(); return !!w && typeof w === 'object' && !Array.isArray(w); })()));
+  const allowed = [...RELEASE_TRAILERS, ROLLBACK_TRAILER, ...(windowKeys ? WINDOW_TRAILERS : [])]; // ROLLBACK_TRAILER: its form below
+  const unknown = [...new Set(f.keys.filter((k) => !allowed.includes(k)))].sort();
   const dup = [...new Set(f.keys.filter((k, i) => f.keys.indexOf(k) !== i))].sort();
-  if (!unknown.length && !dup.length) return null;
+  if (!unknown.length && !dup.length) return f.keys.includes(ROLLBACK_TRAILER) ? rollbackBlock({ dest, where, f, msg, trustedGate, shape }) : null;
   const bad = [...unknown.map((k) => `\`${k}\``), ...dup.filter((k) => !unknown.includes(k)).map((k) => `\`${k}\` (twice)`)].join(', ');
   return `Release requests carry only the Release-* trailers: this ${where} writes ${dest} and the request commit has ${bad}, which the pipeline's Release gate refuses (\`release-gate: trailers\`) after a failed run. `
-    + `Re-make the request commit with only ${RELEASE_TRAILERS.map((k) => `\`${k}\``).join(', ')}, each once, and no \`Co-Authored-By\` or \`Claude-Session\` line: use \`git commit --allow-empty -m "<subject>" -m "<Release-* trailers>"\` on the detached sha, `
+    + `Re-make the request commit with only ${RELEASE_TRAILERS.map((k) => `\`${k}\``).join(', ')} (a prod rollback request: \`${ROLLBACK_TRAILER}\` in place of \`Release-Change-Hash\`), each once, and no \`Co-Authored-By\` or \`Claude-Session\` line: use \`git commit --allow-empty -m "<subject>" -m "<Release-* trailers>"\` on the detached sha, `
     + 'skipping any commit-message attribution step (docs/agent-conventions/cloud-releases.md).';
+}
+
+/** Block message when a request whose trailer keys are otherwise allowed carries `Release-Rollback-Of` in a form v1.14.0's
+ * Release gate refuses, or in a repo whose gate on the remote's main does not list it; else null. `shape(sha)` is
+ * commitShape of the pushed commit against `sha` (null: unreadable). A missing or other card is the card rule's
+ * (prodReleaseBlock), which runs first; the gate's later checks (prepared, scope, store) are the gate's. */
+function rollbackBlock({ dest, where, f, msg, trustedGate, shape }) {
+  const ref = PROD_SHA_REF.exec(dest);
+  const value = f.trailers[ROLLBACK_TRAILER][0];
+  const why = (() => {
+    if (!ref || (f.trailers['Release-Mode'] || []).join('\n') !== 'apply') return 'it is not a `release: prod apply` request on `release/prod/<sha>` (the gate: `trailers`)';
+    const P = ref[1];
+    if (!SHA40.test(value) || value === P) return `its value \`${String(value).slice(0, 48)}\` is not 40 lowercase hex other than ${P.slice(0, 12)} (the gate: \`bad-input\`)`;
+    if (f.trailers['Release-Change-Hash']) return 'it also carries `Release-Change-Hash` (the gate: `hash-not-allowed`)';
+    // The gate's request_mode_rules: Release-Allow is never allowed, and Release-Drill only on a staging apply.
+    const extra = ['Release-Allow', 'Release-Drill'].filter((k) => f.trailers[k]);
+    if (extra.length) return `it also carries ${extra.map((k) => `\`${k}\``).join(' and ')}, which the gate never takes on a prod apply (\`trailers\`)`;
+    // Steps 5, 6 and 9 of the gate's request check: one parent <P>, the tree of <P>, the exact subject.
+    const subject = `release: prod apply ${(f.trailers['Release-Root'] || [''])[0]} ${P}`;
+    if (String(msg).split('\n')[0] !== subject) return `its subject is not exactly \`${subject}\` (the gate: \`subject\`)`;
+    const s = shape ? shape(P) : null;
+    if (!s) return 'the hook cannot read the request commit\'s parents and tree';
+    if (s.parents.length !== 1 || s.parents[0] !== P) return `its parent is not exactly ${P.slice(0, 12)} (the gate: \`parents\`)`;
+    if (s.tree !== s.shaTree) return `its tree is not the tree of ${P.slice(0, 12)} (the gate: \`tree\`)`;
+    return gateRollbackWhy(trustedGate);
+  })();
+  if (!why) return null;
+  return `Release requests carry \`${ROLLBACK_TRAILER}\` only in the B-158 rollback form: this ${where} writes ${dest} and ${why}. `
+    + `tools/pipeline v1.14.0's Release gate takes it once, on \`release: prod apply <root> <P>\` pushed to \`release/prod/<P>\`, as the failed run's commit \`<S>\` (40 lowercase hex, not \`<P>\`), `
+    + 'beside `Release-Root`, `Release-Mode: apply` and `Release-Card: <the failed run\'s card>`, with no `Release-Change-Hash`; a refused attempt still uses the card\'s one rollback (`rollback-used`, S-197). '
+    + 'Re-make the request commit in that form (docs/agent-conventions/cloud-releases.md, Rollback under the same card).';
+}
+
+/** Why the repo's gate on the remote's main does not take `Release-Rollback-Of` (unreadable, or not exactly one
+ * `ALLOWED_TRAILERS` assignment listing it), else null. */
+function gateRollbackWhy(trustedGate) {
+  let text;
+  try { text = trustedGate ? trustedGate() : null; } catch { text = null; }
+  if (typeof text !== 'string') return `the hook cannot read \`${GATE_PATH}\` at the remote's main, so it cannot tell that the repo's Release gate takes it`;
+  const lines = text.replace(/\r/g, '').split('\n').filter((l) => /^ALLOWED_TRAILERS\s*=/.test(l));
+  const m = lines.length === 1 && /^ALLOWED_TRAILERS = \(([^()]*)\)$/.exec(lines[0]);
+  const keys = m ? m[1].split(',').map((k) => k.trim()).filter(Boolean) : [];
+  return keys.includes(`"${ROLLBACK_TRAILER}"`) ? null
+    : `the repo's \`${GATE_PATH}\` on its main does not list it in \`ALLOWED_TRAILERS\` (its \`tools/pipeline\` is before v1.14.0, whose gate refuses it as \`trailers\`)`;
+}
+
+/** The text of `scripts/pipeline/release_gate.py` at the push remote's main on GitHub, or null. Tests inject ctx.trustedGate. */
+function trustedGateText(g, url, ctx) {
+  if (ctx.trustedGate) return ctx.trustedGate(g.cwd, url);
+  const t = pushTarget(g, url, ctx);
+  if (t.why) return null;
+  try {
+    const main = githubMainSha(ctx, t.slug);
+    const f = JSON.parse(ghRead(ctx, `repos/${t.slug}/contents/${GATE_PATH}?ref=${main}`));
+    if (!f || f.type !== 'file') return null;
+    if (f.encoding === 'base64') return Buffer.from(String(f.content || ''), 'base64').toString('utf8');
+    // Over 1 MB the contents API sends no content (`encoding: none`); the blob API sends it up to 100 MB.
+    if (!SHA40.test(String(f.sha))) return null;
+    const b = JSON.parse(ghRead(ctx, `repos/${t.slug}/git/blobs/${f.sha}`));
+    if (!b || b.sha !== f.sha || b.encoding !== 'base64') return null;
+    return Buffer.from(String(b.content || ''), 'base64').toString('utf8');
+  } catch { return null; }
 }
 
 /** The block message for a write of `dest` (`release/prod/<sha>`) whose new head is the commit `msg` (null: unreadable),
@@ -439,7 +871,7 @@ function prodReleaseBlock({ dest, where, msg, id, ctx, rev }) {
   // trailers and refuses any other key or a subject that disagrees, so a commit read as a plan here never applies.
   if (f && PROD_PLAN_SUBJECT.test(f.subject) && f.keys.length === 2 && (f.trailers['Release-Root'] || []).length === 1
     && (f.trailers['Release-Mode'] || []).join() === 'plan') return null;
-  const how = 'Read the card with ArtifactData and push only if `answer.decided_by_owner === true`, it is the `kind: "release"` card whose `release.commit` is this commit, and its details name this repo and root '
+  const how = 'Read the card with ArtifactData and push only if `answer.decided_by_owner === true`, it is the `kind: "release"` card whose `release.commit` is this commit (for a B-158 rollback request, the card of the failed run, whose `release.commit` is the `Release-Rollback-Of` commit), and its details name this repo and root '
     + '(PM rule 2; one card per commit, retries included, FL-26; docs/agent-conventions/cloud-releases.md), then push with its id: `FLEET_PROD_RELEASE_APPROVED=<card id> git push origin HEAD:refs/heads/' + dest + '`. '
     + 'A prod plan request (`release: prod plan <root> <sha>`, `Release-Mode: plan`, no card) needs no id.';
   if (!CARD_ID.test(id)) {
@@ -455,9 +887,107 @@ function prodReleaseBlock({ dest, where, msg, id, ctx, rev }) {
   return null;
 }
 
+// ---- The release window's generated requests (platform spec pl1 12.83.4, 12.83.12 item 2, 12.83.24 ruling (2); B-171) ----
+// A project whose trusted config has `release_window` gets two cardless prod request kinds from `release_cli.py`: a `gate`
+// request (runs the coded gate on a candidate; it applies nothing) and a `drop` request (ends a candidate). Each is pushed to
+// its own ref, `release/prod/<mode>-<slug>-<sha>` (`<slug>` is the root with `/` replaced by `.`; the gate refuses a root with
+// a `.`), with the subject `release: prod <mode> <root> <sha>`, exactly the trailers `Release-Root`, `Release-Mode` and, last,
+// `Release-Generator: release_cli <tag> <digest16>` whose digest is the SHA-256 of the message before that line (the gate's
+// `generator_ok`), one parent `<sha>` and the tree of `<sha>`. Such a push needs no card. The digest is not a signature (anyone
+// can compute it): it proves the message was not edited after it was built, not who built it, and the hook checks only the
+// form; platform's gate reads the trusted config and the candidate again. Everything else on `release/prod/*` keeps the card
+// rule: a cardless `apply`, an edited request (or one without the generator line), a request on the other kind's ref or on a bare
+// `release/prod/<sha>`, a card or change hash on it, and any repo whose config on the remote's `main` has no `release_window`
+// (read from the remote's main commit, never the working tree or a local branch, which the agent can edit). The prod apply
+// of a window run is a `workflow_dispatch` that only platform's "Window check" admits; no push of an apply is cardless.
+const WINDOW_REQUEST_REF = /^release\/prod\/(gate|drop)-(.+)-([0-9a-f]{40})$/;
+const WINDOW_SUBJECT = /^release: prod (gate|drop) (\S+) ([0-9a-f]{40})$/;
+const WINDOW_TRAILERS = ['Release-Generator', 'Release-Drill', 'Release-Allow']; // the gate's WINDOW_TRAILERS
+const GENERATOR_VALUE = /^release_cli ([A-Za-z0-9._/+-]{1,64}) ([0-9a-f]{16})$/; // the gate's GENERATOR_RE, matched whole
+
+/** release_gate.py `generator_ok`: the last trailer line is `Release-Generator: release_cli <tag> <digest>`, and the digest is the
+ * first 16 hex characters of the SHA-256 of the message up to and excluding that line. */
+function generatorOk(message) {
+  const text = String(message || '');
+  const idx = text.lastIndexOf('\nRelease-Generator: ');
+  if (idx < 0) return false;
+  const prefix = text.slice(0, idx + 1);
+  const line = text.slice(idx + 1).replace(/\n+$/, '');
+  if (line.includes('\n')) return false;
+  const m = GENERATOR_VALUE.exec(line.slice(line.indexOf(': ') + 2));
+  return !!m && crypto.createHash('sha256').update(prefix, 'utf8').digest('hex').slice(0, 16) === m[2];
+}
+
+/** The `release_window` value of `.github/pipeline-config.json` at the remote's main commit, read from GitHub's API for the
+ * push's repository (above; never ls-remote, never the local origin/main ref), or undefined when it has none, or null when
+ * the config cannot be read (fail closed). Tests may inject ctx.trustedConfig(cwd, url), or ctx.gh. */
+function trustedWindowConfig(g, url, ctx) {
+  if (ctx.trustedConfig) return ctx.trustedConfig(g.cwd, url);
+  const t = pushTarget(g, url, ctx);
+  if (t.why) return null;
+  const slug = t.slug;
+  try {
+    const main = githubMainSha(ctx, slug);
+    const f = JSON.parse(ghRead(ctx, `repos/${slug}/contents/.github/pipeline-config.json?ref=${main}`));
+    if (!f || f.type !== 'file' || f.encoding !== 'base64') return null;
+    const cfg = JSON.parse(Buffer.from(String(f.content || ''), 'base64').toString('utf8'));
+    return cfg && typeof cfg === 'object' && !Array.isArray(cfg) ? cfg.release_window : null;
+  } catch { return null; }
+}
+
+/** The parents and tree of `rev`, and the tree of `sha`, read with git. Tests may inject ctx.commitShape(cwd, rev, sha). */
+function commitShape(g, rev, sha, ctx) {
+  if (ctx.commitShape) return ctx.commitShape(g.cwd, rev, sha);
+  const run = (args) => spawnSync('git', [...g.runPrefix, ...args], { cwd: g.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: DIFF_MS, env: gitEnv(g) });
+  if (!rev || /^-/.test(rev)) return null;
+  // The raw commit objects (`cat-file commit`), which neither a graft nor (with GIT_NO_REPLACE_OBJECTS) a replace ref changes.
+  const raw = (r) => {
+    const id = run(['rev-parse', '--verify', '--quiet', `${r}^{commit}`]);
+    const c = id.status === 0 && run(['cat-file', 'commit', String(id.stdout).trim()]);
+    if (!c || c.status !== 0) return null;
+    const head = String(c.stdout).split('\n\n')[0].split('\n');
+    return { tree: (head.find((l) => l.startsWith('tree ')) || '').slice(5), parents: head.filter((l) => l.startsWith('parent ')).map((l) => l.slice(7)) };
+  };
+  const a = raw(rev); const b = raw(sha);
+  if (!a || !b || !a.tree || !b.tree) return null;
+  return { parents: a.parents, tree: a.tree, shaTree: b.tree };
+}
+
+/** For a write of `dest` whose new head is `rev` (message `msg`): null when it is a generated gate or drop request that needs no
+ * card, a reason string when it is one in form but fails a rule, and undefined when it is not a window request at all. */
+function windowRequest({ g, url, dest, msg, rev, ctx }) {
+  const ref = WINDOW_REQUEST_REF.exec(dest);
+  const f = requestFields(msg, ctx);
+  const subj = f && WINDOW_SUBJECT.exec(f.subject);
+  if (!ref && !subj) return undefined;
+  if (!ref) return `a ${subj[1]} request is pushed to \`release/prod/${subj[1]}-<root slug>-<sha>\`, not ${dest}`;
+  if (!f) return `the request commit \`${rev || '(none)'}\` cannot be read`;
+  if (!subj) return `the subject is not \`release: prod ${ref[1]} <root> <sha>\``;
+  const [, mode, slug, sha] = ref;
+  if (subj[1] !== mode) return `a ${subj[1]} request is on a ${mode}- ref`;
+  if (subj[3] !== sha) return `the ref names ${sha.slice(0, 12)} and the request names ${subj[3].slice(0, 12)}`;
+  if (subj[2].includes('.') || subj[2].replace(/\//g, '.') !== slug) return `the ref's root slug ${slug} is not the request's root ${subj[2]} with \`/\` as \`.\``;
+  const keys = [...f.keys].sort().join(',');
+  if (keys !== 'Release-Generator,Release-Mode,Release-Root') return `its trailers are ${f.keys.join(', ') || 'none'}, not exactly Release-Root, Release-Mode and Release-Generator (no card, change hash, drill or allow)`;
+  if (f.trailers['Release-Root'][0] !== subj[2] || f.trailers['Release-Mode'][0] !== mode) return 'its Release-Root or Release-Mode disagrees with the subject';
+  if (!generatorOk(String(msg).replace(/\r/g, ''))) return 'its Release-Generator line is missing, not last, or its digest does not match the message (edited after it was built; build it with release_cli.py)';
+  const shape = commitShape(g, rev, sha, ctx);
+  if (!shape) return `the hook cannot read the parents and tree of \`${rev || '(none)'}\``;
+  if (shape.parents.length !== 1 || shape.parents[0] !== sha || shape.tree !== shape.shaTree) return `the request commit must have exactly one parent, ${sha.slice(0, 12)}, and its tree`;
+  const win = trustedWindowConfig(g, url, ctx);
+  if (win === null) return 'the hook cannot read `.github/pipeline-config.json` at the remote\'s main';
+  if (!win || typeof win !== 'object' || Array.isArray(win)) return 'the repo\'s trusted config (`.github/pipeline-config.json` on the remote\'s main) has no `release_window`';
+  return null;
+}
+
 /** Block message for a push that writes refs/heads/release/prod/* without the approving card's id, else null. */
 function checkProdRelease(g, b, ref, ctx) {
-  return prodReleaseBlock({ dest: ref.to.replace(/^refs\/heads\//, ''), where: `push to ${b.url}`, msg: commitMessage(g, ref.from, ctx), id: String((g.env || {}).FLEET_PROD_RELEASE_APPROVED || ''), ctx, rev: ref.from });
+  const dest = ref.to.replace(/^refs\/heads\//, '');
+  const msg = commitMessage(g, ref.from, ctx);
+  const win = windowRequest({ g, url: b.url, dest, msg, rev: ref.from, ctx });
+  if (win === null) return null; // a generated gate or drop request on its own ref, in a repo with release_window
+  const block = prodReleaseBlock({ dest, where: `push to ${b.url}`, msg, id: String((g.env || {}).FLEET_PROD_RELEASE_APPROVED || ''), ctx, rev: ref.from });
+  return block && win ? `${block} It is not a cardless window request either: ${win} (platform spec pl1 12.83.4; docs/agent-conventions/cloud-releases.md, The release window).` : block;
 }
 
 // The same rule through the REST API: `gh api` POST/PATCH/PUT on `repos/O/R/git/refs[/<ref>]` (review of #58: the
@@ -562,7 +1092,7 @@ function checkPushMain(g, ctx) {
       + 'the hook does not let a push it cannot check through.';
   }
   if (ctx.fleetChain) {
-    const away = blocks.find((b) => !isFleetState(b.url));
+    const away = blocks.find((b) => !isFleetState(g, b.url, ctx));
     // Earlier commands in this call change the repo, so the dry run's flags (`=`, `!` rejected) say nothing about the real push.
     if (away) return `Run \`git push\` in its own Bash call. This call changes the fleet-state checkout and then pushes to ${away.url}, which is not fleet-state; only pushes to fleet-state may share a call with a commit.`;
   }
@@ -578,14 +1108,14 @@ function checkPushMain(g, ctx) {
         if (prod) return prod;
       }
       if (RELEASE_REQUEST_REF.test(ref.to) && !['=', '!', '-'].includes(ref.flag)) {
-        const trailers = releaseTrailerBlock({ dest: ref.to.replace(/^refs\/heads\//, ''), where: `push to ${b.url}`, msg: commitMessage(g, ref.from, ctx), ctx });
+        const trailers = releaseTrailerBlock({ dest: ref.to.replace(/^refs\/heads\//, ''), where: `push to ${b.url}`, msg: commitMessage(g, ref.from, ctx), ctx, windowConfig: () => trustedWindowConfig(g, b.url, ctx), trustedGate: () => trustedGateText(g, b.url, ctx), shape: (sha) => commitShape(g, ref.from, sha, ctx) });
         if (trailers) return trailers;
       }
       if (!MAIN_REF.test(ref.to) || ref.flag === '=' || ref.flag === '!') continue; // up to date, or rejected by git anyway (no earlier command in this call changed the repo)
       const dest = ref.to.replace(/^refs\/heads\//, '');
       if (ref.flag === '-') return `Direct pushes to main/master skip review and the FC-14 merge gate: this push deletes ${dest} on ${b.url}, which is blocked on every repository, fleet-state included.`;
       if (ref.flag === '+') return `Force-pushing main/master rewrites shared history: this push force-updates ${dest} on ${b.url} (blocked on every repository, fleet-state included). Push a branch and open a PR; to undo a merged change, \`git revert\` it on a branch.`;
-      if (isFleetState(b.url)) continue; // the coordinator's state repo: commits go straight to main (fleet SKILL)
+      if (isFleetState(g, b.url, ctx)) continue; // the coordinator's state repo: commits go straight to main (fleet SKILL)
       if (ref.flag === '*') return `Direct pushes to main/master skip review and the FC-14 merge gate: this push creates ${dest} on ${b.url}. ${PR_FLOW}`;
       const m = /^([0-9a-f]{7,64})\.\.([0-9a-f]{7,64})\b/.exec(ref.summary);
       const files = m ? diffFiles(g, m[1], m[2], ctx) : null;
@@ -633,25 +1163,71 @@ const isPush = (g) => g.sub === 'push' && !(g.args || []).some((x) => x === '--d
 
 /** Every git command in `cmd` (shell wrappers and substitutions included) as parsed by parseGit, plus env exports.
  * `opaque`: the subcommand word was quoted, escaped or built from an expansion (`pu''sh`, `p\ush`, `$x`), so it may be a push. */
-function collectGit(cmd, cwd0, ps, depth, out = { gits: [], exports: [] }) {
+const EXPORTED_NAME = /^(GIT_|SSH|PAGER=|LESS)/i;
+function collectGit(cmd, cwd0, ps, depth, out = { gits: [], exports: [], allexport: false, unread: [] }) {
   if (depth > 4) return out;
   let cwd = cwd0;
   const segs = segments(cmd, { ps });
+  // PowerShell `[Environment]::SetEnvironmentVariable('GIT_DIR', ...)`: the name is inside the call's parentheses.
+  for (const m of String(cmd).matchAll(/SetEnvironmentVariable\s*\(\s*['"]?([A-Za-z_][A-Za-z0-9_]*)/gi)) {
+    if (EXPORTED_NAME.test(m[1])) out.exports.push(`[Environment]::SetEnvironmentVariable ${m[1]}`);
+  }
+  const bodies = shellBodies(segs);
   for (let si = 0; si < segs.length; si++) {
     const raw = segs[si];
+    // A shell reading a heredoc runs its body here, in order with the call's other commands.
+    if (bodies.some((h) => h.seg === si)) { for (const h of bodies.filter((x) => x.seg === si)) collectGit(h.body, cwd, false, depth + 1, out); continue; }
     const t = stripPrefix(raw);
-    if (!t.length) continue;
+    if (!t.length) {
+      // Under `set -a` (allexport) a bare assignment exports the variable.
+      if (out.allexport && Object.keys(t.env).some((k) => EXPORTED_NAME.test(k))) out.exports.push(raw.join(' '));
+      continue;
+    }
     const b = baseName(t[0]);
     if (b === 'cd' || b === 'pushd' || b === 'set-location') { if (t[1]) cwd = shellPath(cwd, t[1]); continue; }
-    if (b === 'export' && t.slice(1).some((x) => /^(GIT_|SSH|PAGER=|LESS)/i.test(x))) out.exports.push(t.join(' '));
-    if (/^\$env:(GIT_|SSH|PAGER|LESS)/i.test(t[0])) out.exports.push(t.join(' '));
+    const flags = t.slice(1).filter((x) => /^-/.test(x));
+    const names = t.slice(1).some((x) => EXPORTED_NAME.test(x));
+    // `export NAME[=v]` (with `-p` too: given a name it exports), but not `export -n` (removes the export).
+    if (b === 'export' && names && !flags.some((x) => /^-[a-zA-Z]*n/.test(x))) out.exports.push(t.join(' '));
+    // `declare -x` / `typeset -x` / `local -x` / zsh `readonly -x` (any flag cluster holding x), but not with `-p` (prints).
+    if (['declare', 'typeset', 'local', 'readonly'].includes(b) && names && flags.some((x) => /^-[a-zA-Z]*x/.test(x)) && !flags.some((x) => /^-[a-zA-Z]*p/.test(x))) out.exports.push(t.join(' '));
+    // zsh option names ignore case and underscores (`ALL_EXPORT`); a `no` prefix negates.
+    const opt = (x) => String(x || '').toLowerCase().replace(/_/g, '');
+    if (b === 'set') {
+      for (let k = 1; k < t.length; k++) {
+        if (/^-[a-zA-Z]*a/.test(t[k]) || (t[k] === '-o' && opt(t[k + 1]) === 'allexport')) out.allexport = true;
+        if (/^\+[a-zA-Z]*a/.test(t[k]) || (t[k] === '+o' && opt(t[k + 1]) === 'allexport')) out.allexport = false;
+      }
+    }
+    if (b === 'setopt' || b === 'unsetopt') {
+      for (const x of t.slice(1).map(opt)) {
+        if (x === 'allexport') out.allexport = b === 'setopt';
+        if (x === 'noallexport') out.allexport = b === 'unsetopt';
+      }
+    }
+    if (/^\$\{?env:(GIT_|SSH|PAGER|LESS)/i.test(t[0])) out.exports.push(t.join(' ')); // `$env:X = ...`, `${env:X} = ...`
+    // PowerShell `Set-Item env:GIT_DIR ...` / `New-Item -Path Env:GIT_DIR ...`.
+    if (['set-item', 'si', 'new-item', 'ni'].includes(b) && t.slice(1).some((x) => /^env:(GIT_|SSH|PAGER|LESS)/i.test(x))) out.exports.push(t.join(' '));
     if (b === 'git') {
       const g = parseGit(t, cwd);
       const at = raw.length - t.length + g.subIdx; // stripPrefix drops words from the front only
-      const opaque = g.sub != null && ((segs.quoted[si] && segs.quoted[si].has(at)) || /[$`%@{}*?]/.test(g.sub));
-      out.gits.push({ g, text: t.join(' '), opaque });
+      // xargs supplies more arguments, so a push's target cannot be read: treated as opaque (refused).
+      const opaque = g.sub != null && ((segs.quoted[si] && segs.quoted[si].has(at)) || /[$`%@{}*?]/.test(g.sub) || (t.xargs && g.sub === 'push'));
+      out.gits.push({ g, text: t.join(' '), opaque, xargs: !!t.xargs });
       continue;
     }
+    // A command word that is a bare variable (`$G push`, `"${GIT:-git}" push`) or a command substitution (`"$(command -v git)" push`
+    // leaves an empty word; `$(echo git) push` and `` `echo git` push `` leave `push` first) may be git: refused as opaque.
+    const bare = t[0] === '' || /^\$(\{[A-Za-z_][A-Za-z0-9_]*(:?[-=+?][^}]*)?\}|[A-Za-z_][A-Za-z0-9_]*)$/.test(t[0]);
+    if ((bare && parseGit(['git', ...t.slice(1)], cwd).sub === 'push') || t[0] === 'push') {
+      const g = parseGit(['git', ...(t[0] === 'push' ? t : t.slice(1))], cwd);
+      out.gits.push({ g, text: t.join(' '), opaque: true });
+      continue;
+    }
+    // A shell reading its commands from stdin (a pipe, a here-string, a redirect) runs text the hook cannot read. Under xargs or
+    // parallel the script name comes from them (`xargs -n1 bash -n`), so the shell does not read stdin, unless an option hands the
+    // pipe on (`xargs -a FILE`, `parallel --pipe`).
+    if (SHELLS.includes(b) && !(t.xargs && !t.xargsStdin) && !innerCommand(b, t) && readsStdin(t)) { out.unread.push(t.join(' ')); continue; }
     const inner = innerCommand(b, t);
     if (inner) collectGit(inner.cmd, cwd, inner.ps, depth + 1, out);
   }
@@ -660,6 +1236,197 @@ function collectGit(cmd, cwd0, ps, depth, out = { gits: [], exports: [] }) {
 }
 
 const FLEET_STATE_SLUG = 'ericreilly999/fleet-state';
+
+// ---- What may share a call with a push, and which `$W` is read as its value (owner chat 2026-12-21; reviews of #231).
+// Every exception to main's older rules goes through plainCall, which reads a call made only of words and separators it knows
+// and gives up (null) on anything else. The rest of the guard still judges the whole call, so an exception never hides a command.
+
+const WORD = /[\w./:@%+,=-]+/y;
+const SQ = /'[^']*'/y;
+const DQ = /"((?:[^"$`\\!]|\\["\\$`]|\$[A-Za-z_]\w*(?![\w[:])|\$\{[A-Za-z_]\w*\})*)"/y;
+const VAR = /\$(?:([A-Za-z_]\w*)(?![\w[:])|\{([A-Za-z_]\w*)\})/g;
+// `"$(cat <<'EOF' ... EOF\n)"`: text. Not when a body line starts with `EOF)`, which some shells read as the end.
+const TEXT_SUBST = "\\$\\([ \\t]*cat[ \\t]*<<(['\"])(\\w+)\\1[ \\t]*\\n(?:(?!\\2(?:\\)|\\n)).*\\n)*\\2\\n[ \\t]*\\)";
+const DQ_TEXT = new RegExp(`"${TEXT_SUBST}"`, 'y');
+const REDIRECT = /(?:\d?>&\d(?=[\s;&|]|$)|&>>?(?!&)|\d?>>?(?!&))/y;
+const DOC = /<<(['"])(\w+)\1/y;
+// Names no shell gives a meaning of its own.
+const OWN_NAME = /^(?:[A-Z][A-Z0-9]?|(?:WT|REPO|DIR|ROOT|BRANCH|SHA|BASE|WORK|OUT|TMP|MSG|BODY|NAME|TITLE|PR|RUN|TS|NOW|REF|SRC|DST)\d?)$/;
+// Programs that set no variable, define nothing and keep the shell where it is. What a script does is unread, as it is before a lone push.
+const PROGRAMS = new Set(['echo', 'printf', 'true', 'false', 'cat', 'head', 'tail', 'grep', 'egrep', 'rg', 'sed', 'awk', 'wc', 'ls', 'cut', 'sort', 'uniq', 'tr', 'tee', 'diff', 'jq',
+  'date', 'sleep', 'mkdir', 'touch', 'cp', 'mv', 'rm', 'chmod', 'basename', 'dirname', 'node', 'npm', 'npx', 'pnpm', 'yarn', 'python', 'python3', 'pytest', 'ruff', 'mypy', 'make', 'terraform', 'tofu', 'gh']);
+const MAX_PLAIN = 100000;
+
+/** The call as `{ cmds: [{ words: [{ text, quoted, open }], before, after }], text }`, or null when any part is not plain. `open`: the
+ * word holds a variable or a glob. `text`: the call with each `$W` the call itself opens by setting replaced by its value. */
+function plainCall(cmd) {
+  if (cmd.length > MAX_PLAIN || /[\0-\x08\x0b-\x1f\x7f\x85\u2028\u2029]/.test(cmd)) return null; // other line breaks and control characters
+  const cmds = []; const env = new Map(); const docs = []; let leading = true; let out = ''; let i = 0;
+  let cur = { words: [], before: '' }; let word = null; let target = false; let gitDir = false; let strange = false;
+  const at = (re) => { re.lastIndex = i; return re.exec(cmd); };
+  const add = (text, o = {}) => { word = { text: (word ? word.text : '') + text, quoted: !!(o.quoted || (word && word.quoted)), open: !!(o.open || (word && word.open)) }; };
+  /** Replaces the variables the call set; the rest leave the word open. */
+  const fill = (s) => { let open = false; const text = s.replace(VAR, (all, a, b) => { const v = env.get(a || b); if (v === undefined) open = true; return v === undefined ? all : v; }); return { text, open }; };
+  const endWord = () => { if (!word) return; gitDir = gitDir || /(^|\/)\.git(\/|$)/i.test(word.text); if (target) { target = false; cur.redirect = true; strange = strange || word.open; } else cur.words.push(word); word = null; };
+  const endCmd = (sep) => {
+    endWord(); if (target) return false;
+    if (!cur.words.length) { if (sep && sep !== '\n') return false; if (!cmds.length) cur.before = ''; return true; }
+    cur.after = sep;
+    const assign = cur.words.map((w) => /^([A-Za-z_]\w*)=(.*)$/s.exec(w.text));
+    if (assign[0]) {
+      if (cur.redirect || !assign.every((m) => m && OWN_NAME.test(m[1]) && !env.has(m[1])) || ![cur.before, sep].every((x) => ['', ';', '&&', '\n'].includes(x))) return false;
+      cur.words.forEach((w, k) => { if (leading && !w.open && !w.quoted && assign[k][2]) env.set(assign[k][1], assign[k][2]); });
+    } else { leading = false; cmds.push(cur); }
+    cur = { words: [], before: sep }; return true;
+  };
+  while (i < cmd.length) {
+    const ch = cmd[i]; let m;
+    if (ch === ' ' || ch === '\t') { endWord(); out += ch; i += 1; continue; }
+    if (cmd.startsWith('\\\n', i)) { if (word) return null; out += '\\\n'; i += 2; continue; } // inside a word the shell joins the lines
+    if (ch === '\n' && docs.length) {
+      let pos = i + 1;
+      for (const d of docs.splice(0)) {
+        for (let line = null; line !== d;) {
+          if (pos >= cmd.length) return null;
+          const nl = cmd.indexOf('\n', pos); const stop = nl < 0 ? cmd.length : nl;
+          line = cmd.slice(pos, stop); pos = nl < 0 ? stop : stop + 1;
+        }
+      }
+      out += cmd.slice(i, pos); if (!endCmd('\n')) return null; i = pos; continue;
+    }
+    m = /^(&&|\|\||[;|\n])/.exec(cmd.slice(i, i + 2));
+    if (m) { if (cmd.startsWith('|&', i) || cmd.startsWith(';;', i) || !endCmd(m[1])) return null; out += m[1]; i += m[1].length; continue; }
+    if (!word && (m = at(REDIRECT))) { if (target) return null; target = !/&\d$/.test(m[0]); cur.redirect = true; out += m[0]; i += m[0].length; continue; }
+    if (!word && (m = at(DOC))) { docs.push(m[2]); out += m[0]; i += m[0].length; if (!/^[ \t]*(\n|$|[;|&>])/.test(cmd.slice(i, i + 200))) return null; continue; }
+    if ((m = at(DQ_TEXT))) { add('', { quoted: true, open: true }); out += m[0]; i += m[0].length; continue; }
+    if ((m = at(DQ))) { const f = fill(m[1]); add(f.text, { quoted: true, open: f.open || m[1].includes('\\') }); out += `"${f.text}"`; i += m[0].length; continue; }
+    if ((m = at(SQ))) { add(m[0].slice(1, -1), { quoted: true }); out += m[0]; i += m[0].length; continue; }
+    if (ch === '$') {
+      VAR.lastIndex = i; m = VAR.exec(cmd); if (!m || m.index !== i) return null;
+      const f = fill(m[0]); add(f.text, { open: f.open }); out += f.text; i += m[0].length; continue;
+    }
+    if (ch === '*' || ch === '?') { add(ch, { open: true }); out += ch; i += 1; continue; }
+    if (ch === '~' && ((!word && cmd[i + 1] === '/') || (word && /\d/.test(cmd[i + 1] || '')))) { add(ch); out += ch; i += 1; continue; }
+    m = at(WORD); if (!m || (!word && m[0].startsWith('='))) return null; // zsh reads `=ls` as a path
+    add(m[0]); out += m[0]; i += m[0].length;
+  }
+  if (docs.length || !endCmd('') || gitDir || strange) return null; // a file under .git can change the branch
+  const known = cmds.every((c, k) => {
+    const [first, second, third] = c.words; const base = baseName(first.text);
+    if (first.quoted || first.open) return false;
+    if (base === 'cd') return first.text === 'cd' && k === 0 && c.words.length === 2 && !c.redirect && !second.open && !(second.quoted && second.text.startsWith('~'))
+      && /^(~|\.)?\//.test(second.text) && !/(^|\/)\.\.(\/|$)/.test(second.text) && !second.text.includes('\n') && [c.before, c.after].every((x) => ['', ';', '&&', '\n'].includes(x));
+    if (first.text === 'git') return true;
+    if (base === 'gh') return !!third && !second.open && !third.open && (['api', 'run', 'issue'].includes(second.text) || (second.text === 'pr' && /^(create|view|list|checks|diff|comment|edit|ready)$/.test(third.text)));
+    if (base === 'printf') return !(second && (second.open || second.text.startsWith('-')));
+    return PROGRAMS.has(base);
+  });
+  return known ? { cmds, text: out } : null;
+}
+
+const PUSH_FLAGS = /^(-u|-d|--delete|--set-upstream|-q|--quiet|-v|--verbose|--porcelain|--force-with-lease)$/;
+const FEATURE_NAME = /^(?!(?:release|test|refs|heads|tags|remotes|notes|pull)(?:\/|$)|head$|(?:.*\/)?(?:main|master)$)[a-z0-9][a-z0-9._/-]*$/i;
+/** A name main, a release branch, a tag or a full ref cannot have (`v1.2.0` and `tools/x/v1.2.0` are tags here). */
+const isFeature = (n) => FEATURE_NAME.test(String(n || '')) && !/(^|\/)v?\d+(\.|$)/i.test(n);
+// git commands that stay on the branch they start on, whatever their arguments; `fetch` and `pull` only without a refspec.
+const STAYS = new Set(['add', 'rm', 'mv', 'commit', 'merge', 'pull', 'fetch', 'cherry-pick', 'revert', 'restore', 'stash']);
+const MAY_BE_OPEN = new Set(['add', 'commit', 'log', 'status', 'diff', 'show', 'ls-files', 'rev-parse']);
+
+/** The branch made by exactly `checkout -b X [start]`, `switch -c X [start]` or `branch -m X` (`-q` allowed), else null. */
+function madeBranch(g) {
+  const a = (g.args || []).filter((x) => !['-q', '--quiet'].includes(x)); const flag = { checkout: '-b', switch: '-c', branch: '-m' }[g.sub];
+  if (!flag || a[0] !== flag || a.length > (g.sub === 'branch' ? 2 : 3) || a.slice(1).some((x) => x.startsWith('-'))) return null;
+  return isFeature(a[1]) ? a[1] : null;
+}
+
+/** 'current' when the command cannot leave the branch the call is on, 'named' when it cannot change what a named push writes, else null. */
+function gitEffect(g) {
+  const a = g.args;
+  if (readOnlyGit(g) || madeBranch(g)) return 'current';
+  if (a.some((w) => /^--(exec|upload-pack|receive-pack|config)/.test(w) || (g.sub !== 'commit' && /^-[a-z]*x/.test(w)))) return null;
+  if (g.sub === 'stash') return !a.length || /^(push|pop|apply|list|show|drop|-u|-q|--include-untracked|--quiet)$/.test(a[0]) ? 'current' : null;
+  if (['fetch', 'pull'].includes(g.sub) && a.some((w) => /[:+]/.test(w))) return null;
+  if (STAYS.has(g.sub)) return 'current';
+  if (g.sub === 'checkout') { // `checkout [HEAD] -- <files>`; without a file after `--` it switches branch
+    const dd = a.indexOf('--');
+    return dd >= 0 && a.length > dd + 1 && a.slice(0, dd).every((w) => ['-q', '--quiet', 'HEAD'].includes(w)) ? 'current' : 'named';
+  }
+  if (g.sub === 'branch') return a.some((w) => /^(-[dD]|--delete)$/.test(w)) && a.every((w) => /^(-[dDq]|--delete|--quiet)$/.test(w) || isFeature(w)) ? 'current' : null;
+  return ['switch', 'rebase', 'worktree'].includes(g.sub) ? 'named' : null;
+}
+
+/** False when a push setting could send more than, or something other than, the branch: only these settings are known not to. */
+function pushIsPlain(cwd, ctx, bare) {
+  if (ctx.pushConfig) return !ctx.pushConfig(cwd, bare);
+  const r = spawnSync('git', ['config', '--get-regexp', '^(push\\.|submodule\\.recurse$|remote\\..*\\.(push|mirror)$)'], { cwd, encoding: 'utf8', timeout: 5000 });
+  if (r.status === 1 && !r.error) return true; // no such key
+  const known = bare ? /^push\.(default (simple|current|nothing)|autosetupremote \w+)$/i : /^push\.(default (simple|current|matching|nothing)|autosetupremote \w+)$/i;
+  return r.status === 0 && String(r.stdout).trim().split(/\r?\n/).every((l) => known.test(l));
+}
+
+function localTag(cwd, name, ctx) {
+  if (ctx.localTag) return ctx.localTag(cwd, name);
+  return spawnSync('git', ['show-ref', '--verify', '--quiet', `refs/tags/${name}`], { cwd, timeout: 5000 }).status !== 1; // an error counts as a tag
+}
+
+/** What a git command does, to tell whether both readers saw the same one. A commit's arguments are left out: its message reads differently in each. */
+const gitKey = (g) => JSON.stringify([g.cwd, g.sub, g.sub === 'commit' ? null : g.args, g.runPrefix || [], g.env || {}]);
+
+/** The git commands (gitKey) of a plain call in which every push can only reach a feature branch, else an empty set:
+ *   named    the push writes the branch out, so nothing earlier in the call can change where it goes;
+ *   current  `HEAD` or no ref, the call starts on a feature branch, and no git command in it can leave that branch. */
+function onlyFeaturePushes(call, cwd, ctx) {
+  const none = new Set();
+  if (!call) return none;
+  const cd = call.cmds[0] && call.cmds[0].words[0].text === 'cd' ? call.cmds[0].words[1].text : null;
+  const base = cd ? shellPath(cwd, cd) : cwd;
+  const gits = [];
+  for (const c of call.cmds.filter((x) => x.words[0].text === 'git')) {
+    const g = parseGit(c.words.map((w) => w.text), base); const sub = c.words[g.subIdx];
+    // No global option but -C, and nothing the shell still expands outside the arguments of a few commands.
+    if (!sub || sub.quoted || g.runPrefix.length || !isDir(g.cwd)) return none;
+    // git resolves `link/..` on disk, the hook by the words. (The starting directory is already the one on disk.)
+    if (g.dirWords.some((w) => /(^|\/)[^/]*[^/.][^/]*\/(.*\/)?\.\.(\/|$)/.test(w))) return none;
+    if (c.words.some((w, k) => w.open && !(k > g.subIdx && MAY_BE_OPEN.has(g.sub)))) return none;
+    gits.push(g);
+  }
+  const effects = gits.filter((g) => !isPush(g)).map(gitEffect);
+  if (effects.includes(null)) return none;
+  const stays = effects.every((e) => e === 'current');
+  const made = gits.map(madeBranch).filter(Boolean);
+  const deleted = gits.filter((g) => g.sub === 'branch').flatMap((g) => (madeBranch(g) ? [] : g.args));
+  const pushes = gits.filter(isPush);
+  const ok = pushes.every((g) => {
+    const pos = g.args.filter((a) => !a.startsWith('-')); const refs = pos.slice(1);
+    if (!g.args.every((a) => !a.startsWith('-') || PUSH_FLAGS.test(a)) || (pos.length && !/^\w[\w.-]*$/.test(pos[0]))) return false;
+    if (!pushIsPlain(g.cwd, ctx, !refs.length)) return false;
+    // A name with no `/` could be a tag of the remote that this clone has not fetched.
+    const far = (n) => isFeature(n) && n.includes('/') && !localTag(g.cwd, n, ctx);
+    if (g.args.some((a) => a === '--delete' || a === '-d')) return refs.length > 0 && refs.every(far);
+    const onFeature = () => stays && isFeature(currentBranch(g.cwd, ctx)); // a `checkout -b` that fails leaves the call there
+    const isBranch = (n) => isFeature(n) && !deleted.includes(n) && !localTag(g.cwd, n, ctx) && (made.includes(n) || localBranch(g.cwd, n, ctx));
+    if (!refs.length) return onFeature();
+    return refs.every((ref) => {
+      const m = /^([^:+]+)(?::([^:+]+))?$/.exec(ref);
+      if (!m) return false;
+      if (!m[2]) return m[1] === 'HEAD' ? onFeature() : isBranch(m[1]);
+      const full = /^refs\/heads\/(.+)$/.exec(m[2]);
+      if (full) return isFeature(full[1]);
+      if (m[1] !== 'HEAD' && !isBranch(m[1])) return false;
+      return m[1] === m[2] || (far(m[2]) && !g.args.includes('--force-with-lease'));
+    });
+  });
+  return ok ? new Set(gits.map(gitKey)) : none;
+}
+
+/** The call with message text and whole-line comments taken out. segments() loses its place at an apostrophe inside
+ * `"$(cat <<'EOF' ... don't ... EOF)"` and drops every later command, so decide judges this reading as well as the call itself. */
+function withoutText(cmd) {
+  if (cmd.length > MAX_PLAIN) return cmd; // the hook must finish inside its time limit
+  // With an unquoted delimiter the shell still runs `$(...)` and backticks in the body, so such a body keeps all but its quotes.
+  const loose = new RegExp(TEXT_SUBST.replace("(['\"])", "(['\"]?)"), 'g');
+  return cmd.replace(loose, (all, quote) => (!quote && /`|\$\(/.test(all.slice(2)) ? all.replace(/['"]/g, '') : 'TEXT')).replace(/^[ \t]*#.*$/gm, '');
+}
 
 /** Block for a call that pushes and also changes the repo (or exports a GIT_ or SSH variable), else null. */
 function checkPushChain(cmd, cwd, ps, ctx) {
@@ -681,14 +1448,297 @@ function checkPushChain(cmd, cwd, ps, ctx) {
   if (!exports.length && gits.every((x) => fleet(x.g.cwd)) && !others.some((x) => ['remote', 'config'].includes(x.g.sub))) {
     return { fleetChain: true };
   }
+  if (!exports.length && ctx.featurePushes && gits.every((x) => ctx.featurePushes.has(gitKey(x.g)))) return null;
   const push = gits.find((x) => isPush(x.g)).text;
   const what = exports.length ? `sets ${exports[0].slice(0, 60)}` : `also runs \`${others[0].text.slice(0, 60)}\``;
   return {
     block: `Blocked: ${push.slice(0, 120)}\nRun \`git push\` in its own Bash call. This call ${what}, and the push guard checks a push before any of the call runs, `
       + 'so it would judge the repository as it was before that command. Run the other commands first, then the push alone in a separate Bash call '
-      + '(read-only git such as `status`, `log`, `diff` or `fetch` may share it). Only a chain in which every git command targets the fleet-state checkout may stay in one call.',
+      + '(read-only git such as `status`, `log`, `diff` or `fetch` may share it). A push to a feature branch by name (`git push -u origin <branch>`) may share a plain call with the commit (no `$(...)` except a heredoc message, no loop or subshell); so may a chain in which every git command targets the fleet-state checkout.',
     gate: { reason: 'push_chained' },
   };
+}
+
+// Merge-conflict markers (coordinator P-8, 2026-12-13): a platform PM run nearly pushed commits holding them four times in
+// a day, each recorded by a merge chained with a commit in one Bash call. git refuses a plain `git commit` with unmerged
+// paths, but `git commit -a` (or `git add -A && git commit`) stages the conflicted files, markers and all.
+const CONTINUES = new Set(['merge', 'cherry-pick', 'revert', 'rebase', 'am']);
+/** The git command records a commit from the index (or work tree). */
+const committing = (g) => g.sub === 'commit' || (CONTINUES.has(g.sub) && (g.args || []).includes('--continue'))
+  || (g.sub === 'am' && (g.args || []).some((x) => x === '--resolved' || x === '-r'));
+/** The git command can leave unmerged paths or markers in the work tree. */
+function leavesConflicts(g) {
+  const a = g.args || []; const has = (...f) => a.some((x) => f.includes(x));
+  switch (g.sub) {
+    case 'merge': return !has('--abort', '--quit', '--continue', '--ff-only');
+    case 'merge-file': return true;
+    case 'restore': return has('-m', '--merge');
+    case 'pull': return !has('--ff-only');
+    case 'rebase': case 'cherry-pick': case 'revert': case 'am': return !has('--abort', '--quit', '--resolved', '-r');
+    case 'stash': return ['apply', 'pop'].includes(a[0]);
+    case 'checkout': case 'switch': return has('-m', '--merge') || a.some((x) => x.startsWith('--conflict'));
+    case 'apply': return has('-3', '--3way');
+    case 'read-tree': return has('-m');
+    default: return false;
+  }
+}
+/** `git commit` stages work-tree changes of tracked files too: -a, -i, -o (or their long forms) or a pathspec. */
+function commitTakesWorktree(args) {
+  const LONG_VAL = new Set(['--message', '--file', '--reuse-message', '--reedit-message', '--template', '--author', '--date', '--cleanup', '--fixup', '--squash', '--trailer']);
+  for (let i = 0; i < args.length; i++) {
+    const t = args[i];
+    if (t === '--') return i + 1 < args.length;
+    if (['--all', '--include', '--only'].includes(t) || t.startsWith('--pathspec-from-file')) return true;
+    if (t.startsWith('--')) { if (LONG_VAL.has(t)) i += 1; continue; }
+    if (!t.startsWith('-') || t === '-') return true; // a pathspec
+    for (let k = 1; k < t.length; k++) {
+      const ch = t[k];
+      if ('aio'.includes(ch)) return true;
+      if ('mFCct'.includes(ch)) { if (k === t.length - 1) i += 1; break; } // the value is the rest of the word, or the next word
+      if ('uS'.includes(ch)) break; // an optional value attached to the word
+    }
+  }
+  return false;
+}
+const OPEN_MARK = /^<{7}(?: |$)/;
+const CLOSE_MARK = /^>{7}(?: |$)/;
+/** Files whose added lines (a `git diff -U0` patch) hold an opening marker line and, later, a closing one. */
+function markerFiles(patch) {
+  const hit = new Map(); const nul = new Set(); let file = null; let open = false; let header = false;
+  for (const raw of String(patch).split('\n')) {
+    if (raw.startsWith('diff --git ')) { file = null; open = false; header = true; continue; }
+    if (header) {
+      if (raw.startsWith('+++ ')) file = raw.slice(4).replace(/^"?b\//, '').replace(/"$/, '');
+      if (raw.startsWith('@@')) header = false;
+      continue;
+    }
+    if (!raw.startsWith('+') || !file) continue;
+    if (raw.includes('\0')) { nul.add(file); continue; } // diffed with --text: a NUL byte marks a real binary file
+    const line = raw.slice(1).replace(/\r$/, '');
+    if (OPEN_MARK.test(line)) open = true;
+    else if (open && CLOSE_MARK.test(line)) hit.set(file, true);
+  }
+  return [...hit.keys()].filter((f) => !nul.has(f));
+}
+/** The same pairing over a whole file's text (an untracked file: every line is added). */
+function textHasMarkers(text) {
+  let open = false;
+  for (const raw of String(text).split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    if (OPEN_MARK.test(line)) open = true;
+    else if (open && CLOSE_MARK.test(line)) return true;
+  }
+  return false;
+}
+// The commit check and the push dry runs share one deadline per Bash call (the hook's own timeout is 30 s, and a hook that
+// times out blocks nothing): commits get COMMIT_CHECK_MS from the call's start, pushes PUSH_BUDGET_MS.
+const COMMIT_CHECK_MS = 20000;
+const STAGING = new Set(['add', 'stage', 'update-index']);
+const UNTRACKED_MAX = 5000;
+// Prefix variables that change which repository, work tree or index the commit uses.
+const REPO_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CEILING_DIRECTORIES'];
+const BUILTINS = new Set(('add am apply archive bisect blame branch bundle cat-file check-ignore checkout cherry cherry-pick clean clone commit commit-tree config '
+  + 'count-objects describe diff diff-files diff-index diff-tree fetch for-each-ref format-patch fsck gc grep hash-object help hook init log ls-files ls-remote '
+  + 'ls-tree maintenance merge merge-base merge-file mergetool mktree mv name-rev notes prune pull push range-diff read-tree rebase reflog remote repack replace '
+  + 'reset restore rev-list rev-parse revert rm shortlog show show-branch show-ref sparse-checkout stage stash status submodule switch symbolic-ref tag '
+  + 'update-index update-ref var verify-commit version whatchanged worktree write-tree').split(' '));
+
+function repoRun(g, until) {
+  const env = { ...gitEnv() };
+  for (const k of REPO_ENV) if (g.env && Object.prototype.hasOwnProperty.call(g.env, k)) env[k] = g.env[k];
+  return (args) => {
+    const left = until - Date.now();
+    if (left <= 0) return { error: new Error('the time budget for this call ran out'), status: null, stdout: '', stderr: '' };
+    return spawnSync('git', [...g.runPrefix, '-c', 'core.quotePath=false', ...args], {
+      cwd: g.cwd, encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'], timeout: left, maxBuffer: 64 * 1024 * 1024,
+    });
+  };
+}
+/** What a staging git command would stage, as pathspecs relative to its directory (`:/` is the whole tree), or null:
+ * `tracked` for changes to tracked files, `untracked` for new files. */
+function stagingSpecs(g) {
+  const a = g.args || []; const paths = []; let all = false; let update = false; let fromFile = false; let force = false; let dd = false;
+  for (let i = 0; i < a.length; i++) {
+    const t = a[i];
+    if (dd || !t.startsWith('-') || t === '-') { paths.push(t); continue; }
+    if (t === '--') dd = true;
+    else if (t === '-A' || t === '--all' || t === '--no-ignore-removal') all = true;
+    else if (t === '-u' || t === '--update') update = true;
+    else if (t === '-f' || t === '--force') force = true;
+    // The list file names the paths (it may also be given as the next word); read as the whole tree.
+    else if (t === '--pathspec-from-file') { fromFile = true; i += 1; }
+    else if (t.startsWith('--pathspec-from-file=')) fromFile = true;
+    else if (t === '--chmod') i += 1;
+    else if (/^-[a-zA-Z]+$/.test(t)) { if (t.includes('A')) all = true; if (t.includes('u')) update = true; if (t.includes('f')) force = true; }
+  }
+  if (fromFile) paths.length = 0;
+  if (g.sub === 'update-index') return { tracked: paths.length ? paths : null, untracked: a.includes('--add') && paths.length ? paths : null, force: false };
+  const whole = all || update || fromFile ? [':/'] : null;
+  return { tracked: paths.length ? paths : whole, untracked: update ? null : (paths.length ? paths : (all || fromFile ? [':/'] : null)), force };
+}
+/** A git alias (`alias.ci = commit`) read as the command it runs; a shell alias (`!...`) or an unreadable one stays as it is. */
+function resolveAlias(g, until) {
+  if (!g.sub || BUILTINS.has(g.sub) || /[^A-Za-z0-9_.-]/.test(g.sub)) return g;
+  const r = repoRun(g, until)(['config', '--get', `alias.${g.sub}`]);
+  const v = !r.error && r.status === 0 ? String(r.stdout).trim() : '';
+  if (!v || v.startsWith('!')) return g;
+  const words = v.split(/\s+/);
+  return { ...g, sub: words[0], args: [...words.slice(1), ...(g.args || [])] };
+}
+
+/** Block message (and reason) for a committing git command, from the repo as it is now, or null. `stagings`: the git commands
+ * that stage files earlier in the same call ({x, g}); the files each would stage count too (stagingSpecs). */
+function checkCommitState(g, { stagings = [], exported = null, until = Date.now() + COMMIT_CHECK_MS } = {}) {
+  const staged = stagings.length ? stagings[0].x : null;
+  // A directory or repository built from a variable or a substitution names a repository the guard cannot see: the
+  // commit's own, or that of a staging command earlier in the call.
+  const unexpanded = (gg) => {
+    if (/[$`]/.test(gg.cwd)) return 'directory';
+    const p = gg.runPrefix || [];
+    for (let i = 0; i < p.length; i++) {
+      const m = /^(--git-dir|--work-tree)(=(.*))?$/.exec(p[i]);
+      if (m && /[$`]/.test(m[2] ? m[3] : String(p[i + 1] || ''))) return m[1];
+    }
+    return REPO_ENV.find((e) => gg.env && /[$`]/.test(String(gg.env[e] || '')));
+  };
+  if (exported) {
+    return {
+      msg: `Commits are refused when the conflict-marker check cannot run: this call runs \`${exported.slice(0, 60)}\`, and an exported repository `
+        + 'variable (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, ...) changes which repository or index the commit uses, which the guard cannot follow. '
+        + 'Put it on the command itself (`GIT_INDEX_FILE=/abs/idx git commit ...`), with the path written literally.',
+      reason: 'commit_conflict_markers',
+    };
+  }
+  const varOf = [{ gg: g, who: 'commit' }, ...stagings.map((s) => ({ gg: s.g, who: `\`${s.x.text.slice(0, 60)}\`` }))]
+    .map((o) => ({ ...o, what: unexpanded(o.gg) })).find((o) => o.what);
+  if (varOf) {
+    return {
+      msg: `Commits are refused when the conflict-marker check cannot run: the ${varOf.who === 'commit' ? "commit's" : `${varOf.who} (a staging command before the commit)`} `
+        + `${varOf.what} is built from a variable or a command substitution, which the guard cannot expand. Write the path literally `
+        + '(`git -C /abs/path add ...`, `git -C /abs/path commit ...`, or `cd /abs/path` first): print it with `echo "$d"` in an earlier call if needed.',
+      reason: 'commit_conflict_markers',
+    };
+  }
+  const run = repoRun(g, until);
+  const probe = run(['rev-parse', '--show-toplevel']);
+  const cant = (what, r) => ({
+    msg: `Commits are refused when the conflict-marker check cannot run: \`git ${what}\` failed (${firstLineOf(r.error || r.stderr || `exit ${r.status}`)}). `
+      + 'Run `git status` and `git diff --cached` to check for unmerged paths and `<<<<<<<`/`>>>>>>>` lines by hand, then commit again.',
+    reason: 'commit_conflict_markers',
+  });
+  // No work tree (git answers non-zero: a bare repository, inside .git, not a repository) or a directory that does not exist
+  // yet (made later in the call): git judges, and refuses, the commit itself. A git that cannot run or times out in an
+  // existing directory, or an empty answer, fails closed (review of PR 219, sibling of the tag manifest check).
+  if (!probe.error && probe.status !== 0) return null;
+  if (probe.error && !isDir(g.cwd)) return null;
+  if (probe.error || !String(probe.stdout).trim()) return cant('rev-parse --show-toplevel', probe);
+  const top = String(probe.stdout).replace(/\r?\n$/, '');
+  const u = run(['ls-files', '-u', '-z']);
+  if (u.error || u.status !== 0) return cant('ls-files -u', u);
+  const unmerged = [...new Set(String(u.stdout).split('\0').filter(Boolean).map((l) => l.split('\t').slice(1).join('\t')))];
+  if (unmerged.length) {
+    const list = `${unmerged.slice(0, 5).join(', ')}${unmerged.length > 5 ? ', ...' : ''}`;
+    const msg = staged
+      ? `Commits are refused while the index has unmerged paths (${list}). This call runs \`${staged.text.slice(0, 60)}\` before the commit, but the commit `
+        + 'guard checks before any of the call runs, so it still sees them unmerged. Run the `git add` in its own Bash call, check `git status` and '
+        + '`git diff --cached` (no `<<<<<<<`/`>>>>>>>` lines), then commit in another.'
+      : `Commits are refused while the index has unmerged paths (${list}): \`git commit -a\` or \`git add\` would record their conflict markers. `
+        + 'Resolve each file (edit out the `<<<<<<<`, `=======` and `>>>>>>>` lines, or `git checkout --ours|--theirs <file>`), `git add` it, '
+        + 'check `git diff --cached`, then commit; or `git merge --abort` (or `rebase --abort`).';
+    return { msg, reason: 'commit_unmerged' };
+  }
+  // --text: a file marked `-diff` or `binary` in .gitattributes still gets conflict markers; a NUL byte then marks a real
+  // binary file (markerFiles). --no-relative: diff.relative would hide files outside the current directory.
+  const BASE = ['diff', '--text', '--no-relative', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--diff-filter=ACMRT'];
+  const head = run(['rev-parse', '--verify', '--quiet', 'HEAD']);
+  const hasHead = !head.error && head.status === 0;
+  // Each side: the runner (in the directory its pathspecs are relative to), the diff side, and the pathspecs.
+  const sides = [{ run, side: ['--cached', ...(hasHead ? ['HEAD'] : [])], specs: [] }];
+  if (g.sub === 'commit' && commitTakesWorktree(g.args || [])) sides.push({ run, side: hasHead ? ['HEAD'] : [], specs: [] });
+  const sts = stagings.map((s) => ({ ...s, specs: s.x.xargs ? { tracked: [':/'], untracked: [':/'], force: false } : stagingSpecs(s.g), run: repoRun(s.g, until) }));
+  for (const s of sts) if (s.specs.tracked) sides.push({ run: s.run, side: hasHead ? ['HEAD'] : [], specs: s.specs.tracked });
+  const hits = [];
+  for (const { run: r0, side, specs } of sides) {
+    // A cheap pass names the files with a marker-like added or removed line; only those are read in full.
+    const names = r0([...BASE, ...side, '--name-only', '-z', '-G', '^[<>][<>][<>][<>][<>][<>][<>]', ...(specs.length ? ['--', ...specs] : [])]);
+    if (names.error || names.status !== 0) return cant(`diff ${side.join(' ')}`.trim(), names);
+    const files = String(names.stdout).split('\0').filter(Boolean);
+    if (!files.length) continue;
+    const spec = files.length <= 500 ? ['--', ...files.map((f) => `:(top,literal)${f}`)] : (specs.length ? ['--', ...specs] : []);
+    const r = r0([...BASE, '-U0', ...side, ...spec]);
+    if (r.error || r.status !== 0) return cant(`diff ${side.join(' ')}`.trim(), r);
+    for (const f of markerFiles(r.stdout)) if (!hits.includes(f)) hits.push(f);
+  }
+  // The untracked files a staging command would add (`git add -A`, `git add .`, `git add <path>`; never `git add -u`).
+  for (const s of sts) {
+    if (!s.specs.untracked) continue;
+    const t = s.run(['rev-parse', '--show-toplevel']);
+    // As for the commit: no work tree or no directory yet passes (git refuses that `git add`); any other failure blocks.
+    if (!t.error && t.status !== 0) continue;
+    if (t.error && !isDir(s.g.cwd)) continue;
+    if (t.error || !String(t.stdout).trim()) return cant('rev-parse --show-toplevel', t);
+    const sTop = String(t.stdout).replace(/\r?\n$/, '');
+    // The files `git add` would stage: the untracked ones, and with `-f` the ignored ones too (listed after them). More than
+    // the scan reads is refused, never passed (review of PR 199: a big ignored node_modules filled the list).
+    const list = [];
+    for (const extra of [[], ...(s.specs.force ? [['--ignored']] : [])]) {
+      const o = s.run(['ls-files', '--others', ...extra, '--exclude-standard', '--full-name', '-z', '--', ...s.specs.untracked]);
+      if (o.error || o.status !== 0) return cant('ls-files --others', o);
+      list.push(...String(o.stdout).split('\0').filter(Boolean));
+    }
+    if (list.length > UNTRACKED_MAX) {
+      return {
+        msg: `Commits are refused when the conflict-marker check cannot run: \`${s.x.text.slice(0, 60)}\` would stage ${list.length} untracked files, `
+          + `more than ${UNTRACKED_MAX}, the most the guard reads. Name the files you mean to add (\`git add <path>\`), or add a .gitignore entry, then commit.`,
+        reason: 'commit_conflict_markers',
+      };
+    }
+    for (const f of list) {
+      if (Date.now() > until) return cant('ls-files --others', { error: new Error('the time budget for this call ran out') });
+      const full = path.join(sTop, f);
+      let st; try { st = fs.lstatSync(full); } catch { continue; }
+      if (!st.isFile() || st.size > 8 * 1024 * 1024) continue;
+      let buf; try { buf = fs.readFileSync(full); } catch { continue; }
+      if (buf.includes(0)) continue;
+      const name = `${f} (untracked)`;
+      if (textHasMarkers(buf.toString('utf8')) && !hits.includes(name)) hits.push(name);
+    }
+  }
+  if (!hits.length) return null;
+  return {
+    msg: `Commits are refused when they add merge-conflict markers: ${hits.slice(0, 5).join(', ')}${hits.length > 5 ? ', ...' : ''} `
+      + 'gain a `<<<<<<<` line and a later `>>>>>>>` line. Resolve the conflict in each file (keep the right side, delete the marker lines), '
+      + '`git add` it, check `git diff --cached`, then commit. An untracked file listed here is one the `git add` in this call would stage: '
+      + 'delete it if it is a leftover (such as a mergetool `.orig` file), or name only the files you mean to add.',
+    reason: 'commit_conflict_markers',
+  };
+}
+
+/** Block for a committing git command in `cmd`: chained after a git command that can leave conflicts (commit_chained), or one
+ * the repository's state refuses (commit_unmerged, commit_conflict_markers). All of the call's commits share `until`. */
+function checkCommitChain(cmd, cwd, ps, until) {
+  const { gits, exports } = collectGit(cmd, cwd, ps, 0);
+  const exported = exports.find((e) => new RegExp(`(^|[\\s:])(${REPO_ENV.join('|')})(=|\\s|$|\\})`, 'i').test(e)) || null;
+  let risky = null; const stagings = [];
+  for (const x of gits) {
+    if (x.opaque) continue;
+    const g = resolveAlias(x.g, until);
+    if (committing(g)) {
+      if (risky) {
+        return {
+          block: `Blocked: ${x.text.slice(0, 120)}\nRun the commit in its own Bash call. This call first runs \`${risky.text.slice(0, 60)}\`, which can leave unmerged paths `
+            + 'and conflict markers, and the commit guard checks a commit before any of the call runs, so it would judge the repository as it was before that command. '
+            + 'Run that command, check `git status` and `git diff --cached`, then commit in a separate Bash call.',
+          gate: { reason: 'commit_chained' },
+        };
+      }
+      const st = checkCommitState(g, { stagings, exported, until });
+      if (st) return { block: `Blocked: ${x.text.slice(0, 120)}\n${st.msg}`, gate: { reason: st.reason } };
+    }
+    if (!risky && leavesConflicts(g)) risky = x;
+    if (STAGING.has(g.sub)) stagings.push({ x, g });
+  }
+  return null;
 }
 
 function checkGit(g, ctx) {
@@ -727,7 +1777,7 @@ function checkGit(g, ctx) {
       // A tag push named in the command needs an id; every tag ref the dry run shows is then judged by checkTagRef (FL-21).
       // (An approved tag push used to `break` here, which skipped the main/master check for the rest of the push.)
       if ((has('--tags', '--follow-tags') || refspecs.some((r) => /(^\+?refs\/tags\/)|(:refs\/tags\/)/.test(r) || vTag(r)) || (pos[1] === 'tag'))
-        && !TAG_ID.test(String(g.env.FLEET_TAG_APPROVED || ''))) return TAG_MSG;
+        && !TAG_ID.test(String(g.env.FLEET_TAG_APPROVED || '')) && !String(g.env.FLEET_TAG_WINDOW_RUN || '')) return TAG_MSG;
       const dest = (r) => r.replace(/^\+/, '').split(':').pop().replace(/^refs\//, '').replace(/^heads\//, '');
       const plus = refspecs.some((r) => r.startsWith('+') && PROTECTED.includes(dest(r)));
       const toProtected = refspecs.some((r) => PROTECTED.includes(dest(r)))
@@ -737,17 +1787,9 @@ function checkGit(g, ctx) {
       if ((force && toProtected) || plus) {
         return 'Force-pushing main/master rewrites shared history. Push a branch and open a PR; to undo a merged change, `git revert` it on a branch.';
       }
+      if (ctx.featurePushes && ctx.featurePushes.has(gitKey(g))) break; // its destination was read from the command (onlyFeaturePushes)
       const msg = checkPushMain(g, ctx);
       if (msg) return msg;
-      break;
-    }
-    case 'branch': {
-      const forceDelete = a.some((x) => x === '-D' || /^-[a-zA-Z]*D/.test(x)) || (has('-d', '--delete') && has('-f', '--force'));
-      if (!forceDelete) break;
-      const names = a.filter((x) => !x.startsWith('-'));
-      const wts = worktreeBranches(g.cwd, ctx);
-      const hit = names.map((n) => wts.find((w) => w.branch === n)).find(Boolean);
-      if (hit) return `Branch ${hit.branch} is checked out in worktree ${hit.path}. Push it, then \`git worktree remove ${hit.path}\`, then delete the branch (PM rule 5).`;
       break;
     }
     default: break;
@@ -978,7 +2020,7 @@ function checkGh(tokens, cwd, ctx0) {
 }
 
 /** The gate-event reason code (lib/common.js GATE_REASONS) for a block message of checkGit, checkTerraform or checkGh. */
-const GIT_REASONS = { reset: 'git_reset_hard', checkout: 'git_discard_all', restore: 'git_discard_all', clean: 'git_clean_force', branch: 'branch_delete_checked_out' };
+const GIT_REASONS = { reset: 'git_reset_hard', checkout: 'git_discard_all', restore: 'git_discard_all', clean: 'git_clean_force' };
 function blockReason(tool, sub, msg) {
   if (tool === 'terraform') return 'terraform_prod';
   if (tool === 'gh') {
@@ -990,6 +2032,7 @@ function blockReason(tool, sub, msg) {
   }
   if (sub === 'push') {
     if (msg.startsWith('Tag pushes')) return 'tag_push_unapproved';
+    if (msg.startsWith('Family tag pushes')) return 'tag_push_no_manifest';
     if (msg.startsWith('Prod release requests')) return 'prod_release_unapproved';
     if (msg.startsWith('Release requests carry')) return 'release_request_trailers';
     if (msg.startsWith('Run `git push` in its own')) return 'push_chained';
@@ -1011,7 +2054,9 @@ function scan(cmd, cwd0, ps, ctx, depth) {
     let msg = null; let tool = null; let sub = null;
     if (b === 'git') { const g = parseGit(t, cwd); tool = 'git'; sub = g.sub; msg = checkGit(g, ctx); }
     else if (b === 'terraform' || b === 'tofu') { tool = 'terraform'; msg = checkTerraform(t, cwd); }
-    else if (b === 'gh') { tool = 'gh'; msg = checkGhRefWrite(t, cwd, ctx) || checkGhRelease(t, cwd, ctx) || checkGh(t, cwd, ctx); }
+    else if (b === 'gh' && t.xargs && (t.some((x, k) => x === 'pr' && t[k + 1] === 'merge') || t.some((x) => /\/merge$/.test(x)))) {
+      tool = 'gh'; msg = "FC-14: can't verify this merge: xargs supplies its arguments (the PR number), which the hook cannot read. Write the merge out (`gh api -X PUT repos/O/R/pulls/<n>/merge -f merge_method=squash`).";
+    } else if (b === 'gh') { tool = 'gh'; msg = checkGhRefWrite(t, cwd, ctx) || checkGhRelease(t, cwd, ctx) || checkGh(t, cwd, ctx); }
     else { const inner = innerCommand(b, t); if (inner) { const r = scan(inner.cmd, cwd, inner.ps, ctx, depth + 1); if (r) return r; } }
     if (msg) {
       let reason = null;
@@ -1020,6 +2065,7 @@ function scan(cmd, cwd0, ps, ctx, depth) {
     }
   }
   for (const sub of segs.subs) { const r = scan(sub, cwd, ps, ctx, depth + 1); if (r) return r; }
+  for (const h of shellBodies(segs)) { const r = scan(h.body, cwd, false, ctx, depth + 1); if (r) return r; }
   return null;
 }
 
@@ -1107,13 +2153,35 @@ function decide(payload, ctx = {}) {
   }
   if (MCP_FILE_WRITE.test(String(payload.tool_name || ''))) return checkMcpFileWrite(payload, ctx);
   if (!['Bash', 'PowerShell'].includes(payload.tool_name)) return null;
-  const cmd = (payload.tool_input || {}).command;
-  if (!cmd || !/\b(git|terraform|tofu|gh)\b/.test(cmd)) return null;
+  let cmd = String((payload.tool_input || {}).command || '');
+  if (!cmd || !/\b(git|terraform|tofu|gh)\b|\$\S*\s[^;&|\n]*\bpush\b|`[^`]*`\s*push\b/.test(cmd)) return null;
   const ps = payload.tool_name === 'PowerShell'; const cwd = shellPath(null, payload.cwd || process.cwd());
-  const chained = checkPushChain(cmd, cwd, ps, ctx);
-  if (chained && chained.block) return chained;
-  return scan(cmd, cwd, ps, { ...ctx, fleetChain: !!(chained && chained.fleetChain), pushBudget: { until: Date.now() + PUSH_BUDGET_MS } }, 0);
+  const call = ps ? null : plainCall(cmd);
+  if (call) cmd = call.text;
+  const shared = { ...ctx, featurePushes: onlyFeaturePushes(call, cwd, ctx), dryRuns: new Map(), started: Date.now() };
+  const block = judge(cmd, cwd, ps, shared);
+  if (block || ps) return block;
+  const bare = withoutText(cmd);
+  return bare === cmd ? null : judge(bare, cwd, ps, shared);
 }
 
-module.exports = { decide, blockReason, segments, shellPath, checkGit, checkTerraform, parseGit, parseGhApiMerge, parseGhPrMerge, checkMerge, firstLine, VERDICT };
+/** One reading of a command: the block, or null. */
+function judge(cmd, cwd, ps, ctx) {
+  const { started } = ctx; // both readings share one time budget
+  const unread = collectGit(cmd, cwd, ps, 0).unread;
+  if (unread.length) {
+    return {
+      block: `Blocked: ${unread[0].slice(0, 120)}\nThis call feeds a shell its commands through a pipe, a here-string or a redirect, which git-guard cannot read, `
+        + 'so it cannot check the git commands in them (pushes to main, merges, commits). Run the commands directly, or pass them with `bash -c \'...\'` or a heredoc (`bash <<\'EOF\'`).',
+      gate: { reason: 'shell_input_unread' },
+    };
+  }
+  const chained = checkPushChain(cmd, cwd, ps, ctx);
+  if (chained && chained.block) return chained;
+  const commitChained = checkCommitChain(cmd, cwd, ps, started + COMMIT_CHECK_MS);
+  if (commitChained) return commitChained;
+  return scan(cmd, cwd, ps, { ...ctx, fleetChain: !!(chained && chained.fleetChain), pushBudget: { until: started + PUSH_BUDGET_MS } }, 0);
+}
+
+module.exports = { decide, trustedGateText, windowTagCheck, githubSlugOf, pushTarget, blockReason, segments, shellPath, checkGit, checkTerraform, parseGit, parseGhApiMerge, parseGhPrMerge, checkMerge, firstLine, VERDICT };
 if (require.main === module) C.runHook(decide, 'git-guard');

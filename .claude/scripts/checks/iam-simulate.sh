@@ -71,11 +71,13 @@ PLAN_CODE=$?
 
 FIRST="${PLAN%%$'\n'*}"
 PROFILE="${FIRST#profile$'\t'}"
+# B-644: PROFILE_ARGS may stay empty; bash < 4.4 (macOS /bin/bash 3.2) treats "${A[@]}" of an empty array as
+# unbound under set -u, so every expansion uses the ${A[@]+"${A[@]}"} guard.
 PROFILE_ARGS=()
 [ -n "$PROFILE" ] && PROFILE_ARGS=(--profile "$PROFILE")
 
 command -v aws >/dev/null 2>&1 || result 3 "aws CLI not found on PATH; install AWS CLI v2 to run this check"
-if ! aws sts get-caller-identity "${PROFILE_ARGS[@]}" --output json >"$WORK/whoami.json" 2>"$WORK/whoami.err"; then
+if ! aws sts get-caller-identity ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} --output json >"$WORK/whoami.json" 2>"$WORK/whoami.err"; then
   result 3 "no usable AWS credentials${PROFILE:+ for profile $PROFILE} (run aws sso login${PROFILE:+ --profile $PROFILE}): $(head -c 300 "$WORK/whoami.err")"
 fi
 
@@ -83,7 +85,7 @@ while IFS=$'\t' read -r n arn input; do
   [ "$n" = profile ] && continue
   [ -n "$n" ] || continue
   case "$n" in d*) echo "simulating deny control $arn" >&2 ;; *) echo "simulating $arn" >&2 ;; esac
-  aws iam simulate-principal-policy --cli-input-json "file://$input" "${PROFILE_ARGS[@]}" --output json \
+  aws iam simulate-principal-policy --cli-input-json "file://$input" ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} --output json \
     >"$WORK/$n.out.json" 2>"$WORK/$n.err"
   echo $? >"$WORK/$n.code"
 done <<<"$PLAN"

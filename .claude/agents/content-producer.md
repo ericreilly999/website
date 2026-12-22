@@ -1,7 +1,7 @@
 ---
 name: content-producer
 description: Writes marketing content for a fleet project against a brand voice guide — landing and pricing copy, launch posts, SEO articles, warm/opt-in email sequences, social drafts, video scripts for the founder later. Triggered by the project-manager from approved experiments in the marketing backlog. Produces drafts for owner approval; publishes only content types the owner has pre-approved, and never cold email.
-model: claude-opus-5-5
+model: opus
 tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "WebSearch", "WebFetch", "ToolSearch"]
 ---
 

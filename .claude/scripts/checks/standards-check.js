@@ -13,6 +13,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { EXIT, CheckError, walk } = require('./lib/common');
 
@@ -334,12 +335,19 @@ function hclAttrs(body) {
 const lf = (t) => (t == null ? t : String(t).replace(/\r\n?/g, '\n'));
 
 function memSource(map, { git = true } = {}) {
-  return { kind: git ? 'git' : 'files', files: Object.keys(map).sort(), read: (p) => (p in map ? lf(map[p]) : null), readRaw: (p) => (p in map ? String(map[p]) : null) };
+  return { kind: git ? 'git' : 'files', files: Object.keys(map).sort(), read: (p) => (p in map ? lf(String(map[p])) : null), readRaw: (p) => (p in map ? String(map[p]) : null),
+    readBytes: (p) => (p in map ? (Buffer.isBuffer(map[p]) ? map[p] : Buffer.from(String(map[p]), 'utf8')) : null) };
+}
+
+/** A regular file's bytes, or null: a symlink is not followed (a git blob of a link is its target path, not the file). */
+function regularFileBytes(f) {
+  try { return fs.lstatSync(f).isFile() ? fs.readFileSync(f) : null; } catch { return null; }
 }
 
 function fsSource(dir) {
   const readRaw = (p) => { try { return fs.readFileSync(path.join(dir, p), 'utf8'); } catch { return null; } };
-  return { kind: 'files', files: walk(dir, { skipDirs: SKIP_DIRS }), read: (p) => lf(readRaw(p)), readRaw };
+  const readBytes = (p) => regularFileBytes(path.join(dir, p));
+  return { kind: 'files', files: walk(dir, { skipDirs: SKIP_DIRS }), read: (p) => lf(readRaw(p)), readRaw, readBytes };
 }
 
 function gitOut(dir, args, input) {
@@ -354,7 +362,8 @@ function gitToplevel(dir) {
 function gitWorktreeSource(dir) {
   const files = gitOut(dir, ['ls-files', '-z']).toString().split('\0').filter(Boolean).sort();
   const readRaw = (p) => { try { return fs.readFileSync(path.join(dir, p), 'utf8'); } catch { return null; } };
-  return { kind: 'git', files, read: (p) => lf(readRaw(p)), readRaw };
+  const readBytes = (p) => regularFileBytes(path.join(dir, p));
+  return { kind: 'git', files, read: (p) => lf(readRaw(p)), readRaw, readBytes };
 }
 
 /** Files committed at `ref`, read in one `git cat-file --batch` call when first needed. */
@@ -365,6 +374,7 @@ function gitRefSource(dir, ref) {
   }
   const cache = new Map();
   const rawCache = new Map(); // the same blobs before line-ending normalisation (the ASCII check of the gated form reads them)
+  const byteCache = new Map(); // the blob bytes themselves (CI-01 hashes release_gate.py's)
   return {
     kind: 'git',
     files,
@@ -380,13 +390,15 @@ function gitRefSource(dir, ref) {
         const m = /^\S+ blob (\d+)$/.exec(head);
         if (!m) { cache.set(p, null); continue; }
         const size = Number(m[1]);
-        rawCache.set(p, buf.slice(at, at + size).toString('utf8'));
+        byteCache.set(p, Buffer.from(buf.slice(at, at + size)));
+        rawCache.set(p, byteCache.get(p).toString('utf8'));
         cache.set(p, lf(rawCache.get(p)));
         at += size + 1;
       }
     },
     read(p) { if (!cache.has(p)) this.prefetch([p]); return cache.get(p); },
     readRaw(p) { if (!rawCache.has(p)) this.prefetch([p]); return rawCache.has(p) ? rawCache.get(p) : null; },
+    readBytes(p) { if (!cache.has(p)) this.prefetch([p]); return byteCache.has(p) ? byteCache.get(p) : null; },
   };
 }
 
@@ -559,7 +571,7 @@ function calledWorkflow(uses, slug) {
 
 const stepText = (s) => (isObj(s) ? `${s.uses || ''}\n${s.run || ''}` : '');
 
-// ---- Release-request branches (FL-19 B, FL-20 B, owner 2026-10-24; platform spec pl1 v1.6.0 FA-FR-72 to FA-FR-77, v1.8.2 FA-FR-78 to FA-FR-84; reference tools/pipeline/v1.3.0; v1.6.1, v1.6.0, v1.3.1, v1.2.3, v1.2.2, v1.2.1, v1.2.0 and v1.1.2 are also accepted)
+// ---- Release-request branches (FL-19 B, FL-20 B, owner 2026-10-24; platform spec pl1 v1.6.0 FA-FR-72 to FA-FR-77, v1.8.2 FA-FR-78 to FA-FR-84; reference tools/pipeline/v1.3.0; v1.10.0, v1.7.0, v1.6.1, v1.6.0, v1.3.1, v1.2.3, v1.2.2, v1.2.1, v1.2.0 and v1.1.2 are also accepted)
 // A cloud session can push but cannot dispatch, so a release run starts from a pushed `release/<env>/<sha>` branch and
 // the dev integration suite from `test/dev/<sha>`. The push filters are exactly these patterns (FA-FR-76). Every job
 // such a push reaches counts as a deploy and must run platform's gate steps. The check parses no shell (review 3 of
@@ -585,7 +597,107 @@ const normEnv = (e) => JSON.stringify(Object.entries(isObj(e) ? e : {}).map(([k,
 // are NOT listed in ACCEPTED_TEMPLATE_TAGS and have no text of their own, but their workflows PASS CI-01 from this change on: each is
 // the v1.6.1 text minus the 'Promote-only check' step (`release_gate.py promote-check`), which precedes the `compare` gate in v1.6.1,
 // with the four gate steps (request, evidence, prod-evidence, compare) intact. They pass because the matcher lets non-gate template
-// steps be absent, except 'Card check', 'Release record check' and 'Anchor check', which a version that holds them requires unchanged (OWNER_STEP_NAMES). Pinned by test fixtures copied from the tags. The `current` variant stays v1.3.0.
+// steps be absent, except 'Card check', 'Release record check' and 'Anchor check' (and, from v1.10.0, 'Window check', 'Gate', 'Approval guard', 'Migration check' and 'Migrate'), which a version that holds them requires unchanged (OWNER_STEP_NAMES). Pinned by test fixtures copied from the tags. The `current` variant stays v1.3.0.
+// v1.18.0 (platform 12.83.56 to 12.83.58, T-3812, T-3815, T-3892, PRs 819 and 820; tag object e45e051d -> commit 284db638, cut 2026-12-16) is the
+// `v1180` variant: `terraform-pipeline.v1.18.0.yml` (blob 81bf2d51, sha256 f2131ab0), byte for byte; v1.17.0 with the window rollback's own
+// `change-scope-<run id>` fetch and `gate_hash`, and change hash format 3 in 'Change summary and hash' and 'Change scope file'. Its
+// `release_gate.py` (2a246534) is on WINDOW_PREREQ_9_10_GATE_SHA256 and its `migrate.py` (da55fdab) on MIGRATE_REFUSAL_SHA256.
+// v1.19.0 (platform 12.83.59 to 12.83.61, T-3974, PR 834; tag object 735712da -> commit 22cf978b, cut 2026-12-16) uses the same `v1180` variant: its
+// `terraform-pipeline.yml` is byte-identical to v1.18.0's, and its only change is `release_gate.py` (cfbb5e46, on WINDOW_PREREQ_9_10_GATE_SHA256); `migrate.py` is v1.18.0's.
+// v1.20.0 (platform T-4551 and T-4553, PRs 844 and 845, FL-50 soak waiver; tag object 03a54b0e -> commit 1b447493, cut 2026-12-17) uses the same `v1180`
+// variant: its `terraform-pipeline.yml`, `verify_release.py` and `migrate.py` are v1.19.0's; only `release_gate.py` (a9ec2fe7, on WINDOW_PREREQ_9_10_GATE_SHA256)
+// and `readiness_check.py` (not read by CI-01) changed.
+// v1.21.1 (platform T-4556, PR 848, 12.91 kd1-summary; tag object ada8ee26 -> commit 833d0906, cut 2026-12-17; relay R-platform-20261217-5) is the
+// `v1210` variant: `terraform-pipeline.v1.21.1.yml` (blob 261f8461, sha256 2795c0d4), byte for byte; v1.18.0's text with one line added to 'Change summary and
+// hash' (`release_gate.py kd1-summary`, between `changes:` and `change hash:`), so only the `release` job changes. Its `release_gate.py`
+// (f0e2af81) is on WINDOW_PREREQ_9_10_GATE_SHA256; `migrate.py` and `verify_release.py` are v1.20.0's (no MIGRATE_REFUSAL_SHA256 change).
+// v1.21.0 (tag object 307102bb) peels to the same commit 833d0906 but was cut with a one-line message and no VENDOR-MANIFEST block, so
+// platform's `vendor.py` refuses it (`no-manifest`) and a pushed tag is never moved: it is not an accepted tag (claude PR 217 listed it
+// before the repair). Its files are v1.21.1's, so a repo holding them passes through the `v1.21.1` row; no repo can vendor it.
+// v1.22.0 (platform T-4565 and T-4569, PR 876, spec 12.92 PIPELINE_PR_PLAN; tag object 0a02d1bf -> commit aa9789ac, cut 2026-12-17; request
+// docs/requests/tools-pipeline-v1.22.0-ci01-request.md) is the `v1220` variant: `terraform-pipeline.v1.22.0.yml` (blob c593ed47, sha256 06f94d0d), byte
+// for byte; v1.21.1's text with one header line (the `PIPELINE_PR_PLAN` repo variable) and `&& vars.PIPELINE_PR_PLAN != 'off'` appended to the
+// pull-request `plan` job's `if:` (`off`, compared case-insensitively by GitHub, skips the plan; the release path never reads it). Every
+// other job is v1.21.1's, so `jobsFromTag` lists nothing new for it. CI-01 judges the `pull_request` trigger as before: `runsOnEvent` reads
+// only `github.event_name` terms, so the plan job still runs on pull_request, and the trigger's `paths:` filter (unchanged) is what passes it;
+// an unfiltered copy fails as an unfiltered `pull_request` and CI-04 judges the plan job's roles as before, whatever the repo variable is.
+// Its `release_gate.py` (f0e2af81), `migrate.py` (da55fdab) and `verify_release.py` are v1.21.1's: neither hash list changes.
+// v1.23.0 (platform T-4597, T-4598 and T-4599, PR 890, FA-FR-201 PIPELINE_PLAN_RUNNER_LABELS; tag object 28d34840 -> commit a44c9946, cut
+// 2026-12-17; request docs/requests/tools-pipeline-v1.23.0-ci01-request.md, platform PR 891) is the `v1230` variant:
+// `terraform-pipeline.v1.23.0.yml` (blob f0b19a02, sha256 1cfc597f), byte for byte; v1.22.0's text with one header line (the
+// `PIPELINE_PLAN_RUNNER_LABELS` repo variable) and the pull-request `plan` job's `runs-on:` changed from `ubuntu-24.04` to
+// `${{ fromJSON(vars.PIPELINE_PLAN_RUNNER_LABELS || '"ubuntu-24.04"') }}` (unset or empty keeps it on ubuntu-24.04). `plan` is not compared
+// whole and every other job is v1.22.0's (each still `runs-on: ubuntu-24.04`, compared whole), so `jobsFromTag` lists nothing new for it
+// and a release-path job moved to the variable or any other runner still fails. CI-01 and CI-04 judge the plan job as at v1.22.0.
+// Its `release_gate.py` (f0e2af81), `migrate.py` (da55fdab) and `verify_release.py` are v1.22.0's: neither hash list changes.
+// v1.26.0 (platform T-4675, FL-52, FA-FR-207..215, PR 935; tag object 87200716 -> commit 386f1f9f, cut 2026-12-18) and v1.26.1 (platform
+// T-4780, FA-FR-228, PR 943; tag object 9215a40f -> commit 90f4b2dc, cut 2026-12-18) are the one `v1260` variant: both tags' `terraform-pipeline.yml`
+// is `terraform-pipeline.v1.26.0.yml` (blob 683f29ea, sha256 43ec56f9), byte for byte; v1.25.0's text with the `settings` job no longer skipped
+// on the platform repo and its 'Read the settings' step fetching `$GITHUB_SHA` and passing `--head`, `--workflow-ref` and the `--input-*` values to
+// `release_gate.py settings`. The tags' templates are identical (v1.26.1 only patches `release_gate.py`), so they share the variant. The caller,
+// suite, release-tag, image-build and scheduler are v1.25.0's and v1.24.0's; `terraform-release-mgmt.yml` is platform's own and no adopter copies
+// it. Their `release_gate.py` (bc235c15 at v1.26.0, c7ebf2cb at v1.26.1) are both on WINDOW_PREREQ_9_10_GATE_SHA256; `migrate.py` (da55fdab) is v1.25.0's.
+// v1.24.0 (platform T-4628 and T-4629, PR 902; tag object 24be36ad -> commit f049c806, cut 2026-12-17) and v1.25.0 (platform T-4633 and
+// T-4634, PR 906; tag object af0e7999 -> commit 8815b1a8, cut 2026-12-17; request docs/requests/tools-pipeline-v1.25.0-ci01-request.md,
+// platform PR 907; relay R-platform-20261217-19) are the `v1240` and `v1250` variants. Their `terraform-pipeline.yml` is v1.23.0's
+// (blob f0b19a02), so both reuse `terraform-pipeline.v1.23.0.yml`; what changed is the request-branch cleanup, which now fails
+// closed (T-4628: no gh, a lookup error other than 404 or a failed delete fails the job and the run). v1.24.0 changes the header
+// comment and the `cleanup` job of the caller (`terraform-release.v1.24.0.yml`, blob da07649e) and the suite
+// (`dev-integration-suite.v1.24.0.yml`, blob 21980448), and the `cleanup` job of `release-tag.yml` (TEXT_WORKFLOWS, blob 9b3dab11).
+// v1.25.0 changes only the caller's 'Delete the candidates this request replaces' step (`terraform-release.v1.25.0.yml`, blob 398e8f61;
+// T-4634: it fails closed too); its suite and release-tag are v1.24.0's. Each cleanup job is still compared whole (`isRefCleanup`), so
+// an edited one is no template job; the older caller, suite and release-tag texts stay accepted. `release_gate.py` (f0e2af81),
+// `migrate.py` (da55fdab), `verify_release.py`, image-build and the scheduler are v1.23.0's: neither hash list changes.
+// v1.17.0 (platform 12.83.53 to 12.83.55, T-3764, T-3776, T-3777, PRs 806 and 808; tag object 7f151ab7 -> commit 56a43166, cut 2026-12-16) is the
+// `v1170` variant: `terraform-pipeline.v1.17.0.yml` (blob f2478a74, sha256 20c9dd63), byte for byte; v1.16.0 with the prod-marker fetch in
+// 'Fetch the prod release runs' and `--prod-marker` in 'Prod at'. Its `release_gate.py` (368a2c37) is on WINDOW_PREREQ_9_10_GATE_SHA256 and its
+// `migrate.py` (839f2cfe, GIT_SAFE) on MIGRATE_REFUSAL_SHA256.
+// v1.16.0 (platform 12.83.52, the B-158 follow-ups, PR 787; tag object c4a7f0ca -> commit a5c1a7be, cut 2026-12-13) is the
+// `v1160` variant: `terraform-pipeline.v1.16.0.yml` (blob cdc16a6d, sha256 ee4a2a3a), byte for byte; v1.15.0 with another
+// `release` job ('Change scope file', 'Upload the change scope', the time-bound `change-scope-<id>` read, `prior_card`, the
+// Approval guard's WINDOW clause, HTTP 410). Its `release_gate.py` (1d3c04db) is on WINDOW_PREREQ_9_10_GATE_SHA256 and its
+// `migrate.py` (9d051824, `list --to` needs a full sha) on MIGRATE_REFUSAL_SHA256.
+// v1.15.0 (platform 12.83.49, PR 779; tag object 2780508a -> commit 78350b48, cut 2026-12-13) is the `v1150` variant:
+// `terraform-pipeline.v1.15.0.yml` (blob b8e8764d, sha256 d1fc7304), byte for byte; v1.14.0 with the GIT_SAFE options on every
+// git line (the plan, build, release, smoke, verdict and rollback jobs) and the rollback job's apply step renamed 'Apply the
+// rollback plan'. Its `image-build.yml` (blob fa1d2303) adds them to `ls-tree` (TEXT_WORKFLOWS); its `release_gate.py`
+// (e9075ded) is listed; its `migrate.py` is v1.13.0's (09e58ca3). Both tags keep the v1.11.0 suite and the v1.10.0 caller, and
+// BUILT is v1.14.0's (rollback True, image_digests False).
+// v1.14.0 (platform B-158 pre-approved prod rollback, PR 766; tag object 7a8afec2 -> commit aacb5508, cut 2026-12-13) is the
+// `v1140` variant: `terraform-pipeline.v1.14.0.yml` (blob fa34f7d3, sha256 5896770c), byte for byte; v1.13.0 with another
+// `release` job (the card-path rollback: 'Fetch the rollback evidence', 'Rollback check', 'Rollback scope', the Approval guard's
+// rollback case, the `rollback_of` output, 'Compare the approved hash') and another `verdict` job. The suite, caller, scheduler,
+// release-tag and image-build texts are v1.13.0's, and so is `migrate.py` (09e58ca3, listed). Its `release_gate.py` (0499d9bf)
+// has BUILT `rollback: True` and is on WINDOW_PREREQ_9_10_GATE_SHA256: the window can open (see there).
+// v1.13.0 (platform PL-147 flip, D-827; tag object b5699526 -> commit e04d6d39, cut 2026-12-13) is the `v1130` variant:
+// `terraform-pipeline.v1.13.0.yml` (blob 1aa18d5c), byte for byte; v1.12.0 with another `release` job (its data-steps step runs
+// `migrate.py check --env prod` and `list` from `steps.prodat.outputs.from`, 12.83.46). The suite, caller, scheduler, release-tag
+// and image-build texts are v1.12.0's, and so is `release_gate.py` (BUILT `rollback: False`: the window stays shut). Its
+// `migrate.py` has `REFUSE_UNPARSED_ADDED = True` and is on MIGRATE_REFUSAL_SHA256.
+// v1.12.0 (platform T-3720 items 9 and 10, cut by T-3343; tag object 08f7e8f2 -> commit 5f101e41, cut 2026-12-13) is the `v1120`
+// variant: `terraform-pipeline.v1.12.0.yml` (blob fdb1cc04), byte for byte; the suite, caller and scheduler are the v1.11.0
+// texts (blobs 351e0e20, eea53c73, 1998bc07). Its pipeline carries the capability marker as line 3, adds 'Serves check' and
+// 'Release outcome' to `release` (the latter replacing 'Release outcome (window run)') and 'Check out main (trusted)' and 'Serves
+// check (http)' to `smoke`, and changes steps in `settings`, `build` and `verdict` in place; the jobs are compared whole as in
+// v1.11.0. Its `image-build.yml` (blob 901ed8f9) hardens two git calls; v1.11.0's text stays accepted (TEXT_WORKFLOWS).
+// Accepting v1.12.0 does not open the window: its `BUILT` has `rollback: False` (see WINDOW_PREREQ_9_10_GATE_SHA256).
+// v1.11.0 (platform D-803 (5), T-3328; B-155 image provenance, B-156 prod-at, B-184; tag object 066879db -> commit 074aaedf, cut
+// 2026-12-13) is the `v1110` variant: `terraform-pipeline.v1.11.0.yml` (blob f1046763) and `dev-integration-suite.v1.11.0.yml`
+// (blob 351e0e20, the minutes step reads `release_gate.py minutes-fetch`), byte for byte; the caller and the scheduler are the
+// v1.10.0 texts (blobs eea53c73 and 1998bc07). Its pipeline moves 'Minutes cap' into `settings`, leads `build` and `release`
+// with 'Count attempt', adds 'Prod at' and 'Image provenance' to `release` and 'Trusted pin', 'Store rules' and 'Migrate' to
+// `rollback`; the jobs are compared whole as in v1.10.0, so nothing new is needed for them. It also adds `image-build.yml` and
+// `release-tag.yml`, accepted only at their template text and path (TEXT_WORKFLOWS below).
+// v1.10.0 (platform T-3308, B-150, decision D-785; tag object 530da000 -> commit a309a44d, cut 2026-12-13) is the `v1100` variant:
+// `terraform-pipeline.v1.10.0.yml` (blob 79bb5429) and `terraform-release.v1.10.0.yml` (blob eea53c73, the caller, unchanged
+// since v1.9.0), byte for byte; the suite is unchanged since v1.3.0. Its pipeline adds the B-169 gate mode, the B-170 window
+// jobs (`watch`, `verdict`, `rollback`, `rollback-smoke`, `result`) and the B-150 'Migration check' and 'Migrate' steps; its
+// caller adds a `window_run` workflow_dispatch, `pull-requests: read` on the caller job and the `window-next` and `tag` jobs.
+// Every job but `release` and `plan` (and the caller's `release`) is compared whole. v1.7.0 (blob e2906500, commit 6c14cd06) is
+// the `v170` variant: v1.6.1 with the actor line moved within the release summary step (B-146); caller and suite as v1.6.1.
+// v1.8.0 and v1.9.0 are NOT accepted: v1.8.0's tag message names two MEDIUM security findings (T-3368) fixed only by B-170's
+// tag, and v1.9.0's own text fails CI-04 (its `release` and `watch` jobs are reachable from pull_request with `id-token:
+// write`; v1.10.0 adds `github.event_name != 'pull_request'`). A repo on either re-copies at v1.10.0.
 // v1.3.1 maps to the v1.3.0 text. Platform stated (relay R-platform-20261115-1) that its three workflow templates would be
 // byte-identical to v1.3.0 (only `release_gate.py` changes). VERIFIED 2026-11-16 by the coordinator: tag `tools/pipeline/v1.3.1`
 // (tag object a0d366c1 -> commit 029645f2) has the three workflow templates byte-identical to v1.3.0 (blob ids
@@ -597,9 +709,75 @@ const normEnv = (e) => JSON.stringify(Object.entries(isObj(e) ? e : {}).map(([k,
 // `dev-integration-suite.yml` is byte-identical at v1.1.2 to v1.2.2, so `v122` and `v112` share the one `.v1.2.2` suite text.
 // A workflow must equal ONE variant throughout; they are never mixed. The pipeline and the suite are separate files, each
 // checked on its own, so a repo may hold a v1.3.0 pipeline with a v1.2.3 suite while it moves.
-const TEMPLATE_VARIANTS = { current: 'terraform-pipeline.yml', v161: 'terraform-pipeline.v1.6.1.yml', v123: 'terraform-pipeline.v1.2.3.yml', v122: 'terraform-pipeline.v1.2.2.yml', v112: 'terraform-pipeline.v1.1.2.yml' };
-const SUITE_VARIANTS = { current: 'dev-integration-suite.yml', v161: 'dev-integration-suite.yml', v123: 'dev-integration-suite.v1.2.3.yml', v122: 'dev-integration-suite.v1.2.2.yml', v112: 'dev-integration-suite.v1.2.2.yml' };
-const ACCEPTED_TEMPLATE_TAGS = { 'v1.6.1': 'v161', 'v1.6.0': 'v161', 'v1.3.1': 'current', 'v1.3.0': 'current', 'v1.2.3': 'v123', 'v1.2.2': 'v122', 'v1.2.1': 'v122', 'v1.2.0': 'v122', 'v1.1.2': 'v112' };
+const TEMPLATE_VARIANTS = { current: 'terraform-pipeline.yml', v1260: 'terraform-pipeline.v1.26.0.yml', v1250: 'terraform-pipeline.v1.23.0.yml', v1240: 'terraform-pipeline.v1.23.0.yml', v1230: 'terraform-pipeline.v1.23.0.yml', v1220: 'terraform-pipeline.v1.22.0.yml', v1210: 'terraform-pipeline.v1.21.1.yml', v1180: 'terraform-pipeline.v1.18.0.yml', v1170: 'terraform-pipeline.v1.17.0.yml', v1160: 'terraform-pipeline.v1.16.0.yml', v1150: 'terraform-pipeline.v1.15.0.yml', v1140: 'terraform-pipeline.v1.14.0.yml', v1130: 'terraform-pipeline.v1.13.0.yml', v1120: 'terraform-pipeline.v1.12.0.yml', v1110: 'terraform-pipeline.v1.11.0.yml', v1100: 'terraform-pipeline.v1.10.0.yml', v170: 'terraform-pipeline.v1.7.0.yml', v161: 'terraform-pipeline.v1.6.1.yml', v123: 'terraform-pipeline.v1.2.3.yml', v122: 'terraform-pipeline.v1.2.2.yml', v112: 'terraform-pipeline.v1.1.2.yml' };
+const SUITE_VARIANTS = { current: 'dev-integration-suite.yml', v1260: 'dev-integration-suite.v1.24.0.yml', v1250: 'dev-integration-suite.v1.24.0.yml', v1240: 'dev-integration-suite.v1.24.0.yml', v1230: 'dev-integration-suite.v1.11.0.yml', v1220: 'dev-integration-suite.v1.11.0.yml', v1210: 'dev-integration-suite.v1.11.0.yml', v1180: 'dev-integration-suite.v1.11.0.yml', v1170: 'dev-integration-suite.v1.11.0.yml', v1160: 'dev-integration-suite.v1.11.0.yml', v1150: 'dev-integration-suite.v1.11.0.yml', v1140: 'dev-integration-suite.v1.11.0.yml', v1130: 'dev-integration-suite.v1.11.0.yml', v1120: 'dev-integration-suite.v1.11.0.yml', v1110: 'dev-integration-suite.v1.11.0.yml', v1100: 'dev-integration-suite.yml', v170: 'dev-integration-suite.yml', v161: 'dev-integration-suite.yml', v123: 'dev-integration-suite.v1.2.3.yml', v122: 'dev-integration-suite.v1.2.2.yml', v112: 'dev-integration-suite.v1.2.2.yml' };
+// The release caller (`terraform-release.yml`) is byte-identical at v1.1.2 to v1.7.0; v1.8.0 and v1.9.0 changed it and v1.10.0
+// to v1.23.0 keep the v1.9.0 text; v1.24.0 and v1.25.0 each have their own (T-4628, T-4634: the `cleanup` job fails closed); v1.26.0 and v1.26.1 keep v1.25.0's. A
+// variant not listed here uses the one `terraform-release.yml`.
+const CALLER_VARIANTS = { v1260: 'terraform-release.v1.25.0.yml', v1250: 'terraform-release.v1.25.0.yml', v1240: 'terraform-release.v1.24.0.yml', v1230: 'terraform-release.v1.10.0.yml', v1220: 'terraform-release.v1.10.0.yml', v1210: 'terraform-release.v1.10.0.yml', v1180: 'terraform-release.v1.10.0.yml', v1170: 'terraform-release.v1.10.0.yml', v1160: 'terraform-release.v1.10.0.yml', v1150: 'terraform-release.v1.10.0.yml', v1140: 'terraform-release.v1.10.0.yml', v1130: 'terraform-release.v1.10.0.yml', v1120: 'terraform-release.v1.10.0.yml', v1110: 'terraform-release.v1.10.0.yml', v1100: 'terraform-release.v1.10.0.yml' };
+const ACCEPTED_TEMPLATE_TAGS = { 'v1.26.1': 'v1260', 'v1.26.0': 'v1260', 'v1.25.0': 'v1250', 'v1.24.0': 'v1240', 'v1.23.0': 'v1230', 'v1.22.0': 'v1220', 'v1.21.1': 'v1210', 'v1.20.0': 'v1180', 'v1.19.0': 'v1180', 'v1.18.0': 'v1180', 'v1.17.0': 'v1170', 'v1.16.0': 'v1160', 'v1.15.0': 'v1150', 'v1.14.0': 'v1140', 'v1.13.0': 'v1130', 'v1.12.0': 'v1120', 'v1.11.0': 'v1110', 'v1.10.0': 'v1100', 'v1.7.0': 'v170', 'v1.6.1': 'v161', 'v1.6.0': 'v161', 'v1.3.1': 'current', 'v1.3.0': 'current', 'v1.2.3': 'v123', 'v1.2.2': 'v122', 'v1.2.1': 'v122', 'v1.2.0': 'v122', 'v1.1.2': 'v112' };
+// The release window before platform T-3720 (coordinator, P-8, 2026-12-13). Platform confirms that the tools/pipeline
+// v1.11.0 `settings` opens the window with no working verification (B-157: `verify_release: true` is only read as a flag)
+// and no rollback (B-158: every rollback ends `rollback-failed`). So a repo whose `.github/pipeline-config.json` sets
+// `release_window` or `verify_release: true` fails CI-01, with no waiver, unless the stopgap lifts as platform ruled
+// (D-813 to D-815, spec 1.34.16 12.83.42 ruling (B)), at the commit checked, on BOTH:
+// 1. the marker: `.github/workflows/terraform-pipeline.yml` has exactly one line, compared without its line ending, matching
+//    WINDOW_MARKER_LINE, whose tokens include `window-prereq-9-10` (line 2's version text is never read);
+// 2. the gate hash: the lowercase hex sha256 of the raw blob bytes of `scripts/pipeline/release_gate.py` (no line-ending
+//    conversion) is on WINDOW_PREREQ_9_10_GATE_SHA256. `vendor.lock.json` is never read: the adopter can edit it.
+// The list holds, for each tools/pipeline tag from the first that carries items 9 and 10 (T-3343's) on, the `sha256` of
+// the VENDOR-MANIFEST entry whose `destination` is `scripts/pipeline/release_gate.py`, from the tag's annotated message.
+// It never holds v1.11.0's (e88b97b38fa0b613ed36c8474e61dc627b635efdc84d7eb3d70a118388f98fc0) or an earlier tag's value.
+// Platform's PM relays each new tag's value in the tag's adoption relay, and a reviewed claude PR adds it here.
+// v1.12.0's `BUILT` still has `rollback: False`, so its own gate keeps the window shut where CI-01 lifts (v1.13.0 ships the same
+// gate). v1.14.0's `BUILT` has `rollback: True` (B-158), so its `window_prerequisite` no longer refuses `rollback`: with its gate
+// a config with `release_window.enabled: true` and no `images` opens a window, and one with `images` stays held by `image_digests: False`.
+// v1.15.0's to v1.26.1's gates keep v1.14.0's BUILT. CI-01 does not decide whether a project may switch: production-releases.md
+// REL-01 (Accepted pipeline tags) and code-reviewer gate 9 do.
+const WINDOW_PREREQ_9_10_GATE_SHA256 = [
+  'c7ebf2cb447ba196dfb16f39333452fb85e30c4737addcdb0759e9f31b505889', // v1.26.1 (tag object 9215a40f -> 90f4b2dc; platform T-4780: release_gate.py accepts role/pipeline/platform-plan-read as a spoke in platform mode only; BUILT unchanged)
+  'bc235c15c38afbb1e78eb306ba0343bb424dfe29e6680a7f631a39b2bab2809e', // v1.26.0 (tag object 87200716 -> 386f1f9f; platform T-4675, FL-52: platform self-pipeline stage 1, `settings` takes --head/--workflow-ref/--input-*; BUILT unchanged)
+  'f0e2af8130c4b47800504933e9bc5bfc0740316fd840b2a33ee08e132ce0dd45', // v1.21.1 (tag object ada8ee26 -> 833d0906; v1.22.0, tag object 0a02d1bf -> aa9789ac, v1.23.0, tag object 28d34840 -> a44c9946, v1.24.0, tag object 24be36ad -> f049c806, and v1.25.0, tag object af0e7999 -> 8815b1a8, ship it too; the same file as v1.21.0, tag object 307102bb, not accepted; BUILT rollback True; D-814; T-4556: `kd1-summary`, and block 1 readers accept the three 12.91.2 forms)
+  'a9ec2fe7b54a8a696da0e2d5b8b640929bbac03b549a50ca7314e32bee3ce1f5', // v1.20.0 (tag object 03a54b0e -> 1b447493; BUILT rollback True; D-814; T-4553: reads a record's `soak_waiver` card snapshot for CL-13, FL-50)
+  'cfbb5e4690999f10c7a474abf0cc750ad7442b8605aaba0b829e981353cfa75a', // v1.19.0 (tag object 735712da -> 22cf978b; BUILT rollback True; D-814; T-3974: scope-lines and hash --format v3 refuse a change line outside the change-summary grammar)
+  '2a24653435cea30ab3c5bbf97e373a33908d917391965fc388641c298abf3da5', // v1.18.0 (tag object e45e051d -> 284db638; BUILT rollback True; D-814; change hash v3, scope-lines, kd1_element)
+  '368a2c370c6d72c2a294cb7c1cab5d7e788a00bc51b248fcd59877df2bab959c', // v1.17.0 (tag object 7f151ab7 -> 56a43166; BUILT rollback True; D-814)
+  '1d3c04dbfb1cd5a6b64742310995052a6caf52aeccbb6b669168abb4a34f73b7', // v1.16.0 (tag object c4a7f0ca -> a5c1a7be; BUILT rollback True; D-814)
+  'e9075ded80d362d53e4b06766cac5f8500a41e8309657e08ccd24ac84fe89c2c', // v1.15.0 (tag object 2780508a -> 78350b48; BUILT rollback True; D-814)
+  '0499d9bf4570060e8ac51865381f9b2481dd575f5278666e44a0861741cfea67', // v1.14.0 (tag object 7a8afec2 -> aacb5508; BUILT rollback True; D-814)
+  'c65d63e19d6a8721a401171ff1ddf4e6cbb3a7bbec8b89c6636e173f9b1dada7', // v1.12.0 (tag object 08f7e8f2 -> 5f101e41; D-814; v1.13.0 ships it too)
+];
+const WINDOW_MARKER_LINE = /^# tools\/pipeline-capabilities: [a-z0-9-]+( [a-z0-9-]+)*$/;
+const WINDOW_MARKER_TOKEN = 'window-prereq-9-10';
+const WINDOW_PIPELINE = '.github/workflows/terraform-pipeline.yml';
+const WINDOW_GATE = 'scripts/pipeline/release_gate.py';
+const WINDOW_GATE_V1120 = 'c65d63e19d6a8721a401171ff1ddf4e6cbb3a7bbec8b89c6636e173f9b1dada7'; // v1.12.0's gate; a test holds it on WINDOW_PREREQ_9_10_GATE_SHA256
+// The PL-147 refusal in `scripts/pipeline/migrate.py` (platform security review T-3763, finding S-T3763-3, MEDIUM; decision
+// D-830; coordinator request 2026-12-13). The tools/pipeline tag after v1.12.0 ships `REFUSE_UNPARSED_ADDED = True`: a prod
+// apply that adds an unparsed migration file is refused. An adopter's agent could edit its vendored copy back to False, and
+// only the adopter's own lock check (which the same PR can edit) would see it. So for a repo whose tools/pipeline is after
+// MIGRATE_REFUSAL_AFTER, the lowercase hex sha256 of the raw blob bytes of `scripts/pipeline/migrate.py` (a regular file; no
+// line-ending conversion) must be on MIGRATE_REFUSAL_SHA256, with no waiver. The list holds, for each tag from the flip's on,
+// the `sha256` of the VENDOR-MANIFEST entry whose `destination` is `scripts/pipeline/migrate.py`; platform's PM relays it in
+// the tag's adoption relay (T-3740) and a reviewed claude PR adds it, as for WINDOW_PREREQ_9_10_GATE_SHA256. It starts empty
+// and never holds a switch-off file, so never v1.10.0's or v1.11.0's (3d40eecd...) or v1.12.0's (fd2b1ea7...). Until a tag's
+// value is listed, a repo on that tag fails (platform: "record that as an accepted gap on the coordinator relay").
+// "After v1.12.0" is read fail-closed from what the repo holds (`migrateRefusalTrigger`); the lock may only add the rule,
+// never lift anything. Repos on v1.12.0 or older are unaffected. Two limits, both accepted: (1) a repo that keeps v1.12.0's
+// workflows and gate, a lock at v1.12.0 (or none) and a `False` switch is a v1.12.0 repo to this check, which platform's
+// finding calls "no worse than v1.12.0"; (2) this assumes the first tag after v1.12.0 is the flip (platform PR 768). If
+// platform cuts a tag after v1.12.0 that still ships `False`, its adoption PR raises MIGRATE_REFUSAL_AFTER to it instead of
+// listing a hash. Platform's own repo is checked too: its main fails CI-01 whenever its migrate.py has the switch on and is
+// not a listed tag's file, until the tag's value is listed (expected, not exempted).
+const MIGRATE_REFUSAL_AFTER = 'v1.12.0';
+const MIGRATE_REFUSAL_SHA256 = [
+  'da55fdab90eb8796228f97b2866fd421f920bee056eb0683d1a9e51b0d68101b', // v1.18.0 (tag object e45e051d -> 284db638; VENDOR-MANIFEST; T-3765: list and check refuse a path with a space, `migration-unparseable`)
+  '839f2cfef40b3c439902399ef7ef0bb1feb00418802ad495a97c5802269a5ef2', // v1.17.0 (tag object 7f151ab7 -> 56a43166; VENDOR-MANIFEST; line 38 `REFUSE_UNPARSED_ADDED = True`; GIT_SAFE on every git call, so `migrate.py check` and `list` no longer start core.fsmonitor)
+  '9d0518246ffe8cc88bbafcacf1daaad36b226126361627a5760c96ca6d014db5', // v1.16.0 (tag object c4a7f0ca -> a5c1a7be; VENDOR-MANIFEST; line 38 `REFUSE_UNPARSED_ADDED = True`; `list --to` needs a full sha)
+  '09e58ca3d05a1dee3682ae009d552891d570bc583854044af627f941c9f267be', // v1.13.0 (tag object b5699526 -> e04d6d39; VENDOR-MANIFEST; line 37 `REFUSE_UNPARSED_ADDED = True`; v1.14.0 and v1.15.0 ship it too)
+];
+const MIGRATE_PATH_VENDORED = 'scripts/pipeline/migrate.py';
+const VENDOR_LOCK = 'vendor.lock.json';
 // 'Card check' (an owner card per prod commit), 'Release record check' (a reviewed release record) and 'Anchor check' (refuses an
 // apply that touches an anchor address) enforce the owner's controls. A step of this name that the matched template version
 // holds must be in the project's release job with its body unchanged (`sameStep`, as for the four gate steps), so deleting
@@ -611,7 +789,256 @@ const ACCEPTED_TEMPLATE_TAGS = { 'v1.6.1': 'v161', 'v1.6.0': 'v161', 'v1.3.1': '
 // not by its name, so a name-only rename passes as for the gate steps; it must be present and unchanged; every owner step the
 // version holds comes before it; and no step that runs a terraform apply (`TF_APPLY`) may come before the last owner step.
 // 'Promote-only check' is not required: v1.4.0 and v1.5.0 legitimately lack it.
-const OWNER_STEP_NAMES = ['Card check', 'Release record check', 'Anchor check'];
+// v1.10.0 adds five that a v1.10.0 copy must keep unchanged and before the apply: 'Window check' and 'Gate' (`id: releasegate`)
+// and 'Approval guard' (`id: guard`), which decide a window run's apply; 'Migration check' (the `Migrate` step's `if:` reads
+// `steps.migcheck.outputs.has_migrations != 'false'`, so without the check the migrations would run unchecked); and 'Migrate'
+// itself (its `if:` and body). Older texts hold none of them, so nothing changes for them.
+const OWNER_STEP_NAMES = ['Card check', 'Release record check', 'Anchor check', 'Window check', 'Gate', 'Approval guard', 'Migration check', 'Migrate'];
+// v1.10.0's window chain (B-170) reads the release job through `needs.release.outputs.*` and two artifacts (`apply_started`,
+// `apply_outcome`, `gatehash_code`, ...; the change summary that `rollback` scopes itself from; the gate result whose approved
+// hash the next window run's guard compares against). Binding only the steps that write them is not enough: any step added
+// anywhere in the job before them can set `BASH_ENV` or write `$GITHUB_ENV` / `$GITHUB_PATH` (every later `run:` step then
+// runs its code, so 'Release outcome (window run)' can report `apply=success`), or upload over the gate-result artifact. So
+// for a text that holds 'Release outcome (window run)' (v1.10.0 on), the release job is compared WHOLE, like every other
+// pipeline job (`jobDiff`): every key but `name` (outputs, permissions, environment, timeout, ...) and exactly the template's
+// steps in order, each equal but for its name, with none added, dropped or moved, after the one leading A11.2 event-refusal
+// step (`withoutRefusal`) every release job may carry (platform T-3457; claude PRs 180 and 181). CI-01 reaches the job only
+// through a release-request push, so the caller's `on:` must be the template caller's, and a workflow that carries the
+// pipeline without that push may not be startable otherwise (`carriesPipeline`, claude PR 182).
+// There is no owner-step slot: project code runs only through the template's own hooks ('Publish hook', `hook_build`,
+// `hook_smoke`). Older texts hold no window chain and keep the prefix and owner-step rules above.
+// v1.12.0 renamed the step 'Release outcome' (it reports every run's outcome); either name in a TEMPLATE text marks the window
+// chain. Only the template's own text is read here, never the repo's.
+const WINDOW_TEXT_STEPS = new Set(['Release outcome (window run)', 'Release outcome']);
+// The nightly release-window scheduler (platform B-170, spec pl1 12.83.7 (b); claude B-171, 12.83.12 item 1): the one
+// `schedule` trigger CI-01 accepts. It is accepted only as `.github/workflows/release-window.yml` and only byte-equal (LF line
+// endings too) to the template at tools/pipeline v1.9.0 and v1.10.0 (blob 1998bc07, identical at both tags), with every
+// `__REPOSITORY__` replaced by one `<owner>/<repo>`, which must be this repo when the check knows its slug. Any other text
+// there (an added `id-token: write`, a second trigger, another cron, a second job, `contents: write`) fails, and no waiver
+// covers it: the file decides when a cardless prod release run is dispatched. Platform's "Window check" rule 2 also refuses a
+// dispatch from a scheduler whose blob differs from the rendered template; this check stops the edited copy before merge.
+const SCHEDULER_FILE = '.github/workflows/release-window.yml';
+const SCHEDULER_TEMPLATE = 'release-window.yml';
+// The management-root caller (tools/pipeline v1.26.0, platform FA-FR-208 (c), FA-FR-213): platform's own `workflow_dispatch` caller of the
+// central pipeline, never copied by an adopter. It is accepted only as `.github/workflows/terraform-release-mgmt.yml`, byte-equal to the
+// template (blob at v1.26.0 and v1.26.1) with `__REPOSITORY__` replaced by this repo, and only then may a caller of the pipeline start on
+// `workflow_dispatch` with no release-request push (a management release is never a pushed request branch). Any other text fails.
+const MGMT_CALLER_FILE = '.github/workflows/terraform-release-mgmt.yml';
+const MGMT_CALLER_TEMPLATE = 'terraform-release-mgmt.v1.26.0.yml';
+const templateCaches = {};
+/** null when `text` is `templateFile`'s text for this repo (`__REPOSITORY__` replaced by one <owner>/<repo>), else why not. */
+function schedulerDiff(text, slug, templateFile = SCHEDULER_TEMPLATE) {
+  if (templateCaches[templateFile] === undefined) {
+    const t = lf(fs.readFileSync(path.join(TEMPLATE_DIR, templateFile), 'utf8'));
+    const parts = t.split('__REPOSITORY__').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    templateCaches[templateFile] = { lines: t.split('\n'), re: new RegExp(`^${parts.join('([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)')}$`) };
+  }
+  const schedulerCache = templateCaches[templateFile];
+  // Byte-equal, CRLF included: platform's "Window check" rule 2 compares the exact blob, so a CRLF copy could never dispatch.
+  if (/\r/.test(String(text))) return 'it has CR (CRLF) line endings; the template is LF only and "Window check" compares the exact blob';
+  const got = String(text);
+  const m = schedulerCache.re.exec(got);
+  if (m) {
+    const repos = [...new Set(m.slice(1))];
+    if (repos.length !== 1) return `\`__REPOSITORY__\` is replaced by different values (${repos.join(', ')})`;
+    if (slug && repos[0].toLowerCase() !== String(slug).toLowerCase()) return `\`__REPOSITORY__\` is ${repos[0]}, not this repo (${slug})`;
+    return null;
+  }
+  const have = got.split('\n');
+  const want = schedulerCache.lines;
+  let i = 0;
+  while (i < have.length && i < want.length && (have[i] === want[i] || (want[i].includes('__REPOSITORY__')
+    && new RegExp(`^${want[i].split('__REPOSITORY__').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')}$`).test(have[i])))) i++;
+  return `differs from the template at line ${i + 1}`;
+}
+// tools/pipeline v1.11.0 (platform D-803 (5), T-3328) adds two workflows an adopting repo copies byte for byte, beside the
+// caller: `image-build.yml` (spec 12.82.4 (b), B-155: builds one image from a release commit and pushes it with the entry's
+// push role; `release_gate.py image-build-check` refuses a prod push before any credential unless the release record, the
+// card and prod's position allow it) and `release-tag.yml` (spec 12.85, B-088: a `release/tag/<tag>/<sha>` push asks for one
+// module or tool version tag, never a `v*` release tag). Each is accepted only at its template text (LF, byte for byte; no
+// placeholder) and its path, like the scheduler: an edited copy decides who pushes images or tags, and no waiver covers it.
+// A `release/tag/**` push in any other workflow fails. `texts` lists each accepted text, newest first, with the tags that
+// hold it (v1.13.0 and v1.14.0 hold v1.12.0's texts of both): release-tag.yml is the same at v1.11.0 to v1.23.0 and changed at v1.24.0 (its `cleanup` job fails closed, T-4628; v1.25.0 keeps it), and v1.11.0's text stays accepted; image-build.yml changed at v1.12.0 (two git calls run with
+// `-c core.fsmonitor= -c core.hooksPath=/dev/null`), and v1.11.0's text stays accepted while v1.11.0 is; it changed again at v1.15.0 (the same
+// options on its `ls-tree`, platform T-3752, INFO S-T3749-4; v1.16.0 to v1.25.0 keep it), and v1.12.0's text stays accepted with any pipeline.
+const TEXT_WORKFLOWS = {
+  '.github/workflows/image-build.yml': { name: 'image-build', texts: [{ template: 'image-build.v1.15.0.yml', tags: 'v1.15.0 to v1.26.1' }, { template: 'image-build.v1.12.0.yml', tags: 'v1.12.0' }, { template: 'image-build.yml', tags: 'v1.11.0', untilPipeline: 'v1.12.0' }] },
+  '.github/workflows/release-tag.yml': { name: 'release-tag', texts: [{ template: 'release-tag.v1.24.0.yml', tags: 'v1.24.0 to v1.26.1' }, { template: 'release-tag.yml', tags: 'v1.11.0 to v1.23.0' }] },
+};
+// `untilPipeline` (coordinator decision after claude PR 194's review): v1.11.0's image-build text is accepted only while the
+// repo's pipeline is older than that tag. v1.12.0's image-build fixes platform T-3736 (MEDIUM: at v1.11.0 a tag named
+// `origin/main` passes the "commit is on main" check, `merge-base --is-ancestor "$SHA" origin/main`, the only such check in
+// dev and staging), so a repo that moved its pipeline to v1.12.0 or later must copy that image-build too; no waiver covers it.
+const semver = (tag) => String(tag).replace(/^v/, '').split('.').map(Number);
+const tagBefore = (a, b) => { const x = semver(a); const y = semver(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
+const pipelineJobsOf = (variant) => { const T = templates(variant); return { ...T.whole, release: T.releaseJob }; };
+const fromTagCache = {};
+/** The pipeline jobs that first appear, as compared whole, in a variant whose accepted tags are all `from` or later. */
+function jobsFromTag(from) {
+  if (fromTagCache[from]) return fromTagCache[from];
+  const tagsOf = (v) => Object.keys(ACCEPTED_TEMPLATE_TAGS).filter((t) => ACCEPTED_TEMPLATE_TAGS[t] === v);
+  const variants = [...new Set(Object.values(ACCEPTED_TEMPLATE_TAGS))];
+  const newer = variants.filter((v) => tagsOf(v).every((t) => !tagBefore(t, from)));
+  const first = (v) => tagsOf(v).sort((a, b) => (tagBefore(a, b) ? -1 : 1))[0];
+  const out = [];
+  for (const v of newer) {
+    // A job is listed once, under the first tag that has it: skip one equal to the same job of any earlier variant (an
+    // older one, or a newer one such as v1.12.0's `build`, which v1.13.0 keeps).
+    const earlier = variants.filter((o) => tagBefore(first(o), first(v)));
+    for (const [id, ref] of Object.entries(pipelineJobsOf(v))) {
+      if (!isObj(ref) || earlier.some((o) => { const r = pipelineJobsOf(o)[id]; return isObj(r) && jobDiff(r, {}, ref) === null; })) continue;
+      out.push({ id, ref, tag: first(v) });
+    }
+  }
+  return (fromTagCache[from] = out);
+}
+/** Why the repo's tools/pipeline is at `from` or later, or null: a workflow with a capability-marker line (any
+ * `# tools/pipeline-capabilities:` line; the marker first appears at v1.12.0), or with a job equal, compared whole after the
+ * leading A11.2 event-refusal step CI-01 allows (`withoutRefusal`; review of claude PR 195), to a pipeline job that first
+ * appears at `from` or later; or, for `from` up to v1.12.0, a `scripts/pipeline/release_gate.py` whose sha256 is on
+ * WINDOW_PREREQ_9_10_GATE_SHA256 (every value there is v1.12.0's or a later tag's; a partly re-vendored repo counts).
+ * Step names count for nothing (CI-01 compares jobs without them). */
+function pipelineFrom(from, files, readText, wfAt, readBytes) {
+  if (!tagBefore('v1.12.0', from) && readBytes) {
+    const b = readBytes(WINDOW_GATE);
+    if (b != null && WINDOW_PREREQ_9_10_GATE_SHA256.includes(crypto.createHash('sha256').update(b).digest('hex'))) return `${WINDOW_GATE} is a listed v1.12.0-or-later gate (WINDOW_PREREQ_9_10_GATE_SHA256)`;
+  }
+  for (const f of files) {
+    const t = readText(f);
+    if (t != null && /^# tools\/pipeline-capabilities:/m.test(lf(String(t)))) return `${f} carries a \`# tools/pipeline-capabilities:\` line`;
+  }
+  const refs = jobsFromTag(from);
+  for (const f of files) {
+    const wf = wfAt(f);
+    for (const [id, job] of Object.entries(jobsOf(wf))) {
+      const hit = refs.find((r) => jobDiff(withoutRefusal(job), wf, r.ref) === null);
+      if (hit) return `${f} job ${id} is ${hit.tag}'s \`${hit.id}\` job`;
+    }
+  }
+  return null;
+}
+const textWorkflowCache = {};
+const textWorkflowText = (t) => (textWorkflowCache[t] !== undefined ? textWorkflowCache[t] : (textWorkflowCache[t] = fs.readFileSync(path.join(TEMPLATE_DIR, t), 'utf8')));
+/** { text } (the accepted text of `tw` that `text`, the raw file, is byte for byte), or { why } it is none of them. */
+function textWorkflowMatch(tw, text) {
+  const got = String(text);
+  if (/\r/.test(got)) return { why: 'it has CR (CRLF) line endings; the template is LF only' };
+  const hit = tw.texts.find((t) => got === textWorkflowText(t.template));
+  if (hit) return { text: hit };
+  // Name the first differing line against the text it shares the longest prefix with.
+  const have = got.split('\n');
+  const at = (t) => { const w = textWorkflowText(t.template).split('\n'); let i = 0; while (i < have.length && i < w.length && have[i] === w[i]) i++; return i; };
+  const best = tw.texts.map((t) => [t, at(t)]).sort((a, b) => b[1] - a[1])[0];
+  return { why: `differs from the template at line ${best[1] + 1} (closest: tools/pipeline ${best[0].tags} \`templates/workflows/${tw.name}.yml\`)` };
+}
+/** The path at which `text` (line endings aside) would be an accepted text workflow, or null. */
+function textWorkflowPathOf(text) {
+  const got = lf(String(text));
+  for (const [file, tw] of Object.entries(TEXT_WORKFLOWS)) if (tw.texts.some((t) => got === lf(textWorkflowText(t.template)))) return file;
+  return null;
+}
+// A GitHub branch filter pattern as a RegExp, per GitHub's filter pattern cheat sheet: `*` is any run of characters but
+// `/`, `**` any run of characters, `?` zero or one of the preceding character, `+` one or more of it, `[...]` one listed
+// character or range, `\` escapes the next character. The whole ref must match. (A leading `!` is handled by the caller.)
+function ghGlob(pattern) {
+  const p = String(pattern);
+  const atoms = [];
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c === '\\' && i + 1 < p.length) { atoms.push(p[++i].replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')); }
+    else if (c === '*') { if (p[i + 1] === '*') { atoms.push('.*'); i++; } else atoms.push('[^/]*'); }
+    else if (c === '[') {
+      const j = p.indexOf(']', i + 1);
+      if (j < 0) atoms.push('\\[');
+      else { atoms.push(`[${p.slice(i + 1, j).replace(/[\\\]^]/g, '\\$&')}]`); i = j; }
+    } else if ((c === '?' || c === '+') && atoms.length) atoms.push(`(?:${atoms.pop()})${c}`);
+    else atoms.push(c.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&'));
+  }
+  return new RegExp(`^${atoms.join('')}$`);
+}
+/** Would GitHub start a `push` workflow with this trigger config (`null`/`{}` for a bare `push`) for a push to branch `ref`? */
+function pushRunsFor(cfg, ref) {
+  const c = isObj(cfg) ? cfg : {};
+  if (c.branches != null) {
+    // Patterns are read in order and the last one that matches decides; `!` excludes.
+    let on = false;
+    for (const pat of asArray(c.branches).map(String)) {
+      const neg = pat.startsWith('!');
+      if (ghGlob(neg ? pat.slice(1) : pat).test(ref)) on = !neg;
+    }
+    return on;
+  }
+  if (c['branches-ignore'] != null) return !asArray(c['branches-ignore']).map(String).some((pat) => ghGlob(pat).test(ref));
+  // Only `tags`/`tags-ignore` (no branch filter): a branch push does not start it. Anything else runs on every branch.
+  return !(c.tags != null || c['tags-ignore'] != null);
+}
+// Sample version-tag request branches (release-tag.yml: release/tag/<tag>/<sha>, tag modules/<name>/vX.Y.Z or tools/<family>/vX.Y.Z).
+const TAG_SAMPLE_SHA = '0123456789abcdef0fedcba9876543210a1b2c3d';
+const TAG_REQUEST_SAMPLES = ['release/tag/x', `release/tag/x/${'0'.repeat(40)}`, `release/tag/modules/x/v1.0.0/${TAG_SAMPLE_SHA}`,
+  `release/tag/tools/x/v1.0.0/${TAG_SAMPLE_SHA}`];
+// The floor under the samples (review of PR 187): a positive pattern that starts with `release/tag/` names version-tag
+// requests whatever the samples miss (`release/tag/tools/**`, `release/tag/*/[1-9a-f]*`), as the check before it did.
+// A `workflow_run` that names the release-tag workflow (`name: release-tag` in the template), `"*"` or a pattern covering it
+// (case aside), or no workflow at all, runs after every version-tag request (coordinator decision, P-8, after PR 187's review).
+// Its file names count too. A null-like or empty name is no name. YAML the reader does not resolve (an anchor, alias, merge
+// key or tag anywhere in the file, or a backslash escape in a name) fails closed (review of PR 189).
+const RELEASE_TAG_NAMES = ['release-tag', 'release-tag.yml', '.github/workflows/release-tag.yml'];
+/** The raw text of the top-level `on:` section (its line and every line up to the next column-0 key): the reader drops a
+ * backslash, and `workflows` may be written inline (`on: { workflow_run: { workflows: [...] } }`); no run body is in it. */
+function onRaw(text) {
+  const lines = lf(String(text)).split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^["']?(on|true)["']?\s*:/.test(lines[i])) continue;
+    out.push(lines[i]);
+    for (let j = i + 1; j < lines.length && !/^[^\s#]/.test(lines[j]); j++) out.push(lines[j]);
+  }
+  return out.join('\n');
+}
+function workflowRunAfterReleaseTag(cfg, text) {
+  if (hasYamlIndirection(text) || onRaw(text).includes('\\')) return true;
+  const names = asArray(isObj(cfg) ? cfg.workflows : null).map((n) => (n == null ? '' : String(n).trim())).filter((n) => !/^(~|null|Null|NULL)?$/.test(n));
+  if (!names.length) return true;
+  return names.some((n) => { try { const re = new RegExp(ghGlob(n.toLowerCase()).source, 'i'); return RELEASE_TAG_NAMES.some((t) => re.test(t)); } catch { return true; } });
+}
+const runsOnTagRequest = (cfg) => TAG_REQUEST_SAMPLES.some((ref) => pushRunsFor(cfg, ref))
+  || (isObj(cfg) && asArray(cfg.branches).map(String).some((pat) => pat.startsWith('release/tag/')));
+
+// The image build is the template `image-build.yml`'s alone (coordinator decision after PR 186's review): another
+// workflow that calls an `image-build.yml` reusable workflow, or carries its build job's steps (`release_gate.py
+// image-build-check`, or a `run` step equal to one of the template build job's), fails CI-01. The backstop for anything this
+// misses is platform's `image-check` in the release and the push role's trust (README).
+const IMAGE_BUILD_CALL = /(^|\/)\.github\/workflows\/image-build\.ya?ml(@|$)/;
+let imageBuildSteps;
+function imageBuildRunSteps() {
+  if (!imageBuildSteps) {
+    // Every accepted image-build text's `run` steps (v1.12.0 and v1.11.0).
+    imageBuildSteps = TEXT_WORKFLOWS['.github/workflows/image-build.yml'].texts.flatMap((t) => {
+      const wf = parseYaml(lf(textWorkflowText(t.template)));
+      return Object.values(wf.jobs || {}).flatMap((j) => asArray(isObj(j) ? j.steps : [])).filter((s) => isObj(s) && s.run != null);
+    });
+  }
+  return imageBuildSteps;
+}
+/** CI-01 messages for jobs of `wf` that call or carry the image build. */
+function imageBuildCarriers(wf) {
+  const out = [];
+  for (const [id, job] of Object.entries(isObj(wf) && isObj(wf.jobs) ? wf.jobs : {})) {
+    if (!isObj(job)) continue;
+    if (job.uses != null && IMAGE_BUILD_CALL.test(String(job.uses))) {
+      out.push(`job ${id} calls ${job.uses}: the image build runs only as the platform image-build template, dispatched on its own (tools/pipeline v1.11.0 and later); no workflow may call it`);
+      continue;
+    }
+    const steps = asArray(job.steps);
+    // The `run` body alone (whitespace collapsed), whatever keys sit beside it (`shell:`, `env:`), and the gate call with
+    // shell quoting removed (`"image-build"-check`) (review of PR 187).
+    const body = (s) => String(s.run).replace(/\s+/g, ' ').trim();
+    const k = steps.findIndex((s) => isObj(s) && s.run != null && (/\bimage-build-check\b/.test(String(s.run).replace(/["'\\]/g, ''))
+      || imageBuildRunSteps().some((t) => body(t) === body(s))));
+    if (k >= 0) out.push(`job ${id} carries the image build (step ${k + 1}${steps[k].name ? ` (${steps[k].name})` : ''} is the platform image-build template's); only .github/workflows/image-build.yml at the template text may hold it`);
+  }
+  return out;
+}
 const templateCache = {};
 // v1.4.0 and v1.5.0 (which pass CI-01, see above) have the v1.6.1 apply step without its `&& steps.promote.outputs.strict_no_op != 'true'`
 // clause (they have no 'Promote-only check' step to set it). Derived from the matched text, so only a text that holds the clause allows it.
@@ -631,15 +1058,20 @@ function templates(variant = 'current') {
   const read = (f) => parseYaml(lf(fs.readFileSync(path.join(TEMPLATE_DIR, f), 'utf8')));
   const pipe = read(TEMPLATE_VARIANTS[variant]);
   const suite = read(SUITE_VARIANTS[variant]);
-  const caller = read('terraform-release.yml');
+  const caller = read(CALLER_VARIANTS[variant] || 'terraform-release.yml');
   const release = asArray(jobsOf(pipe).release && jobsOf(pipe).release.steps);
   const guard = asArray(jobsOf(suite).guard && jobsOf(suite).guard.steps);
   const at = (steps, re) => steps.findIndex((s) => isObj(s) && re.test(String(s.run || '')));
   const T = {
-    release, guard, releaseJob: jobsOf(pipe).release, guardJob: jobsOf(suite).guard, callerJob: jobsOf(caller).release,
+    release, guard, releaseJob: jobsOf(pipe).release, guardJob: jobsOf(suite).guard, callerJob: jobsOf(caller).release, callerOn: triggers(caller),
+    pipeJobs: Object.keys(jobsOf(pipe)), callerJobs: Object.keys(jobsOf(caller)),
     // tools/pipeline v1.1.0 (FA-FR-78, FA-FR-80): the `settings`, `build` and `smoke` jobs, compared whole (T-519 RC-4), and
     // the release job's download, `build-check` and `publish` steps, which an adopting repo must carry unchanged.
-    whole: { settings: jobsOf(pipe).settings, build: jobsOf(pipe).build, smoke: jobsOf(pipe).smoke },
+    // v1.10.0 adds `watch`, `verdict`, `rollback`, `rollback-smoke` and `result` (the B-170 window chain): every pipeline job but
+    // `release` and the pull-request `plan` is template text, compared whole. For v1.1.0 to v1.7.0 that is settings, build, smoke.
+    whole: Object.fromEntries(Object.entries(jobsOf(pipe)).filter(([k]) => k !== 'release' && k !== 'plan')),
+    // v1.10.0's caller adds `window-next` and `tag` (workflow_dispatch window runs only): compared whole, like `whole`.
+    callerWhole: Object.fromEntries(Object.entries(jobsOf(caller)).filter(([k, j]) => k !== 'cleanup' && isObj(j) && !j.uses)),
     tail: {
       download: release.find((s) => isObj(s) && /^actions\/download-artifact@/.test(String(s.uses || ''))),
       buildCheck: release.find((s) => isObj(s) && /release_gate\.py\s+build-check\b/.test(String(s.run || ''))),
@@ -657,6 +1089,8 @@ function templates(variant = 'current') {
     // The apply step (CI-01 finds it by body, not name): the one release step that runs a terraform apply.
     apply: release.find((s) => isObj(s) && TF_APPLY.test(String(s.run || ''))),
     owner: OWNER_STEP_NAMES.map((name) => release.find((s) => isObj(s) && s.name === name)).filter(Boolean),
+    // v1.10.0 on (a text with the window chain): the release job is compared whole (WINDOW_TEXT_STEPS above).
+    releaseWhole: release.some((s) => isObj(s) && WINDOW_TEXT_STEPS.has(s.name)),
   };
   templateCache[variant] = T;
   return T;
@@ -765,6 +1199,21 @@ function isRefCleanup(job, wf, kind = 'release', T = templates()) {
   return steps.length === rs.length && steps.every((s, i) => sameStep(s, rs[i])) && JSON.stringify(perms) === JSON.stringify(ref.permissions);
 }
 
+/** True when `job` is, whole, one of the platform template caller's own jobs of an accepted variant: the `cleanup` job, or
+ * v1.10.0's `window-next` and `tag`. They hold no AWS credential and apply nothing (branch deletes, a workflow dispatch, a
+ * git tag), so CI-03 does not count them as deploy jobs; a v1.10.0 caller names `terraform-release.yml` in a step's text,
+ * which would otherwise make every job of the caller a deploy job. */
+function isTemplateCallerJob(job, wf) {
+  if (!isObj(job) || job.uses) return false;
+  for (const variant of Object.keys(TEMPLATE_VARIANTS)) {
+    let T;
+    try { T = templates(variant); } catch { return false; }
+    if (isRefCleanup(job, wf, 'release', T)) return true;
+    if (Object.values(T.callerWhole).some((ref) => !jobDiff(withoutRefusal(job), wf, ref))) return true;
+  }
+  return false;
+}
+
 /** CI-01 findings (messages) for a `push` on request branches; [] when the workflow carries the gates. */
 function requestPushFindings(wf, cfg, branches, wfAt, slug) {
   let best;
@@ -787,6 +1236,17 @@ function requestPushFindingsFor(T, wf, cfg, branches, wfAt, slug) {
   const suite = branches.some((b) => SUITE_BRANCH.test(b));
   if (suite && envs.length) return ['one workflow takes both `release/*` and `test/dev/*` pushes (the release and the dev integration suite are separate workflows)'];
   const out = [];
+  // v1.10.0 on (platform T-3457): the caller's `on:` is the template caller's exactly (the release-request push and the
+  // `window_run` workflow_dispatch). A window run is a dispatch; any other trigger would start the pipeline unchecked.
+  if (!suite && T.releaseWhole && Object.values(jobsOf(wf)).some((j) => isObj(j) && j.uses) && canonJson(triggers(wf)) !== canonJson(T.callerOn)) {
+    out.push(`the caller's \`on:\` ${canonJson(triggers(wf))} is not the platform template caller's ${canonJson(T.callerOn)} (from v1.10.0 the caller's triggers are the template's exactly; a window run is a workflow_dispatch, platform T-3457)`);
+  }
+  // v1.10.0 on: no job beside the template caller's. A job that runs only on the dispatch is no unit below (units are what
+  // the push reaches), yet in a window run it shares the run's artifacts and could upload over the gate result.
+  if (!suite && T.releaseWhole && Object.values(jobsOf(wf)).some((j) => isObj(j) && j.uses)) {
+    const extra = Object.keys(jobsOf(wf)).filter((k) => !T.callerJobs.includes(k));
+    if (extra.length) out.push(`the caller has job(s) ${extra.join(', ')} that the platform template caller does not (from v1.10.0 its jobs are exactly ${T.callerJobs.join(', ')}; a job beside them shares a window run's artifacts, platform T-3457)`);
+  }
   // Every job this push reaches: the workflow's own, and those of the reusable workflow a job calls (the release caller).
   // A call this check cannot read, or a call nested inside the callee, is a finding: its gate cannot be checked.
   const units = [];
@@ -818,7 +1278,26 @@ function requestPushFindingsFor(T, wf, cfg, branches, wfAt, slug) {
     for (const u of units) {
       if (seen.has(u.wf) || !asArray(u.job.steps).some((s) => sameStep(s, T.release[T.gates.request]))) continue;
       seen.add(u.wf);
-      for (const k of Object.keys(T.whole)) if (!isObj(jobsOf(u.wf)[k])) out.push(`${u.file || 'the workflow'} has no \`${k}\` job (the template's ${k} job is part of the release pipeline, FA-FR-78, FA-FR-80)`);
+      // v1.10.0 on: no job beside the template's (a dispatch-only one is no unit, yet shares a window run's artifacts).
+      if (T.releaseWhole) {
+        const extra = Object.keys(jobsOf(u.wf)).filter((k) => !T.pipeJobs.includes(k));
+        if (extra.length) out.push(`${u.file || 'the workflow'} has job(s) ${extra.join(', ')} that the platform template pipeline does not (from v1.10.0 its jobs are exactly ${T.pipeJobs.join(', ')}; a job beside them shares a window run's artifacts, platform T-3457)`);
+      }
+      for (const k of Object.keys(T.whole)) {
+        const j = jobsOf(u.wf)[k];
+        if (!isObj(j)) { out.push(`${u.file || 'the workflow'} has no \`${k}\` job (the template's ${k} job is part of the release pipeline, FA-FR-78, FA-FR-80)`); continue; }
+        // A template job no push reaches (v1.10.0 `rollback`, workflow_dispatch only) is not a unit below: compare it whole here.
+        const why = !runsOnEvent(j, 'push') && jobDiff(withoutRefusal(j), u.wf, T.whole[k]);
+        if (why) out.push(`${u.file || 'the workflow'} job ${k}: is not the platform template's \`${k}\` job, compared whole (every key but name, each step's text, id, env, with and if:, the job permissions): ${why}`);
+      }
+    }
+    // The caller's own template jobs (v1.10.0 `window-next`, `tag`): present and equal to the template whole.
+    if (Object.values(jobsOf(wf)).some((j) => isObj(j) && j.uses)) {
+      for (const [k, ref] of Object.entries(T.callerWhole)) {
+        const j = jobsOf(wf)[k];
+        const why = isObj(j) ? jobDiff(withoutRefusal(j), wf, ref) : 'it is missing';
+        if (why) out.push(`job ${k}: is not the platform template caller's \`${k}\` job, compared whole (every key but name, each step's text, id, env, with and if:, the job permissions): ${why}`);
+      }
     }
   }
   const overrides = (u, ref) => { const b = jobOverrides(u.job, u.wf, ref); if (b.length) out.push(`${u.where}: sets ${b.join(', ')}, which differ from the platform template's job (they would change how the gate steps run)`); };
@@ -848,6 +1327,8 @@ function requestPushFindingsFor(T, wf, cfg, branches, wfAt, slug) {
   if (envs.includes('prod')) gates.push({ cmd: 'prod-evidence', t: T.gates.prodEvidence }, { cmd: 'compare', t: T.gates.compare });
   for (const u of units) {
     if (isRefCleanup(u.job, u.wf, 'release', T)) continue;
+    // The caller's own template jobs are checked whole above; a job of that name that is not the template text gets every check.
+    if (!u.file && u.id in T.callerWhole && !jobDiff(u.job, u.wf, T.callerWhole[u.id])) continue;
     // v1.1.0: the `settings`, `build` and `smoke` jobs are template text, accepted only when equal to it whole (T-519 RC-4).
     if (u.id in T.whole && isObj(T.whole[u.id])) {
       const why = jobDiff(u.job, u.wf, T.whole[u.id]);
@@ -857,6 +1338,11 @@ function requestPushFindingsFor(T, wf, cfg, branches, wfAt, slug) {
     const found = prefixFindings(u.where, asArray(u.job.steps), T.release, gates);
     out.push(...found);
     overrides(u, T.releaseJob);
+    // v1.10.0 on: the whole release job is the template's (WINDOW_TEXT_STEPS above), reported whatever the prefix found.
+    if (T.releaseWhole) {
+      const why = jobDiff(u.job, u.wf, T.releaseJob);
+      if (why) out.push(`${u.where}: is not the platform template's \`release\` job, compared whole from v1.10.0 (every key but name, the outputs and permissions included, and exactly the template's steps in order, none added, dropped, moved or changed but the names, after the one leading A11.2 event-refusal step the check allows; the window verdict, the rollback and the next window run read this job, platform T-3457): ${why}`);
+    }
     if (!found.length) out.push(...releaseTailFindings(u, T, gates));
   }
   return out;
@@ -1063,22 +1549,32 @@ function exprRefs(body) {
 }
 
 /** The `${{ }}` bodies in `s`, reading single-quoted literals so a `}}` inside one does not end the expression. `bad` is set for an
- * expression that never closes or holds a double quote (not an expression form GitHub accepts; fail closed). */
+ * expression that never closes or holds a double quote outside a single-quoted literal (not an expression form GitHub accepts;
+ * fail closed). A double quote inside a literal is a character of that string: FL-51's runner label
+ * `fromJSON(vars.NONPROD_RUNNER_LABELS || '"ubuntu-24.04"')` falls back to a JSON string literal. `exprRefs` drops literals
+ * before it reads contexts, so nothing in one is read as a reference. */
 function exprBodies(s) {
   const out = []; let bad = false; let i = 0;
   while ((i = s.indexOf('${{', i)) >= 0) {
-    let j = i + 3; let q = false; let end = -1;
-    for (; j < s.length; j++) {
-      const c = s[j];
-      if (c === "'") q = !q;
-      else if (!q && c === '}' && s[j + 1] === '}') { end = j; break; }
-    }
-    if (end < 0) { out.push(s.slice(i + 3)); bad = true; break; }
-    const body = s.slice(i + 3, end);
-    if (body.includes('"')) bad = true;
-    out.push(body); i = end + 2;
+    const e = exprAt(s, i);
+    out.push(e.body);
+    if (e.end < 0) { bad = true; break; }
+    if (e.dq) bad = true;
+    i = e.end + 2;
   }
   return { bodies: out, bad };
+}
+
+/** The expression that opens at `s[i]` (`${{`): {body, end (index of its `}}`, -1 when it never closes), dq}. */
+function exprAt(s, i) {
+  let q = false; let dq = false;
+  for (let j = i + 3; j < s.length; j++) {
+    const c = s[j];
+    if (c === "'") q = !q;
+    else if (!q && c === '"') dq = true;
+    else if (!q && c === '}' && s[j + 1] === '}') return { body: s.slice(i + 3, j), end: j, dq };
+  }
+  return { body: s.slice(i + 3), end: -1, dq };
 }
 
 /** Every string in `v` with its path of keys (arrays by index). */
@@ -1178,13 +1674,36 @@ function codeOriginProblems(u, raw = () => null) {
   return out;
 }
 
-/** Secrets other than the job token in a job's text (`secrets.X`, X not GITHUB_TOKEN). */
-const usesSecrets = (job) => [...JSON.stringify(job || {}).matchAll(/\bsecrets\s*\.\s*([A-Za-z_][A-Za-z0-9_-]*)/g)].some((m) => m[1] !== 'GITHUB_TOKEN');
+/** The secrets a text names, in every spelling GitHub evaluates: `secrets.X`, `secrets['X']`, `secrets["X"]` (also with the double
+ * quotes JSON-escaped, as in a job's JSON text) give X as spelled; a computed index (`secrets[matrix.k]`) or the whole context
+ * inside an expression (`toJSON(secrets)`, a bare `secrets`, the object filter `secrets.*`) gives `*`. The named forms count anywhere in the text, any case
+ * (as `usesSecrets` always read `secrets.X`); the whole context and a computed index are read from the expressions only, through
+ * `secretsRefs` (the reader `secretsInExpressions` uses), since GitHub resolves the context only inside `${{ }}`: a prose `secrets`,
+ * a `'secrets'` literal or a shell or jq index outside an expression (`jq '.secrets[].name'`) names nothing. */
+function secretNames(text) {
+  const s = String(text);
+  const out = new Set();
+  for (const m of s.matchAll(/\bsecrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_-]*)|\[\s*(?:'([^']*)'|\\?"([^"\\]*)\\?")\s*\])/gi)) out.add(m[1] ?? m[2] ?? m[3]);
+  // Any `secrets` ref that is not one named secret (bare `secrets`, the object filter `secrets.*`, a computed index) is the whole context.
+  for (let i = 0; (i = s.indexOf('${{', i)) >= 0; i += 3) {
+    if (secretsRefs(exprAt(s, i).body).some((r) => !/^secrets(?:\.[a-z_][\w-]*|\[(?:''|\\?"[^"\\]*\\?")\])$/.test(r))) out.add('*');
+  }
+  return out;
+}
+
+/** The `secrets` references among an expression body's contexts (lower case, literals dropped): `secrets`, `secrets.x`, `secrets['']`. */
+const secretsRefs = (body) => exprRefs(body).filter((r) => /^secrets\b/.test(r));
+
+/** Secrets other than the job token in a job, in any spelling (`secretNames`; only the exact name GITHUB_TOKEN is the token). Read
+ * from the job's JSON text (keys included, as before) and from each string value as written: JSON turns a newline into `\n`, whose
+ * `n` would hide a `secrets` that starts a line of a multi-line expression. */
+const usesSecrets = (job) => [JSON.stringify(job || {}), ...[...strings(job || {})].map(([v]) => v)]
+  .some((t) => [...secretNames(t)].some((n) => n !== 'GITHUB_TOKEN'));
 const effPerms = (job, wf) => (job && job.permissions != null ? job.permissions : wf && wf.permissions);
 const grantsToken = (p) => p === 'write-all' || (isObj(p) && String(p['id-token'] || '') === 'write');
 
 // ---- Gated run-request branches (platform relay R-platform-20261116-4; spec pl1-fleet-agent-access 1.26.4 section 12.74.10;
-// reference tools/request-gate/v1.0.0, platform commit 464eb295)
+// reference tools/request-gate/v1.0.0, platform commit 464eb295; v1.1.0, platform commit f049c806, also accepted)
 // A `run/<workflow>/*/*` push (the spec's filter) must run platform's `request-gate` local action first, and nothing on the path may
 // name an Environment or a secret (rules 1 and 8). Two forms only, both compared with the tag's own example text in
 // lib/platform-templates/: the direct form (one file; its jobs hold no credential) and the credentialed form (a caller of one job
@@ -1192,11 +1711,22 @@ const grantsToken = (p) => p === 'write-all' || (isObj(p) && String(p['id-token'
 // Environment-gated `run/<workflow>/**` form above is unchanged. Not checked: rule 10's per-environment concurrency group and the
 // adopter's role trust (rules 3 and 9), which are not in the files this check reads (availability and IAM, not the gate).
 const GATED_BRANCH = /^run\/([A-Za-z0-9._-]+)\/\*\/\*$/;
-const REQUEST_GATE_TAG = 'tools/request-gate/v1.0.0';
-const GATE_ACTIONS = {
-  '.github/actions/request-gate/action.yml': 'request-gate/action.yml',
-  '.github/actions/request-gate/request_gate.py': 'request-gate/request_gate.py',
-  '.github/actions/request-cleanup/action.yml': 'request-cleanup/action.yml',
+// The action files each accepted tag ships, newest first. A repo's three files must all be ONE tag's (the vendor command copies
+// them together). v1.1.0 (T-4628, T-4629, PR 902; tag object dce8ea05 -> f049c806; platform request
+// docs/requests/tools-pipeline-v1.25.0-ci01-request.md) makes the cleanup fail closed: `request_gate.py` (blob 177e8583) and
+// `request-cleanup/action.yml` (blob 10427baa) changed; `request-gate/action.yml` and the example workflows are v1.0.0's. v1.0.0
+// stays accepted while repos still vendor it.
+const REQUEST_GATE_TAGS = {
+  'tools/request-gate/v1.1.0': {
+    '.github/actions/request-gate/action.yml': 'request-gate/action.yml',
+    '.github/actions/request-gate/request_gate.py': 'request-gate/request_gate.v1.1.0.py',
+    '.github/actions/request-cleanup/action.yml': 'request-cleanup/action.v1.1.0.yml',
+  },
+  'tools/request-gate/v1.0.0': {
+    '.github/actions/request-gate/action.yml': 'request-gate/action.yml',
+    '.github/actions/request-gate/request_gate.py': 'request-gate/request_gate.py',
+    '.github/actions/request-cleanup/action.yml': 'request-cleanup/action.yml',
+  },
 };
 const GATE_USES = './.github/actions/request-gate';
 const CLEANUP_USES = './.github/actions/request-cleanup';
@@ -1208,7 +1738,7 @@ function gateReference() {
   const call = y('request-workflow-call.example.yml');
   gateRef = {
     gate: gated.gate, cleanup: gated.cleanup, callerPerms: jobsOf(call).call.permissions, concurrency: call.concurrency,
-    files: Object.fromEntries(Object.entries(GATE_ACTIONS).map(([dest, f]) => [dest, lf(fs.readFileSync(path.join(TEMPLATE_DIR, f), 'utf8'))])),
+    fileSets: Object.entries(REQUEST_GATE_TAGS).map(([tag, set]) => ({ tag, files: Object.fromEntries(Object.entries(set).map(([dest, f]) => [dest, lf(fs.readFileSync(path.join(TEMPLATE_DIR, f), 'utf8'))])) })),
   };
   return gateRef;
 }
@@ -1271,13 +1801,31 @@ function strictYamlProblems(raw) {
 }
 
 /** Every `secrets` context named in an expression of `raw`, in any spelling (`secrets.X`, `secrets['X']`, `toJSON(secrets)`), or an
- * expression this check cannot read. Comments count: a commented `${{ secrets }}` is refused too (fail closed). */
-function secretsInExpressions(raw) {
+ * expression this check cannot read. Comments count: a commented `${{ secrets }}` is refused too (fail closed). The text is raw
+ * YAML, so a quote in a comment or another scalar (`# ${{ '`) would open a literal that runs on across lines and hide a later
+ * expression inside it: every `${{` is therefore read as an expression of its own, wherever it stands (one inside another's
+ * literal included, fail closed), on top of the left-to-right reading that sets `bad`. `decoded` are the file's parsed string
+ * values, read the same way. */
+function secretsInExpressions(raw, decoded = []) {
   const out = [];
-  const { bodies, bad } = exprBodies(String(raw));
+  const { bad } = exprBodies(String(raw));
   if (bad) out.push('an expression this check cannot read (unterminated, or a double quote inside `${{ }}`)');
-  for (const b of bodies) if (exprRefs(b).some((r) => /^secrets\b/.test(r))) { out.push(`the \`secrets\` context in \`\${{ ${b.trim().slice(0, 40)} }}\``); break; }
+  // The raw text also sees comments; the decoded scalars are what GitHub evaluates (`''` in a single-quoted scalar is one quote,
+  // which the raw text reads as an empty literal). Both are read; either naming the context is a finding.
+  for (const s of [String(raw), ...decoded.map(String)]) {
+    const b = secretsExprIn(s);
+    if (b != null) { out.push(`the \`secrets\` context in \`\${{ ${b.trim().slice(0, 40)} }}\``); break; }
+  }
   return out;
+}
+
+/** The body of the first expression in `s` that names the `secrets` context, reading every `${{` as its own start; null if none. */
+function secretsExprIn(s) {
+  for (let i = 0; (i = s.indexOf('${{', i)) >= 0; i += 3) {
+    const b = exprAt(s, i).body;
+    if (secretsRefs(b).length) return b;
+  }
+  return null;
 }
 
 const runsStep = (job, uses) => asArray(job && job.steps).some((s) => isObj(s) && s.uses === uses);
@@ -1285,16 +1833,23 @@ const reachesJob = (jobs, id, target, seen = new Set()) => asArray(jobs[id] && j
   .some((n) => n === target || (!seen.has(n) && seen.add(n) && isObj(jobs[n]) && reachesJob(jobs, n, target, seen)));
 const WORDS = (v, max) => typeof v === 'string' && /^[A-Za-z0-9._[\]-]+( [A-Za-z0-9._[\]-]+)*$/.test(v) && v.split(' ').length <= max;
 
-/** Findings for the action files the gate steps run: each must equal the tag's text (line endings aside, as for every file read here). */
+/** Findings for the action files the gate steps run: all of them must equal one accepted tag's texts (line endings aside, as for
+ * every file read here). With no tag matching, the findings against the closest tag (fewest; the newest on a tie). */
 function gateActionFindings(raw, rawText) {
-  const out = [];
-  for (const [dest, want] of Object.entries(gateReference().files)) {
-    const got = raw(dest);
-    if (got == null) out.push(`\`${dest}\` is missing (the gate runs the local action; it must be the ${REQUEST_GATE_TAG} file)`);
-    else if (asciiProblems(dest, rawText(dest)).length) out.push(...asciiProblems(dest, rawText(dest)));
-    else if (lf(got) !== want) out.push(`\`${dest}\` is not the ${REQUEST_GATE_TAG} file (compared byte for byte; re-vendor it, never edit it)`);
+  const tags = Object.keys(REQUEST_GATE_TAGS);
+  let best;
+  for (const { tag, files } of gateReference().fileSets) {
+    const out = [];
+    for (const [dest, want] of Object.entries(files)) {
+      const got = raw(dest);
+      if (got == null) out.push(`\`${dest}\` is missing (the gate runs the local action; it must be the ${tag} file)`);
+      else if (asciiProblems(dest, rawText(dest)).length) out.push(...asciiProblems(dest, rawText(dest)));
+      else if (lf(got) !== want) out.push(`\`${dest}\` is not the ${tag} file (compared byte for byte; re-vendor it, never edit it; the three action files are one accepted tag's: ${tags.join(' or ')})`);
+    }
+    if (!out.length) return out;
+    if (!best || out.length < best.length) best = out;
   }
-  return out;
+  return best;
 }
 
 /** Findings common to both forms for one workflow file: no Environment, no secret (12.74.10 rules 1 and 8). */
@@ -1308,7 +1863,7 @@ function gateNoSecretFindings(where, wf, raw) {
   const wc = triggers(wf).workflow_call;
   if (isObj(wc) && wc.secrets != null) out.push(`${where} declares \`workflow_call\` secrets (12.74.10 rule 2)`);
   if (/\bsecrets\s*[.[]/i.test(JSON.stringify(wf))) out.push(`${where} references \`secrets.\` (no job on a \`run/**\` path may, 12.74.10 rule 1)`);
-  for (const w of secretsInExpressions(raw)) out.push(`${where} names ${w} (no job on a \`run/**\` path may use the secrets context in any form, 12.74.10 rule 1)`);
+  for (const w of secretsInExpressions(raw, [...strings(wf)].map(([v]) => v))) out.push(`${where} names ${w} (no job on a \`run/**\` path may use the secrets context in any form, 12.74.10 rule 1)`);
   return out;
 }
 
@@ -1606,8 +2161,40 @@ function checkWorkflows(source, { slug = null } = {}) {
     F['CI-01'].applicable = true;
     const events = Object.keys(trig);
     if (!events.length) { unreadable('no `on:` triggers found'); continue; }
+    // A workflow that carries the platform release pipeline (calls it, or holds its request gate or window steps) is checked
+    // by the release-request rule below only through its release-request `push`. Without one, any trigger that can start it
+    // (a workflow_dispatch, a schedule, another push) would run the pipeline with no CI-01 check at all; a window run is a
+    // dispatch (platform T-3457). Only `workflow_call`, and `pull_request` on the file that holds the pipeline (its plan job),
+// start it without that push. Calls are followed at any depth (`carriesPipeline`).
+    const carries = carriesPipeline(wf, wfAt, slug);
+    const releasePush = isObj(trig.push) && asArray(trig.push.branches).map(String).some((br) => /^release\//.test(br));
+    if (carries && !releasePush) {
+      // `pull_request` starts only the pipeline's own plan job; a caller started by it is not the template's.
+      // A `push` on `run/**` or `test/**` request branches only is checked in full by its own request rule below.
+      const requestPush = (e) => e === 'push' && isObj(trig.push) && asArray(trig.push.branches).length
+        && asArray(trig.push.branches).map(String).every((br) => /^(run|test)\//.test(br));
+      const starts = events.filter((e) => e !== 'workflow_call' && !(e === 'pull_request' && holdsPipelineSteps(wf)) && !requestPush(e));
+      // The one exception: platform's management caller, a `workflow_dispatch` at its template text and path (MGMT_CALLER_FILE).
+      const mgmtOk = file === MGMT_CALLER_FILE && starts.length === 1 && starts[0] === 'workflow_dispatch'
+        && schedulerDiff(source.readRaw ? source.readRaw(file) : text, slug, MGMT_CALLER_TEMPLATE) === null;
+      if (mgmtOk) F['CI-01'].ok.push(`${file}: the platform management caller at the template text (workflow_dispatch; tools/pipeline v1.26.0 and v1.26.1)`);
+      else if (starts.length) add('CI-01', 'fail', `${file}: ${carries}, but starts on ${starts.join(', ')} with no release-request \`push\` (\`release/<env>/*\`), so CI-01 cannot check what it runs; a caller of the pipeline has the template caller's \`on:\` (from v1.10.0 the push and the \`window_run\` dispatch; a window run is a dispatch, platform T-3457)`, { noWaive: true });
+    }
     let gating;
-    for (const ev of events) {
+    let schedulerOk = false;
+    // The image-build and release-tag workflows (v1.11.0 on): an accepted template text at their path, nothing else (TEXT_WORKFLOWS).
+    const tw = TEXT_WORKFLOWS[file];
+    const twElsewhere = tw ? null : textWorkflowPathOf(text);
+    let textOk = false;
+    if (tw) {
+      const m = textWorkflowMatch(tw, source.readRaw ? source.readRaw(file) : text);
+      const newer = m.text && m.text.untilPipeline ? pipelineFrom(m.text.untilPipeline, files, (f) => source.read(f), wfAt, (f) => (source.files.includes(f) && source.readBytes ? source.readBytes(f) : null)) : null;
+      if (newer) add('CI-01', 'fail', `${file}: is ${m.text.tags}'s ${tw.name} text, but this repo's pipeline is tools/pipeline ${m.text.untilPipeline} or later (${newer}), which requires ${tw.texts[0].tags}'s \`templates/workflows/${tw.name}.yml\`: platform T-3736 (MEDIUM): at ${m.text.tags} a tag named \`origin/main\` passes its "commit is on main" check, the only one in dev and staging. Copy ${tw.texts[0].tags}'s text byte for byte; no waiver covers it`, { noWaive: true });
+      else if (m.text) { textOk = true; F['CI-01'].ok.push(`${file}: the platform ${tw.name} template at its text (tools/pipeline ${m.text.tags})`); }
+      else add('CI-01', 'fail', `${file}: is not the platform ${tw.name} template (\`templates/workflows/${tw.name}.yml\` at tools/pipeline ${tw.texts.map((t) => t.tags).join(' or ')}): ${m.why}. Copy it byte for byte; no waiver covers it`, { noWaive: true });
+    } else if (twElsewhere) add('CI-01', 'fail', `${file}: is the platform ${TEXT_WORKFLOWS[twElsewhere].name} template, which is accepted only as ${twElsewhere}`, { noWaive: true });
+    else for (const msg of imageBuildCarriers(wf)) add('CI-01', 'fail', `${file}: ${msg}`, { noWaive: true });
+    for (const ev of (tw || twElsewhere ? [] : events)) {
       const cfg = isObj(trig[ev]) ? trig[ev] : {};
       if (ev === 'workflow_dispatch' || ev === 'workflow_call') continue;
       if (ev === 'pull_request_target') {
@@ -1623,7 +2210,12 @@ function checkWorkflows(source, { slug = null } = {}) {
       } else if (ev === 'push') {
         const branches = asArray(cfg.branches).map(String);
         const planOnly = branches.length && branches.every((br) => /^plan\//.test(br));
-        if (branches.some((br) => /^(release|test)\//.test(br))) {
+        // GitHub's own matching, against sample release/tag/<tag>/<sha> branches: a wider filter (`**`, `rel*/tag/**`, only
+        // `paths`, `branches-ignore`) starts the workflow on a version-tag request too.
+        if (runsOnTagRequest(trig[ev])) add('CI-01', 'fail', `${file}: \`push\` runs on release/tag/** branches (GitHub matches its filter to release/tag/<tag>/<sha>), which is accepted only in ${Object.keys(TEXT_WORKFLOWS).find((f) => /release-tag/.test(f))}, at the platform release-tag template text (tools/pipeline v1.11.0; it cuts version tags)`, { noWaive: true });
+        if (branches.some((br) => /^release\/tag\//.test(br))) {
+          // Reported above; not a release request.
+        } else if (branches.some((br) => /^(release|test)\//.test(br))) {
           // A release-request or dev-suite push (FL-19 B, FL-20 B): allowed only with the template's gates in the job.
           const msgs = requestPushFindings(wf, cfg, branches, wfAt, slug);
           for (const msg of msgs) add('CI-01', 'fail', `${file}: ${msg}`);
@@ -1642,15 +2234,28 @@ function checkWorkflows(source, { slug = null } = {}) {
         }
         else if (cfg.tags && !cfg.branches && !cfg['branches-ignore']) add('CI-01', 'warn', `${file}: tag-push trigger (tag pushes need an owner decision, CI-13)`);
         else add('CI-01', 'fail', `${file}: unfiltered \`push\` trigger`);
-      } else if (ev === 'schedule') add('CI-01', 'fail', `${file}: \`schedule\` trigger`);
+      } else if (ev === 'create') {
+        add('CI-01', 'fail', `${file}: \`create\` trigger (it runs for every new branch or tag, release/tag/** version-tag requests included, which are accepted only in .github/workflows/release-tag.yml)`, { noWaive: true });
+      } else if (ev === 'schedule') {
+        // The one exception: the platform release-window scheduler, at its template text and path (SCHEDULER_FILE).
+        // The raw text: `read` normalizes line endings, and a CRLF scheduler can never pass platform's exact-blob compare.
+        const raw = source.readRaw ? source.readRaw(file) : text;
+        const why = file === SCHEDULER_FILE ? schedulerDiff(raw, slug) : (schedulerDiff(text, slug) === null ? 'wrong-path' : 'other');
+        if (why === null) { schedulerOk = true; continue; }
+        if (file === SCHEDULER_FILE) add('CI-01', 'fail', `${file}: \`schedule\` trigger, and the file is not the platform release-window scheduler template (tools/pipeline v1.10.0 \`templates/workflows/release-window.yml\`, \`__REPOSITORY__\` replaced): ${why}. Copy it byte for byte; it is the only scheduled workflow CI-01 accepts`, { noWaive: true });
+        else if (why === 'wrong-path') add('CI-01', 'fail', `${file}: \`schedule\` trigger; the release-window scheduler template is accepted only as ${SCHEDULER_FILE} (platform "Window check" rule 2 reads that path)`);
+        else add('CI-01', 'fail', `${file}: \`schedule\` trigger`);
+      }
       else if (PR_REACHABLE.has(ev)) {
+        if (ev === 'workflow_run' && workflowRunAfterReleaseTag(trig[ev], text)) add('CI-01', 'fail', `${file}: \`workflow_run\` names the release-tag workflow (or \`"*"\`, or none, or hides its names behind YAML this check does not resolve), so it runs after every release/tag version-tag request, which is accepted only in .github/workflows/release-tag.yml at the platform release-tag template text (tools/pipeline v1.11.0)`, { noWaive: true });
         // These run with the base repo's secrets on input a PR can shape (a PR run's artifacts, a comment, a review).
         const routes = secretRoutes(wf, text);
         if (routes.length) add('CI-01', 'fail', `${file}: \`${ev}\` trigger (reachable from a pull request) and it ${routes.join('; ')}`);
         else add('CI-01', 'warn', `${file}: \`${ev}\` trigger is outside CI-01's list`);
       } else add('CI-01', 'warn', `${file}: \`${ev}\` trigger is outside CI-01's list`);
     }
-    if (events.length && !F['CI-01'].findings.some((f) => f.file === file)) F['CI-01'].ok.push(`${file}: ${events.join(', ')}`);
+    // The accepted scheduler is reported without its path: TC-PL4-3376-01 pins that no CI-01 line names it once it is accepted.
+    if (events.length && !textOk && !F['CI-01'].findings.some((f) => f.file === file)) F['CI-01'].ok.push(schedulerOk ? 'the platform release-window scheduler at the template text (schedule)' : `${file}: ${events.join(', ')}`);
 
     // CI-02
     const jobIds = Object.keys(jobs);
@@ -1669,7 +2274,7 @@ function checkWorkflows(source, { slug = null } = {}) {
         else F['CI-03'].ok.push(`${file}: workflow concurrency ${isObj(wfc) ? wfc.group : wfc}`);
       } else {
         // Job-level: only the jobs that deploy need it; test, e2e, verify and smoke jobs may cancel in progress.
-        const deployers = deployingJobs(jobs);
+        const deployers = deployingJobs(jobs).filter((id) => !isTemplateCallerJob(jobs[id], wf));
         // A reusable workflow's deploy job may take its concurrency from the job that calls it (the release caller).
         const callers = 'workflow_call' in trig ? callerConcurrency(file) : [];
         const viaCaller = callers.length > 0 && callers.every((c) => c.concurrency); // a cancelling one is reported below
@@ -1709,7 +2314,8 @@ function checkWorkflows(source, { slug = null } = {}) {
 
     // AWS-02
     const envKeys = (e) => (isObj(e) ? Object.entries(e) : []);
-    const secretKeyEnv = (e) => envKeys(e).filter(([k, v]) => /^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN)$/.test(k) && /secrets\./.test(String(v)));
+    // A secret in any spelling (`secretNames`, the job token included); the bare `secrets.` substring test is kept as it was.
+    const secretKeyEnv = (e) => envKeys(e).filter(([k, v]) => /^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN)$/.test(k) && (/secrets\./.test(String(v)) || secretNames(v).size > 0));
     for (const [k] of secretKeyEnv(wf.env)) { F['AWS-02'].applicable = true; add('AWS-02', 'fail', `${file}: workflow env ${k} from a secret`); }
     for (const id of jobIds) {
       const job = jobs[id];
@@ -1733,7 +2339,130 @@ function checkWorkflows(source, { slug = null } = {}) {
     if (!F['AWS-02'].applicable) F['AWS-02'].na = 'no workflow calls AWS';
     if (!F['CI-02'].applicable) F['CI-02'].na = 'no jobs';
   }
+  const migrateMsg = migrateRefusalFinding(source, files, wfAt);
+  if (migrateMsg) {
+    delete F['CI-01'].na;
+    F['CI-01'].applicable = true;
+    F['CI-01'].findings.push({ file: MIGRATE_PATH_VENDORED, level: 'fail', msg: migrateMsg, waived: null });
+  }
+  const windowMsg = windowUnbuiltFinding(source);
+  if (windowMsg) {
+    delete F['CI-01'].na;
+    F['CI-01'].applicable = true;
+    F['CI-01'].findings.push({ file: PIPELINE_CONFIG, level: 'fail', msg: windowMsg, waived: null });
+  }
   return F;
+}
+
+const PIPELINE_CONFIG = '.github/pipeline-config.json';
+/** The ruled marker check (12.83.42 (B) 1): null when it holds, else why not. */
+function windowMarkerMissing(source) {
+  // The file's own bytes (a symlink is not the file, as in a git blob), decoded only to find ASCII lines.
+  const bytes = !source.files.includes(WINDOW_PIPELINE) ? null : source.readBytes ? source.readBytes(WINDOW_PIPELINE) : null;
+  if (bytes == null) return `${WINDOW_PIPELINE} is absent, or not a regular file`;
+  // Each line compared without its line ending: `\r\n`, `\n` or a lone `\r` (YAML reads each as a line break).
+  const lines = bytes.toString('utf8').split(/\r\n|\r|\n/).filter((l) => WINDOW_MARKER_LINE.test(l));
+  if (lines.length !== 1) return `${WINDOW_PIPELINE} has ${lines.length} lines matching the capability-line grammar (\`# tools/pipeline-capabilities: <tokens>\`), not exactly one`;
+  if (!lines[0].slice(lines[0].indexOf(': ') + 2).split(' ').includes(WINDOW_MARKER_TOKEN)) return `its capability line has no \`${WINDOW_MARKER_TOKEN}\``;
+  return null;
+}
+/** The ruled gate-hash check (12.83.42 (B) 2): null when it holds, else why not. */
+function windowGateMissing(source) {
+  const bytes = !source.files.includes(WINDOW_GATE) ? null : source.readBytes ? source.readBytes(WINDOW_GATE) : null;
+  if (bytes == null) return `${WINDOW_GATE} is absent, or not a regular file`;
+  const h = crypto.createHash('sha256').update(bytes).digest('hex');
+  return WINDOW_PREREQ_9_10_GATE_SHA256.includes(h) ? null : `the sha256 of ${WINDOW_GATE} (${h}) is not on WINDOW_PREREQ_9_10_GATE_SHA256`;
+}
+/** Why the repo's tools/pipeline is after MIGRATE_REFUSAL_AFTER, or null (fail closed; any one reason counts): its
+ * vendor.lock.json names a later `tools/pipeline/vX.Y.Z` (the parsed strings and the raw text, so an escape or a broken file
+ * still counts); its migrate.py sets `REFUSE_UNPARSED_ADDED` to anything but `False` (v1.12.0 ships False); its release_gate.py
+ * is on WINDOW_PREREQ_9_10_GATE_SHA256 and is not v1.12.0's; a workflow has a capability token v1.12.0 does not carry; or a
+ * workflow job equals, after the A11.2 refusal step, a pipeline job that first appears after v1.12.0. */
+function migrateRefusalTrigger(source, files, wfAt) {
+  const after = (v) => tagBefore(MIGRATE_REFUSAL_AFTER, v);
+  const has = (f) => source.files.includes(f);
+  if (has(VENDOR_LOCK)) {
+    const text = source.read(VENDOR_LOCK);
+    if (text != null) {
+      const tags = [...String(text).matchAll(/tools\\?\/pipeline\\?\/v(\d+\.\d+\.\d+)/g)].map((m) => `v${m[1]}`);
+      let o;
+      try { o = JSON.parse(text); } catch { o = undefined; }
+      // Iterative, one value at a time, so a deep or wide lock cannot overflow the stack; past 100,000 values the raw-text scan
+      // above stands alone.
+      const stack = [o];
+      for (let n = 0; stack.length && n < 100000; n++) {
+        const x = stack.pop();
+        if (typeof x === 'string') { const m = /^tools\/pipeline\/(v\d+\.\d+\.\d+)$/.exec(x); if (m) tags.push(m[1]); } else if (x && typeof x === 'object') { for (const v of Object.values(x)) { if (stack.length >= 100000) break; stack.push(v); } }
+      }
+      const late = tags.find(after);
+      if (late) return `${VENDOR_LOCK} names tools/pipeline/${late}`;
+    }
+  }
+  if (has(MIGRATE_PATH_VENDORED)) {
+    const t = source.read(MIGRATE_PATH_VENDORED);
+    for (const m of String(t == null ? '' : t).matchAll(/^[ \t]*REFUSE_UNPARSED_ADDED[ \t]*(?::[^=\n]*)?=(?!=)[ \t]*([^#\n]*)/gm)) {
+      if (m[1].trim() !== 'False') return `${MIGRATE_PATH_VENDORED} sets REFUSE_UNPARSED_ADDED = ${m[1].trim() || '(empty)'}`;
+    }
+  }
+  if (has(WINDOW_GATE) && source.readBytes) {
+    const b = source.readBytes(WINDOW_GATE);
+    const h = b == null ? null : crypto.createHash('sha256').update(b).digest('hex');
+    if (h && h !== WINDOW_GATE_V1120 && WINDOW_PREREQ_9_10_GATE_SHA256.includes(h)) return `${WINDOW_GATE} is a listed gate of a tag after v1.12.0`;
+  }
+  for (const f of files) {
+    const t = source.read(f);
+    for (const m of lf(String(t == null ? '' : t)).matchAll(/^# tools\/pipeline-capabilities:(.*)$/gm)) {
+      const extra = m[1].trim().split(/\s+/).filter((k) => k && k !== WINDOW_MARKER_TOKEN);
+      if (extra.length) return `${f} carries the capability token ${extra[0]}, which v1.12.0 does not`;
+    }
+  }
+  const [x, y, z] = semver(MIGRATE_REFUSAL_AFTER);
+  const refs = jobsFromTag(`v${x}.${y}.${z + 1}`);
+  for (const f of files) {
+    const wf = wfAt(f);
+    for (const [id, job] of Object.entries(jobsOf(wf))) {
+      const hit = refs.find((r) => jobDiff(withoutRefusal(job), wf, r.ref) === null);
+      if (hit) return `${f} job ${id} is ${hit.tag}'s \`${hit.id}\` job`;
+    }
+  }
+  return null;
+}
+/** CI-01's migrate.py refusal check (T-3763, D-830), or null. */
+function migrateRefusalFinding(source, files, wfAt) {
+  const why = migrateRefusalTrigger(source, files, wfAt);
+  if (!why) return null;
+  const head = `${MIGRATE_PATH_VENDORED}: this repo's tools/pipeline is after ${MIGRATE_REFUSAL_AFTER} (${why}), where migrate.py refuses an unparsed added migration (PL-147, \`REFUSE_UNPARSED_ADDED = True\`; platform T-3763, D-830)`;
+  const bytes = source.files.includes(MIGRATE_PATH_VENDORED) && source.readBytes ? source.readBytes(MIGRATE_PATH_VENDORED) : null;
+  if (bytes == null) return `${head}, but ${MIGRATE_PATH_VENDORED} is absent, or not a regular file. Copy the tag's migrate.py byte for byte; no waiver covers it`;
+  const h = crypto.createHash('sha256').update(bytes).digest('hex');
+  if (MIGRATE_REFUSAL_SHA256.includes(h)) return null;
+  return `${head}, but its sha256 (${h}) is not on MIGRATE_REFUSAL_SHA256. Copy the tag's migrate.py byte for byte; if it is already the tag's file, the tag's value may not be on the list yet (platform relays it in the tag's adoption relay and a reviewed claude PR adds it). No waiver covers it`;
+}
+/** CI-01's release-window stopgap for a repo (the source at the commit checked), or null. */
+function windowUnbuiltFinding(source) {
+  const text = source.files.includes(PIPELINE_CONFIG) ? source.read(PIPELINE_CONFIG) : null;
+  if (text == null) return null;
+  let o;
+  try { o = JSON.parse(text); } catch { o = undefined; }
+  let keys;
+  let unread = false;
+  if (isObj(o)) {
+    keys = [];
+    if (Object.prototype.hasOwnProperty.call(o, 'release_window') && o.release_window !== false && o.release_window !== null) keys.push('`release_window`');
+    if (o.verify_release === true) keys.push('`verify_release: true`');
+  } else {
+    // Not a JSON object: fail closed when it names either key.
+    keys = ['release_window', 'verify_release'].filter((k) => text.includes(k)).map((k) => `\`${k}\``);
+    unread = true;
+  }
+  if (!keys.length) return null;
+  const why = [['marker', windowMarkerMissing(source)], ['gate-sha256', windowGateMissing(source)]].filter(([, w]) => w);
+  if (!why.length) return null;
+  return `${PIPELINE_CONFIG}: ${unread ? 'is not a readable JSON object and names' : 'sets'} ${keys.join(' and ')}, but tools/pipeline v1.11.0's \`settings\` opens the release window `
+    + 'with no working verification (platform B-157: `verify_release: true` is only read as a flag) and no rollback (B-158: every rollback ends `rollback-failed`), '
+    + `and this repo does not show T-3720's items 9 and 10 as platform spec 12.83.42 rules (missing: ${why.map(([k]) => k).join(', ')}; ${why.map(([, w]) => w).join('; ')}). `
+    + `Re-vendor a tools/pipeline tag that carries \`${WINDOW_MARKER_TOKEN}\` (\`vendor.py vendor\`); if the repo already has one, that tag's release_gate.py value may not be on the list yet `
+    + "(it is added from platform's adoption relay by a reviewed claude PR). Or remove the key; no waiver covers it";
 }
 
 // ------------------------------------------------------------------ Terraform rules
@@ -1954,6 +2683,33 @@ const commandLines = (run) => String(run || '').replace(/\\\n/g, ' ').split('\n'
 /** `if: false` (or `${{ false }}`): the job or step never runs. Any other condition counts as running. */
 const neverRuns = (x) => /^(\$\{\{\s*)?false(\s*\}\})?$/.test(String(x.if ?? '').trim());
 
+/** Why `wf` carries the platform release pipeline, or null (claude PR 182). It carries it when a job of its own holds the
+ * pipeline's steps (the request gate `release_gate.py request`, or a step named like a release step of a template text with
+ * the window chain), when a job calls `terraform-pipeline.yml`, or when a job calls, at any depth, a workflow of this repo
+ * that does. A call into this repo (a `./` path, or this repo's slug at any ref) that cannot be read counts as carrying it:
+ * the check cannot rule the pipeline out, so it fails closed. A call into another repository is not followed. */
+const PIPELINE_STEP_NAMES = new Set(['Release gate', 'Release outcome (window run)', 'Record that the apply starts', 'Approval guard', 'Window check']);
+const holdsPipelineSteps = (w) => Object.values(jobsOf(w)).some((j) => isObj(j) && asArray(j.steps).some((s) => isObj(s)
+  && (/release_gate\.py\s+request\b/.test(String(s.run || '')) || PIPELINE_STEP_NAMES.has(String(s.name || '')))));
+const SAME_REPO_CALL = (uses, slug) => /^\.\//.test(String(uses || ''))
+  || (!!slug && String(uses || '').toLowerCase().startsWith(`${String(slug).toLowerCase()}/.github/workflows/`));
+function carriesPipeline(wf, wfAt, slug, seen = new Set()) {
+  if (holdsPipelineSteps(wf)) return 'it holds the platform release pipeline\'s steps';
+  for (const [id, j] of Object.entries(jobsOf(wf))) {
+    if (!isObj(j) || !j.uses) continue;
+    if (PLATFORM_PIPELINE.test(String(j.uses))) return `job ${id} calls the platform release pipeline (\`${j.uses}\`)`;
+    if (!SAME_REPO_CALL(j.uses, slug)) continue;
+    const callee = calledWorkflow(j.uses, slug);
+    const cwf = callee && wfAt && wfAt(callee);
+    if (!isObj(cwf)) return `job ${id} calls \`${j.uses}\`, a workflow of this repo the check cannot read (so it cannot rule out the platform release pipeline)`;
+    if (seen.has(callee)) continue;
+    seen.add(callee);
+    const why = carriesPipeline(cwf, wfAt, slug, seen);
+    if (why) return `job ${id} calls \`${callee}\`, which carries the platform release pipeline (${why})`;
+  }
+  return null;
+}
+
 /** The ids of a workflow's jobs that release: a step that can run holds a release step, or the job calls the platform pipeline. */
 function releaseJobs(wf) {
   return Object.entries(jobsOf(wf)).filter(([, job]) => isObj(job) && !neverRuns(job) && (job.uses
@@ -2080,8 +2836,8 @@ function main(argv = process.argv.slice(2)) {
 if (require.main === module) main();
 
 module.exports = {
-  RULES, parseYaml, stripComment, splitKey, parseFlow, stripHclComments, hclBlocks, hclAttrs, waiversIn, triggers,
+  RULES, parseYaml, stripComment, secretsInExpressions, secretNames, splitKey, parseFlow, stripHclComments, hclBlocks, hclAttrs, waiversIn, triggers,
   malformedWaivers, parseWaivers, WAIVABLE_KINDS, pathGatedJobs, isDeployWorkflow, deploysStagingOrProd, deployingJobs, secretRoutes, hostAllowed, checkWorkflows, checkTerraform, checkAllowlist, checkRelease, releaseJobs, runChecks, summarize,
   memSource, fsSource, openSource, gitRefSource, runsOnEvent, calledWorkflow, isRefCleanup, sameStep, templates,
-  TEMPLATE_VARIANTS, SUITE_VARIANTS, ACCEPTED_TEMPLATE_TAGS,
+  TEMPLATE_VARIANTS, SUITE_VARIANTS, CALLER_VARIANTS, ACCEPTED_TEMPLATE_TAGS, WINDOW_PREREQ_9_10_GATE_SHA256, MIGRATE_REFUSAL_AFTER, MIGRATE_REFUSAL_SHA256, WINDOW_GATE_V1120, jobsFromTag, isTemplateCallerJob,
 };

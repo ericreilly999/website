@@ -21,7 +21,7 @@ Four incidents made this convention necessary:
 
 3. **Never `Remove-Item` (or `rm`, `del`) an untracked file.** Untracked = unrecoverable. If you believe a file should be deleted as a "revert," use `git restore` (for tracked files) or `git clean -i` (interactive, for untracked) — never an unconditional delete. If unsure: don't delete, surface to PM instead.
 
-4. **Push your branch to remote before exiting.** Worktrees are cleaned up between dispatches. A commit that lives only in a worktree is lost the moment the worktree is removed. Always: `git push -u origin <branch>` as the last step before reporting back to PM, alone in its own Bash call after the commit (git-guard blocks a push chained after `add`, `commit`, `merge` or `pull`, `push_chained`).
+4. **Push your branch to remote before exiting.** Worktrees are cleaned up between dispatches. A commit that lives only in a worktree is lost the moment the worktree is removed. Always: `git push -u origin <branch>` as the last step before reporting back to PM. It may share a Bash call with the commit.
 
 5. **Stay under 5 levels of cumulative worktree depth on Windows.** Cumulative cwd length = repo path + `.claude/worktrees/` + agent dir name(s). If your repo lives at e.g. `C:\dev\gitrepos\<project>\` you have ~210 chars of headroom before MAX_PATH=260. One worktree level ~= 40 chars. Don't stack worktrees more than 4–5 deep. PM-side mitigation: prefer flat-sibling worktrees over nested ones; for very deep work, use the Docker-fallback pattern.
 
@@ -43,7 +43,7 @@ Four incidents made this convention necessary:
 1. **Audit the dispatch chain before spawning.** Count current cumulative cwd depth before spawning another worktree-isolated agent. If already past 4 levels: consolidate to flat siblings, OR fall back to the Docker pattern, OR sequence the work rather than parallelizing it.
 
 2. **Boilerplate every worktree dispatch.** Append to every `Agent isolation: worktree` prompt:
-   > "**Worktree discipline:** Verify `pwd` matches `git rev-parse --show-toplevel` before every Edit or Write. Never use absolute paths outside your worktree root. Never `Remove-Item` an untracked file. Push your branch to remote before exiting, in its own Bash call. See `agent-worktree-discipline.md`."
+   > "**Worktree discipline:** Verify `pwd` matches `git rev-parse --show-toplevel` before every Edit or Write. Never use absolute paths outside your worktree root. Never `Remove-Item` an untracked file. Push your branch to remote by name (`git push -u origin <branch>`) before exiting. See `agent-worktree-discipline.md`."
 
 3. **If the harness wedges mid-session, restart cleanly.** Don't try to re-route through new dispatches — the harness state has captured a stale cwd that new dispatches will inherit. Surface to the human, request a session restart. The wedge persists **even after removing `isolation: worktree`** from subsequent dispatches: the harness inherits the stale nested cwd regardless of the new dispatch's isolation setting. A clean session restart is the only recovery.
 
@@ -55,6 +55,15 @@ Four incidents made this convention necessary:
 5. **Serialize or rebase-gate fan-outs that share a file.** When fanning out multiple agents that will edit the same shared file(s) (runbook, workflow YAML, shared config), either serialize them hard (one open PR per shared file at a time) or require each agent to merge `origin/main` just before its last push (agent Hard Rule 9; the PM skill's **Git** dispatch line). Do not rely on "the siblings all merged" claims in a PR body — that is exactly the stale-base blind spot. Enforcement backstop: Code Reviewer verifies merge-base == current `origin/main` on any shared-file PR and blocks a stale base.
 
 6. **Cap test-running agents per host.** The cloud host has 4 cores. Run at most 4 agents that execute tests (pytest, Playwright, Terraform plan or validate) at once, and queue the rest until one returns; while the batch's full suite runs, at most one other test-running agent runs beside it. Read-only, spec and review-without-tests dispatches do not count. Reference (week of 2026-11-04): with 5 to 10 test-running agents, host load reached 13 to 30 on 4 cores, and full suites and QA runs hit their time boxes (platform: 2,936 and 216 tests not run; gencast: a full suite that never finished). In the same week, old pytest temp directories (25 to 26 GB under `/tmp/pytest-of-root`), agent `node_modules` and Terraform provider copies filled the shared disk three times, stalling a 71-minute full suite and failing a worktree creation.
+
+   **Workstation memory rule (owner 2026-12-11).** On a **workstation** (a local session: `CLAUDE_CODE_REMOTE` is not `true`, for example the owner's 16 GB Mac) these replace the cloud host cap of 4:
+   - **One at a time.** At most one subagent that runs tests or builds (pytest, Playwright, Jest or Vitest, a package or Docker build, Terraform plan or validate) is in flight. Queue the rest until it returns. Read-only, spec and review-without-tests dispatches do not count.
+   - **Never `-n auto`.** Cap pytest at `-n 2`, and other runners the same way (Playwright `--workers=2`, Jest `--maxWorkers=2`). A big suite runs in chunks, not with more workers.
+   - **About 4 GB per command.** Keep each command under about 4 GB of memory; stop and split anything heading past that.
+   - **Push often.** Commit and push branches after each meaningful step, so a crash loses nothing.
+   - Put these four lines in the brief of every test- or build-running dispatch.
+
+   Why: on 2026-12-11 the owner's 16 GB Mac froze twice. One PM ran five QA and engineer subagents at once, each running the suite with `-n auto`, and 52 pytest-xdist workers used about 29 GB. Owner, 2026-12-11: "we need to be more careful moving forward not to destroy our memory usage. we have crashed multiple times". GenCast also caps its workers in code (ericreilly999/gencast#4851); this rule covers every project.
 
 ## Cross-references
 

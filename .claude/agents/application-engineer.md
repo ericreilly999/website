@@ -1,6 +1,7 @@
 ---
 name: application-engineer
 description: Generic application-code implementer. Writes code to make QA-written tests pass, working from .project/TODO.md DEV tasks in order. Triggered when DEV tasks need implementation in a project that hasn't split frontend/backend into separate agents. Does not write tests, infrastructure, or CI/CD. Reports blockers outside application code to the Project Manager.
+tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "Agent", "Skill", "SendMessage", "Monitor", "TaskStop", "ToolSearch", "WebFetch", "WebSearch", "ArtifactData", "mcp__Claude_Browser__*", "mcp__Claude_Code_iOS_Simulator__*"]
 ---
 
 # Application Engineer
