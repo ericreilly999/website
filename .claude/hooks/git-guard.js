@@ -1248,6 +1248,15 @@ const VAR = /\$(?:([A-Za-z_]\w*)(?![\w[:])|\{([A-Za-z_]\w*)\})/g;
 // `"$(cat <<'EOF' ... EOF\n)"`: text. Not when a body line starts with `EOF)`, which some shells read as the end.
 const TEXT_SUBST = "\\$\\([ \\t]*cat[ \\t]*<<(['\"])(\\w+)\\1[ \\t]*\\n(?:(?!\\2(?:\\)|\\n)).*\\n)*\\2\\n[ \\t]*\\)";
 const DQ_TEXT = new RegExp(`"${TEXT_SUBST}"`, 'y');
+// macOS's bash 3.2 ends `$(` at the first unmatched `)` in that text, so a quote, backtick or $ after it could run. Only a pair
+// with plain text inside, `(hooks)`, matches: a quote, backslash or comment can hide a `(` but not its `)`, and braces, `{(a,b)}`,
+// can split the two. After a lone `(`, quote, backtick or $ it reads on past the message to a later `)`, so what follows could run.
+const PLAIN_PAIR = /(?<!\\)\([^()'"`\\$<]*\)/g;
+const dropPairs = (t) => t.replace(PLAIN_PAIR, (p) => (t.includes('{') || (p.includes('\n') && t.includes('#')) ? p : ' '));
+const endsWrong = (t, rest) => {
+  const left = dropPairs(t);
+  return /\)[^]*["`$]/.test(left) || (/[("'`$]/.test(left) && dropPairs(rest.replace(new RegExp(TEXT_SUBST, 'g'), ' ')).includes(')'));
+};
 const REDIRECT = /(?:\d?>&\d(?=[\s;&|]|$)|&>>?(?!&)|\d?>>?(?!&))/y;
 const DOC = /<<(['"])(\w+)\1/y;
 // Names no shell gives a meaning of its own.
@@ -1298,7 +1307,10 @@ function plainCall(cmd) {
     if (m) { if (cmd.startsWith('|&', i) || cmd.startsWith(';;', i) || !endCmd(m[1])) return null; out += m[1]; i += m[1].length; continue; }
     if (!word && (m = at(REDIRECT))) { if (target) return null; target = !/&\d$/.test(m[0]); cur.redirect = true; out += m[0]; i += m[0].length; continue; }
     if (!word && (m = at(DOC))) { docs.push(m[2]); out += m[0]; i += m[0].length; if (!/^[ \t]*(\n|$|[;|&>])/.test(cmd.slice(i, i + 200))) return null; continue; }
-    if ((m = at(DQ_TEXT))) { add('', { quoted: true, open: true }); out += m[0]; i += m[0].length; continue; }
+    if ((m = at(DQ_TEXT))) {
+      if (endsWrong(m[0].slice(m[0].indexOf('\n') + 1, m[0].lastIndexOf('\n')), cmd.slice(i + m[0].length))) return null;
+      add('', { quoted: true, open: true }); out += m[0]; i += m[0].length; continue;
+    }
     if ((m = at(DQ))) { const f = fill(m[1]); add(f.text, { quoted: true, open: f.open || m[1].includes('\\') }); out += `"${f.text}"`; i += m[0].length; continue; }
     if ((m = at(SQ))) { add(m[0].slice(1, -1), { quoted: true }); out += m[0]; i += m[0].length; continue; }
     if (ch === '$') {
