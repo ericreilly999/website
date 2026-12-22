@@ -1,7 +1,8 @@
 'use strict';
 // Shared helpers for the fleet hooks (contract C7) and the fleet scripts that reuse their logic.
 // Every hook exports a pure `decide(payload, ctx)` for tests and runs through `runHook`, which
-// applies the kill switch (FLEET_HOOKS=off) and fails open on any internal error.
+// applies the kill switch (FLEET_HOOKS=off). On an internal error a guard (GUARD_HOOKS) blocks the call and
+// any other hook lets it pass.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -21,6 +22,9 @@ const KNOWN_SLUGS = ['gencast', 'odds-analysis', 'fleet-console', 'platform', 'g
   'stock-analysis', 'website', 'drinkupapp', 'fleet'];
 // The task part shares its pattern with the ledger validator (lib/task-id.js).
 const TAG_RE = new RegExp(String.raw`^\s*\[([a-z0-9][a-z0-9-]*)\/(${TASK_ID_SRC})\]`);
+// The PreToolUse hooks: each decides whether a call may run, so one that crashes blocks it (exit 2). A crash
+// before runHook starts (a load error, no node) is turned into exit 2 by the command in settings.fragment.json.
+const GUARD_HOOKS = ['agent-dispatch-gate', 'decision-card-validate', 'git-guard'];
 const NO_RED_RE = /\bno-red:(infra|docs|refactor-covered|config|xs)\b/;
 
 function hooksOff(env = process.env) { return /^(off|0|false|no)$/i.test(String(env.FLEET_HOOKS || '').trim()); }
@@ -223,7 +227,7 @@ const GATE_REASONS = {
   commit_conflict_markers: 'git-guard', // a commit whose added lines hold a <<<<<<< line and a later >>>>>>> line in one file (or the check could not run)
   commit_chained: 'git-guard', // a committing git command after a git command that can leave conflicts, in the same Bash call
   shell_input_unread: 'git-guard', // a shell reading its commands from a pipe, a here-string or a redirect, which git-guard cannot check
-  terraform_prod: 'git-guard', // terraform/tofu apply or destroy against a prod path
+  terraform_prod: 'git-guard', // terraform/tofu apply or destroy against a prod path or in a mgmt-* or platform-* folder
   merge_no_approve: 'git-guard', // FC-14: no `Verdict: APPROVE` on the head commit
   merge_changes_requested: 'git-guard', // FC-14: the latest verdict on the head is not an approval
   merge_unverified: 'git-guard', // FC-14: the lookup failed or the PR could not be named
@@ -292,7 +296,9 @@ function recordGateBlock(hook, payload, gate, env = process.env, now = Date.now(
  * Run a hook: read stdin JSON, honour the kill switch, call decide(payload, ctx).
  * decide returns null (allow), {block: message, gate?: {reason, ...}} (exit 2, message to stderr for
  * Claude; `gate` adds one gate-event line, recordGateBlock, which can never change the exit), or
- * {output: object} (JSON on stdout). Any thrown error fails open (exit 0, note on stderr).
+ * {output: object} (JSON on stdout). A thrown error blocks in a guard (GUARD_HOOKS: exit 2) and is only
+ * noted on stderr in any other hook (exit 0): those run after the fact, and a Stop hook that blocks on its
+ * own error would keep the agent from ever stopping.
  */
 function runHook(decide, name) {
   let buf = '';
@@ -306,6 +312,10 @@ function runHook(decide, name) {
       payload = buf.trim() ? JSON.parse(buf) : {};
       res = decide(payload, { env: process.env, now: Date.now() });
     } catch (e) {
+      if (GUARD_HOOKS.includes(name)) {
+        process.stderr.write(`[${name}] internal error, so this call is blocked. Report it to the owner: ${e && e.message}\n`);
+        process.exit(2);
+      }
       process.stderr.write(`[${name}] internal error, allowing (fail-open): ${e && e.message}\n`);
       process.exit(0);
     }
@@ -321,7 +331,7 @@ function runHook(decide, name) {
 }
 
 module.exports = {
-  FLEET_AGENT_TYPES, ENGINEER_TYPES, KNOWN_SLUGS, TAG_RE, NO_RED_RE,
+  FLEET_AGENT_TYPES, ENGINEER_TYPES, KNOWN_SLUGS, TAG_RE, NO_RED_RE, GUARD_HOOKS,
   hooksOff, claudeHome, fleetStateDir, stateDir, nativePath, slugOf, parseRegistry, loadRegistry,
   localCheckout, projectContext, pendingLedger, flushingLedger, resolveProject, parseTag, git, readJsonl, appendJsonl, lock, utcNow, subagentFile,
   readJson, realOr, runHook, dispatchFile, parentDispatch, GATE_REASONS, GATE_HOOKS, hookRunId, gateEvent, recordGateBlock,

@@ -76,6 +76,7 @@ Paths such as `.claude/docs/...` in these files are relative to the repo root.
 - `hooks/lib/dispatch-tag.js`
 - `hooks/lib/ledger-optional.js`
 - `hooks/lib/task-id.js`
+- `hooks/package.json`
 - `hooks/stop-checks.js`
 - `project.json`
 - `scripts/README.md`
