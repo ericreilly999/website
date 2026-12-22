@@ -316,3 +316,10 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Open: Ready rows B-REL-01 (a, c-f) and B-REL-02 (a-e) not started this run (low priority, no owner ask). Owner items unchanged: 0.3.0 private-window consent check, GA4 enhanced measurement off. Next Deploy Staging must run the axe spec green on /contact.
 - Next: Deploy Staging when owner wants; B-REL-01 d/e (sitemap lastmod, home-tile test wording) as one XS PR.
 - Waiting on a local session: none. Worktrees: none. Skipped: fleet-state steps.
+
+## Session - 2026-12-22 (cloud thread, T-03)
+### RESUME (latest - T-03 signed off, M5 done)
+- Done: T-03 / AC-18 PASS (test-signoff.md 2026-12-22 row). M5 closed.
+- Corrections to the 2026-12-21 RESUME, checked against GitHub, public DNS and the Fleet Decisions page: it omitted T-03 and the mail work (T-05, T-06); PR 74 merged 2026-12-10, and `ericreilly.com` now has the SES inbound MX in public DNS, so the forwarder's last apply appears to have run, but no apply or test mail is recorded here. PR 79 is a draft. Production is v0.3.1 (b4a2301); PR 81 is merged but on neither staging nor production.
+- Rows still open here although the work shipped: T-08, the 0.3.0 rows (QA-301 to QA-306, DEVOPS-301, PM-301, DEV-305 except the Instagram and TikTok links), the Q-24 T-04 row, branch protection, AC-19. Not changed in this run.
+- Next: owner picks. Nothing started.

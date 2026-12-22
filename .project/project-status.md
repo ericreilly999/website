@@ -2,7 +2,7 @@
 # Project Status
 
 **Last updated:** 2026-09-24
-**Current stage:** Live / maintenance. FL-10 milestones adopted (`.project/milestones.md`, M1-M4 done). M5 `picks.ericreilly.com` DNS handoff is at 75%: the alias is live (PR #23), and the QA live sign-off (AC-18) is the only remaining step.
+**Current stage:** Live / maintenance. FL-10 milestones adopted (`.project/milestones.md`, M1-M4 done). M5 `picks.ericreilly.com` DNS handoff is done: the alias is live (PR #23) and the live sign-off (T-03, AC-18) passed on 2026-12-22.
 **Route-to-live:** Standard (`main` → staging auto-deploy → semver tag → prod)
 **Linear project:** [website](https://linear.app/drinkupapp/project/website-b1cbb4812a78) (team Claude's Projects)
 
