@@ -44,13 +44,13 @@
   - [x] AC-15 A `pull_request`-triggered `PR Checks` job was added and set as `main`'s required status check, human-approved via Fleet Decisions `WS-3` — evidence: deployment-log.md "PR status check live" (2026-09-22, PR #21, merge `d5c7ebf`); decisions.md 2026-09-22 entry (`WS-3`, `decided_by_owner === true`, `decided_at: 2026-09-22T15:58:39.172Z`)
 
 ## M5 — picks.ericreilly.com DNS handoff
-- **Status**: in_progress
+- **Status**: done
 - **Description**: picks.ericreilly.com resolves publicly and serves the odds-analysis site over valid HTTPS.
 - **Target**: 2026-09-24
 - **Definition of done**:
   - [x] AC-16 ACM DNS-validation CNAME for `picks.ericreilly.com` added to the shared `ericreilly.com` Route53 zone and publicly resolving — evidence: deployment-log.md "ACM DNS validation CNAME for `picks.ericreilly.com`" (2026-09-23, PR #22, merge `084f4635b2b25ea2a8175f59cfc61d652cfc769c`), publicly resolving via both `8.8.8.8` and `1.1.1.1` per workflow-state.md
   - [x] AC-17 `picks.ericreilly.com` A/AAAA alias record applied, pointing to `d2pw617i58c5iw.cloudfront.net` — evidence: PR #23 (merge `f90bcb3`), applied +2/0/0, deployment-log.md via PR #25 (merge `ce35fdb`)
-  - [ ] AC-18 `https://picks.ericreilly.com` resolves via external resolvers and serves over valid TLS — evidence: pending QA sign-off (PM observed 2026-09-24: A/AAAA via 8.8.8.8/1.1.1.1, HTTP 200 over TLS; not a QA cycle)
+  - [x] AC-18 `https://picks.ericreilly.com` resolves via external resolvers and serves over valid TLS — evidence: test-signoff.md 2026-12-22 row (T-03, PASS)
 
 ## M6 — Domain mailboxes forward to the owner's Gmail
 - **Status**: pending
