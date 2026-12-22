@@ -28,11 +28,11 @@ A cloud session MUST land every change, `.project/` included, through a PR from 
 
 ### CLOUD-04 · Merges follow FC-14
 
-A PR MUST merge only by `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash` after a code-reviewer review whose first line is `Verdict: APPROVE` on the head commit (a `.project/`-only PR is merged by the session), NEVER through `mcp__github__merge_pull_request`,. A PR to the claude repo that changes gates, agents, skills, standards or scripts merges like any other claude-repo PR after that review, from a cloud or a local session, without waiting for the owner. The author of a change is never its reviewer.
+A PR MUST merge only by `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash` after a code-reviewer review whose first line is `Verdict: APPROVE` on the head commit (a `.project/`-only PR is merged by the session), NEVER through `mcp__github__merge_pull_request`. An approved PR merges without waiting for the owner, in a project repo and in the claude repo, from a cloud or a local session. Two limits, both in [autonomy-bar](../agent-conventions/autonomy-bar.md): a change that needs its own Tier 3 card before it merges (a destructive migration, for example) waits until the owner has decided that card, and an owner-merged PR (hooks or allowed actions) is reviewed by an agent and merged by the owner. The author of a change is never its reviewer.
 
-- **Why:** the merge gate can only check what it can see, and the MCP merge bypassed it (FC-14, owner chat 2026-10-21; protected paths owner 2026-10-24; protected-path PRs merge like any other after review, owner chat 2026-11-01).
+- **Why:** the merge gate can only check what it can see, and the MCP merge bypassed it (FC-14, owner chat 2026-10-21; protected paths owner 2026-10-24; protected-path PRs merge like any other after review, owner chat 2026-11-01; hooks and allowed actions back with the owner, owner chat 2026-12-22).
 - **Reference:** [code-reviewer](../../agents/code-reviewer.md) step 9; [hooks](../agent-conventions/hooks.md) merge gate.
-- **Enforced by:** `git-guard.js` (merge gate and the MCP merge block).
+- **Enforced by:** `git-guard.js` (merge gate and the MCP merge block); review for the owner-merged exception, which no hook checks.
 
 ### CLOUD-05 · Every run leaves an audit trail
 

@@ -1809,6 +1809,15 @@ function checkGit(g, ctx) {
   return null;
 }
 
+/** The first `mgmt-*` or `platform-*` folder a Terraform root is in, or null. These hold the management account's and the
+ * platform's shared infrastructure, so an apply there is treated like prod. Folders above the checkout are skipped, so a
+ * worktree named `platform-x` does not turn its dev roots into prod; with no checkout found, every folder counts. */
+function sharedInfraFolder(dir) {
+  const under = [path.basename(dir)];
+  for (let d = dir; path.dirname(d) !== d && !fs.existsSync(path.join(d, '.git')); d = path.dirname(d)) under.unshift(path.basename(d));
+  return under.find((s) => /^(mgmt|platform)-/i.test(s)) || null;
+}
+
 function checkTerraform(tokens, cwd) {
   let chdir = null; let i = 1;
   for (; i < tokens.length && tokens[i].startsWith('-'); i++) {
@@ -1819,6 +1828,10 @@ function checkTerraform(tokens, cwd) {
   const where = [cwd || '', chdir || ''].join(' ').replace(/\\/g, '/').toLowerCase();
   if (/(^|[/\s_.-])prod(uction)?($|[/\s_.-])/.test(where)) {
     return `\`terraform ${sub}\` against prod runs only through the deploy pipeline (FL-6), under P-7/P-10 or after owner approval. Run \`terraform plan\` and raise the change as a decide card or pipeline dispatch.`;
+  }
+  const shared = sharedInfraFolder(shellPath(cwd, chdir));
+  if (shared) {
+    return `\`terraform ${sub}\` in \`${shared}\` is treated like prod: \`mgmt-*\` and \`platform-*\` folders hold shared infrastructure. The deploy pipeline applies the roots it covers (FL-6), under P-7/P-10 or after owner approval; the owner applies the others. Run \`terraform plan\` and raise the change as a decide card, or as a pipeline dispatch where the pipeline covers this root.`;
   }
   return null;
 }
