@@ -5,7 +5,7 @@ Date: 2026-10-24. Author: DevOps (website).
 
 Authority: WS-6 (extended 2026-10-24T10:27:14Z, chat), WS-7 (one `website-staging` account and one `website-prod` account), WS-8 (the `ericreilly.com` zone moves to the platform account, with delegated subzones or narrow record roles).
 
-Evidence base: the `.tf` files and modules in `terraform/`, `.github/workflows/deploy.yml`, plus read-only AWS calls in management account `290993374431` (`sts get-caller-identity`, `s3api get-object` on the state key, `cloudfront list-distributions` and `get-distribution-config`, `route53 list-resource-record-sets`, `iam list-roles` / `get-role`, `lambda get-function-configuration`, `apigateway get-rest-apis`). No write call of any kind was made. Nothing in this file contains a secret.
+Evidence base: the `.tf` files and modules in `terraform/`, `.github/workflows/deploy.yml`, plus read-only AWS calls in the management account (`sts get-caller-identity`, `s3api get-object` on the state key, `cloudfront list-distributions` and `get-distribution-config`, `route53 list-resource-record-sets`, `iam list-roles` / `get-role`, `lambda get-function-configuration`, `apigateway get-rest-apis`). No write call of any kind was made. Nothing in this file contains a secret.
 
 ## 1. Headline findings
 
@@ -20,7 +20,7 @@ Evidence base: the `.tf` files and modules in `terraform/`, `.github/workflows/d
 
 ## 2. Inventory
 
-All rows are in management account `290993374431` today. Targets: `W-stg` = website-staging, `W-prod` = website-prod, `Platform` = platform account (owner of the DNS zone). Move method: **recreate** = new resource in the target account from Terraform, old one removed after cutover. `terraform import` and `state mv` only work inside one account, so they apply to nothing that crosses accounts; every website-owned resource is therefore **recreate**. The old state is retired (`state rm`, then destroy) only after cutover and with owner approval.
+All rows are in the management account today. Targets: `W-stg` = website-staging, `W-prod` = website-prod, `Platform` = platform account (owner of the DNS zone). Move method: **recreate** = new resource in the target account from Terraform, old one removed after cutover. `terraform import` and `state mv` only work inside one account, so they apply to nothing that crosses accounts; every website-owned resource is therefore **recreate**. The old state is retired (`state rm`, then destroy) only after cutover and with owner approval.
 
 ### 2.1 Terraform-managed (remote state `website/terraform.tfstate`, 52 resource entries)
 
@@ -125,7 +125,7 @@ DNS handling (recommended split, to confirm with Platform):
 | 2 | Workflow-level `concurrency` group `deploy-${{ github.ref }}` with `cancel-in-progress: true` applies to deploys, so a new push cancels an in-flight `s3 sync --delete` and can leave a half-updated site | per-job groups `deploy-<env>` with `cancel-in-progress: false` for deploys; `true` only for PR checks |
 | 3 | Prod deploys on any pushed `vX.Y.Z` tag with no check that the tag has a sign-off | `workflow_dispatch` only, input `tag`; verify tag exists and the sign-off record for its SHA before deploying |
 | 4 | Staging deploys on every push to main | dispatch-only per the brief. CLAUDE.md route-to-live currently says continuous staging; the PM must reconcile CLAUDE.md in the implementation PR, or the owner chooses to keep a `workflow_run` trigger after PR Checks |
-| 5 | Hard-coded values: account ID `290993374431` in two role ARNs, distribution IDs `EU0P2OBAYXZSI`, `E2KX0Q5EAQS7Q6`, `E2USR2V7OHNC2I`, bucket names inside `run:` steps | per-environment `vars.*` (`AWS_ROLE_ARN`, `S3_BUCKET`, `CF_DIST_ID`, `PROMPTED_S3_BUCKET`, `PROMPTED_CF_DIST_ID`, `SITE_URL`, `PROMPTED_URL`, `AWS_REGION`) |
+| 5 | Hard-coded values: the management account ID in two role ARNs, distribution IDs `EU0P2OBAYXZSI`, `E2KX0Q5EAQS7Q6`, `E2USR2V7OHNC2I`, bucket names inside `run:` steps | per-environment `vars.*` (`AWS_ROLE_ARN`, `S3_BUCKET`, `CF_DIST_ID`, `PROMPTED_S3_BUCKET`, `PROMPTED_CF_DIST_ID`, `SITE_URL`, `PROMPTED_URL`, `AWS_REGION`) |
 | 6 | `STAGING_DEPLOY_ROLE_ARN` is a secret though a role ARN is not sensitive; prod ARN inline | environment variable |
 | 7 | `id-token: write` at workflow level; only `pr-checks` narrows it, so `e2e-staging` inherits it needlessly | top-level `contents: read`; `id-token: write` on deploy jobs only |
 | 8 | Actions pinned to major tags (`@v4`, `configure-aws-credentials@v4`) | pin to commit SHAs on the jobs holding AWS roles |

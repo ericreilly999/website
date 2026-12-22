@@ -65,7 +65,7 @@ Decisions are recorded in reverse-chronological order.
 ---
 
 ## 2026-03-28 — GitHub OIDC deploy role (no long-lived secrets)
-**Decision:** Use GitHub OIDC federated identity (`arn:aws:iam::290993374431:role/eric-reilly-website-prod-deploy`) instead of long-lived IAM access keys.
+**Decision:** Use GitHub OIDC federated identity (`arn:aws:iam::<management-account-id>:role/eric-reilly-website-prod-deploy`) instead of long-lived IAM access keys.
 **Rationale:** Security best practice; no secrets to rotate or leak.
 **Alternatives considered:** IAM access key stored in GitHub Secrets.
 
@@ -129,7 +129,11 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 
 ## 2026-12-10 — Mail forwarding placement: option A, owner-applied interim root (WS-4, WS-19, Q-128)
 - [approval] Owner chose option A in chat, relayed by the coordinator session on 2026-12-10: "Option A. Eric has chosen it." WS-4 (mechanism, approved 2026-10-10) is no longer pending; WS-19 covers the build and the prod release. The 2026-10-07 entry above stays as written; this entry supersedes its "Pending" status.
-- What A means: the forwarder is built in the management account (290993374431), which holds the ericreilly.com zone, as the interim root `terraform/interim/mail-forwarder` with modules `mail_forwarder` and `mail_dns` (PR 74). Neither the cloud nor the website pipeline can reach that account, so the owner's operator (Alfred, CLI on the Mac mini, under the owner's direction) runs plan and apply from `docs/runbooks/mail-forwarder.md`. Agents do not use the owner's `eric-mgmt-*` profiles.
+- What A means: the forwarder is built in the management account, which holds the ericreilly.com zone, as the interim root `terraform/interim/mail-forwarder` with modules `mail_forwarder` and `mail_dns` (PR 74). Neither the cloud nor the website pipeline can reach that account, so the owner's operator (Alfred, CLI on the Mac mini, under the owner's direction) runs plan and apply from `docs/runbooks/mail-forwarder.md`. Agents do not use the owner's `eric-mgmt-*` profiles.
 - Accepted deviations, interim only: apply outside the pipeline (IAC-02), and a new management-account write outside FL-13/WS-6, although the management account is meant to end billing-only (FA-FR-41). The root is not `terraform/legacy/`. It moves to `website-prod` / `roots/platform-dns` under Platform Q-43 (WM-FR-16), and WM-FR-10's record-by-record zone copy carries the MX and DKIM records.
 - Guards: the destination address exists only in SSM SecureString `/eric-reilly-website/prod/mail-forward-destination`, set by the operator from a hidden prompt, never in the repo, a log or chat. The MX is applied last, as a separate apply, and only after the coordinator confirms. The gencast reference implementation is read only.
 - Spend: SES receiving, S3 with 7-day expiry, Lambda and SQS at personal-mail volume. The WS-4 estimate is about $0.02 a month; anything materially above it comes back as a card.
+
+## 2026-12-22 — AWS account id removed from project records (owner request)
+- The owner asked for the management account id to be taken out of the T-04 row in `.project/TODO.md`, because the repository is public. The same id was replaced in the other prose records and docs, including two older entries in this file: only the identifier changed, the decisions read as before.
+- [auto] Values that Terraform code and scripts hold are unchanged, and git history is not rewritten.

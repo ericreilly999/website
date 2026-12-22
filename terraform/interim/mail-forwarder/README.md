@@ -1,6 +1,6 @@
 # Interim mail forwarder (WS-4, T-05)
 
-Forwards mail for `eric@ericreilly.com` and `contact@ericreilly.com` to the owner's mailbox through SES inbound, a private S3 bucket and a Python forwarder Lambda. Built in the management account (`290993374431`), where the `ericreilly.com` zone and the live site are today. Owner-applied from a workstation, plan first, in two applies (everything but the MX, then the MX once the destination is placed and DKIM is verified): **[docs/runbooks/mail-forwarder.md](../../../docs/runbooks/mail-forwarder.md)**.
+Forwards mail for `eric@ericreilly.com` and `contact@ericreilly.com` to the owner's mailbox through SES inbound, a private S3 bucket and a Python forwarder Lambda. Built in the management account, where the `ericreilly.com` zone and the live site are today. Owner-applied from a workstation, plan first, in two applies (everything but the MX, then the MX once the destination is placed and DKIM is verified): **[docs/runbooks/mail-forwarder.md](../../../docs/runbooks/mail-forwarder.md)**.
 
 Interim: when `website-prod` and the new platform zone exist, the inbound module (`terraform/modules/mail_forwarder`) moves to `envs/prod` and the four records to platform `roots/platform-dns` (T-04 findings section 6). Retiring this root drops the activation from state first (below).
 
