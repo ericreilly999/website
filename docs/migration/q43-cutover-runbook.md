@@ -2,7 +2,7 @@
 
 **DRAFT. Pending Platform PM review. Not approved for execution.** Nothing in this runbook has been run. Every step that writes to AWS needs the approvals listed in `q43-inventory.md` section 7 first.
 
-Scope: move `ericreilly.com`, `www`, `prompted`, `staging` and `staging.prompted` from management account `290993374431` to `website-staging` and `website-prod`, and move the `ericreilly.com` DNS zone to the platform account (WS-6, WS-7, WS-8). Inventory and names: `q43-inventory.md`.
+Scope: move `ericreilly.com`, `www`, `prompted`, `staging` and `staging.prompted` from the management account to `website-staging` and `website-prod`, and move the `ericreilly.com` DNS zone to the platform account (WS-6, WS-7, WS-8). Inventory and names: `q43-inventory.md`.
 
 ## 0. Principles
 

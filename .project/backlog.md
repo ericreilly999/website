@@ -98,7 +98,7 @@
 - **Created**: 2026-10-24 by DevOps
 - **Source**: Q-43; owner card T3-5
 - **Spec link**: `docs/migration/q43-inventory.md` section 6
-- **Outcome**: nothing of the website remains in account 290993374431 and no stale state files can mislead a future session.
+- **Outcome**: nothing of the website remains in the management account and no stale state files can mislead a future session.
 - **Acceptance**:
   - old stack removed after the rollback window, with owner approval
   - old state bucket and lock table retired

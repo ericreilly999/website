@@ -2,7 +2,7 @@
 
 Owner-run. Authority: WS-4 (mechanism, 2026-10-10), WS-19 (release). Task T-05; findings T-04.
 Root: `terraform/interim/mail-forwarder/` (modules `terraform/modules/mail_forwarder`, `terraform/modules/mail_dns`).
-Account: management `290993374431`, region `us-east-1`, zone `Z09302003LDW15NJ86V5W`.
+Account: management (`aws_account_id` in `terraform/interim/mail-forwarder/terraform.tfvars`), region `us-east-1`, zone `Z09302003LDW15NJ86V5W`.
 
 Profiles (configure them before you start; neither is on the agent workstation):
 
@@ -44,7 +44,7 @@ All commands run from the repo's `terraform/interim/mail-forwarder` directory un
 
 ## 1. Read-only pre-checks
 
-Confirm both profiles reach the management account (each prints `290993374431`):
+Confirm both profiles reach the management account (each prints the `aws_account_id` value in `terraform/interim/mail-forwarder/terraform.tfvars`):
 
 ```sh
 aws sts get-caller-identity --profile eric-mgmt-readonly-tf --query Account --output text

@@ -93,7 +93,7 @@ Deployments are recorded in reverse-chronological order.
 
 **What:** Added `aws_route53_record.picks_site_acm_validation` — a single CNAME in the shared `ericreilly.com` zone (`module.certificate_zone.zone_id`, `Z09302003LDW15NJ86V5W`) — new file `terraform/picks-site-dns.tf`. Record: `_b3754202b86b096610d47972dee49a02.picks.ericreilly.com.` → `_0b52c853550f59e3f26b2a3124b1b791.wzccmgtwzk.acm-validations.aws.`, TTL 60.
 
-**Why:** The sibling `odds-analysis` project is standing up a new CloudFront site on `picks.ericreilly.com`. Its ACM certificate lives in the odds-analysis AWS account (102429470155), but the `ericreilly.com` public hosted zone lives in this repo's account (290993374431), so the DNS validation record has to be added here — same pattern as `ses-gencast.tf`.
+**Why:** The sibling `odds-analysis` project is standing up a new CloudFront site on `picks.ericreilly.com`. Its ACM certificate lives in the odds-analysis AWS account (102429470155), but the `ericreilly.com` public hosted zone lives in this repo's account (the management account), so the DNS validation record has to be added here — same pattern as `ses-gencast.tf`.
 
 **Authorization:** Fleet Decisions page, collection `decisions`, doc `OA-17` (artifact `https://claude.ai/artifact/AgEqZELaoLFLbCaWLqQUMS`). Verified directly: `answer.decided_by_owner === true`, `decided_at: "2026-09-23T15:16:39.280Z"`, `status: "approved"`. Cross-checked against `odds-analysis` repo's own `.project/deployment-log.md` DNS-handoff entry (~lines 1901-1927) — both sources agreed on record name/value/TTL.
 
@@ -101,7 +101,7 @@ Deployments are recorded in reverse-chronological order.
 
 **Verification:** `aws route53 list-resource-record-sets --hosted-zone-id Z09302003LDW15NJ86V5W` confirms the record exists exactly as specified (Name/Type/TTL/Value all match).
 
-**Certificate status — not checked from here (by design):** Attempted `aws acm describe-certificate --certificate-arn arn:aws:acm:us-east-1:102429470155:certificate/6b7629eb-c765-4599-95be-c40300112849`. This repo's session is scoped to account 290993374431 (confirmed via `aws sts get-caller-identity`); the call correctly failed with `ResourceNotFoundException` against that account, since the certificate lives in the odds-analysis account (102429470155). No cross-account role was created to force this, per scope. odds-analysis's own DevOps session needs to confirm `ISSUED` status from within their own account.
+**Certificate status — not checked from here (by design):** Attempted `aws acm describe-certificate --certificate-arn arn:aws:acm:us-east-1:102429470155:certificate/6b7629eb-c765-4599-95be-c40300112849`. This repo's session is scoped to the management account (confirmed via `aws sts get-caller-identity`); the call correctly failed with `ResourceNotFoundException` against that account, since the certificate lives in the odds-analysis account (102429470155). No cross-account role was created to force this, per scope. odds-analysis's own DevOps session needs to confirm `ISSUED` status from within their own account.
 
 **Scope note — phase 2 NOT done here:** The alias A/AAAA record (`picks.ericreilly.com` → `d2pw617i58c5iw.cloudfront.net`, zone `Z2FDTNDATAQYW2`) is deliberately not added yet. Per OA-17's own recorded outcome, that alias waits until (a) the odds-analysis cert shows `ISSUED` and (b) odds-analysis flips `picks_site_enable_custom_domain = true` and re-applies on their side to register the hostname as a CloudFront alternate domain name. Adding the alias before that would produce a certificate/hostname mismatch for anyone resolving the hostname.
 
@@ -240,7 +240,7 @@ Added `lifecycle { prevent_destroy = true }` to `aws_s3_bucket.website` and `aws
 
 **This is an out-of-band mutation trace** per `~/.claude/docs/agent-conventions/artifact-rules.md`. The tagging below was applied by direct AWS CLI from a workstation, outside any tracked deploy pipeline.
 
-**What changed:** `ericreilly-website-tfstate` (S3) and `ericreilly-website-tfstate-lock` (DynamoDB, `arn:aws:dynamodb:us-east-1:290993374431:table/ericreilly-website-tfstate-lock`) — the Terraform remote-state backend, created 2026-04-18 — were tagged `Project=eric-reilly-website`, `ManagedBy=bootstrap-script`, `Purpose=terraform-state-backend`. They were the only untagged resources in the account's website footprint.
+**What changed:** `ericreilly-website-tfstate` (S3) and `ericreilly-website-tfstate-lock` (DynamoDB, `arn:aws:dynamodb:us-east-1:<management-account-id>:table/ericreilly-website-tfstate-lock`) — the Terraform remote-state backend, created 2026-04-18 — were tagged `Project=eric-reilly-website`, `ManagedBy=bootstrap-script`, `Purpose=terraform-state-backend`. They were the only untagged resources in the account's website footprint.
 
 **When:** 2026-09-22, immediately before this entry was written.
 
@@ -260,7 +260,7 @@ $ aws s3api get-bucket-tagging --bucket ericreilly-website-tfstate
            {"Key":"ManagedBy","Value":"bootstrap-script"}]}
 
 $ aws dynamodb list-tags-of-resource \
-    --resource-arn arn:aws:dynamodb:us-east-1:290993374431:table/ericreilly-website-tfstate-lock
+    --resource-arn arn:aws:dynamodb:us-east-1:<management-account-id>:table/ericreilly-website-tfstate-lock
 {"Tags":[{"Key":"Project","Value":"eric-reilly-website"},
          {"Key":"ManagedBy","Value":"bootstrap-script"},
          {"Key":"Purpose","Value":"terraform-state-backend"}]}
