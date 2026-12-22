@@ -12,7 +12,7 @@
 #
 # Precedent for a sibling account's SES records living in this repo's
 # Terraform against the shared `ericreilly.com` zone: `ses-drinkup-staging.tf`
-# (drinkup-staging account, 208937957023).
+# (drinkup-staging account).
 #
 # The identity is on a dedicated subdomain (`gencast.ericreilly.com`), so
 # SES deliverability events there do not contaminate the apex DKIM/DMARC

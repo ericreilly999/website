@@ -47,9 +47,9 @@ All are `aws_route53_record` in this repo's state against `module.certificate_zo
 | Resource | File | Owner now | Target | Method | Downtime risk |
 |---|---|---|---|---|---|
 | `gencast_ses_dkim` (3 CNAMEs, `*._domainkey.gencast.ericreilly.com`) | `ses-gencast.tf` | platform (GenCast SES) | Platform zone code | carry/recreate | mail auth fails (DKIM) if missing at the NS flip; load before the change |
-| `drinkup_staging_ses_dkim` (3), `_mail_from_mx`, `_mail_from_spf`, `_sending_spf`, `_dmarc` (SES for `mail.ericreilly.com`, drinkup-staging account `208937957023`) | `ses-drinkup-staging.tf` | platform (DrinkUp) | Platform zone code | carry/recreate | same; DrinkUp is scaled to zero so lower impact |
+| `drinkup_staging_ses_dkim` (3), `_mail_from_mx`, `_mail_from_spf`, `_sending_spf`, `_dmarc` (SES for `mail.ericreilly.com`, drinkup-staging account) | `ses-drinkup-staging.tf` | platform (DrinkUp) | Platform zone code | carry/recreate | same; DrinkUp is scaled to zero so lower impact |
 | `drinkup_sendgrid_return_path`, `_dkim_s1`, `_dkim_s2`, `_dmarc` (SendGrid for `ericreilly.com`) | `sendgrid-drinkup.tf` | platform (DrinkUp SendGrid) | Platform zone code | carry/recreate | same; apex `_dmarc` affects every sender on the apex |
-| `picks_site_acm_validation` (CNAME), `picks_site_alias_a`, `picks_site_alias_aaaa` (-> `d2pw617i58c5iw.cloudfront.net`, odds-analysis account `102429470155`) | `picks-site-dns.tf` | platform (odds-analysis, `picks.ericreilly.com`) | Platform zone code | carry/recreate | `picks.ericreilly.com` is live; load before the change |
+| `picks_site_acm_validation` (CNAME), `picks_site_alias_a`, `picks_site_alias_aaaa` (-> `d2pw617i58c5iw.cloudfront.net`, odds-analysis account) | `picks-site-dns.tf` | platform (odds-analysis, `picks.ericreilly.com`) | Platform zone code | carry/recreate | `picks.ericreilly.com` is live; load before the change |
 
 ### 2.3 Live in AWS, NOT in Terraform state (found by read-only calls)
 
