@@ -135,7 +135,7 @@ test.describe('Banner mode, first visit (J5)', () => {
     const g = await guardGoogle(context);
     const errors = collectPageErrors(page);
     // Fallback fonts only, so a web-font swap cannot add layout shift to the measurement.
-    await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    await page.route('**/fonts/*.woff2', (r) => r.abort());
     await page.addInitScript(() => {
       window['__cls'] = 0;
       try {

@@ -54,7 +54,7 @@ Out of the box (measurement id empty) the site sends nothing to Google Analytics
 - `prompted.ericreilly.com` (the `prompted/` site): no analytics, no footer change.
 - Any Terraform, AWS, CloudFront, DNS or header change.
 - Server-side experiments, a CMS, a tag manager container (GTM), Google signals, ads features, remarketing.
-- Self-hosting the Google Fonts (pre-existing third-party request; see §11 note).
+- Self-hosting the Google Fonts (pre-existing third-party request; see §11 note). Done later, in rev 1.2.
 - The legacy `src/` React app.
 - Adding `/links` or `/privacy` to the top nav.
 
@@ -158,7 +158,7 @@ With no attribute (no JS, crawler fallback) only A is displayed. `display: none`
 
 1. **Enabled check.** `enabled = validId(SITE_CONFIG.gaMeasurementId) && gaHostnames.includes(location.hostname)`. If not enabled: define `window.siteAnalytics = { track: function () {} }`, leave the footer `privacy choices` button hidden, create no `window.dataLayer`, stop.
 2. **Mode.** `mode = SITE_CONFIG.consent === 'none' ? 'none' : 'banner'`.
-3. **mode none.** Activate GA (step 5) immediately. No banner, `privacy choices` stays hidden.
+3. **mode none.** Activate GA (step 5) immediately, unless `analyticsConsent` is `denied`. No banner, `privacy choices` stays hidden.
 4. **mode banner.** Unhide every `[data-privacy-choices]` button. Read `analyticsConsent`: `granted` → activate; `denied` → nothing; absent or unreadable → show the banner.
 5. **Activate GA (once per page view).** Create `window.dataLayer`, define `gtag`, call `gtag('js', new Date())` and `gtag('config', id, { allow_google_signals: false, allow_ad_personalization_signals: false })`, then inject `<script async src="https://www.googletagmanager.com/gtag/js?id=<id>">`. If `window.heroExperiment && window.heroExperiment.assigned` (home page only), send `ab_exposure` {experiment, variant}.
 6. **`siteAnalytics.track(name, params)`**: if GA is not active, no-op. Otherwise add `experiment` and `variant` from the current assignment per D6, then `gtag('event', name, { ...params, transport_type: 'beacon' })`. Never throws.
@@ -334,7 +334,7 @@ The first footer `<div>` (the `©` line) also names the LLC as copyright holder 
 ### 7.4 Google Analytics (B-030-03)
 
 - **WS3-FR-14** `public/site-config.js` shall contain only the `window.SITE_CONFIG` object of §5.1, with `gaMeasurementId` (empty until the owner supplied `G-66HRSJFF0W` on 2026-11-27), `consent: 'banner'`, `gaHostnames: ['ericreilly.com', 'www.ericreilly.com']`. It is the single place to set the measurement id and the consent mode.
-- **WS3-FR-15** `analytics.js` shall load gtag.js (`https://www.googletagmanager.com/gtag/js?id=<id>`) only when all hold: the id is valid (D8), the hostname is in `gaHostnames` (D7), and either `consent` is `none` or `analyticsConsent` is `granted` (stored or just clicked). Otherwise it shall make no request to `googletagmanager.com`, `google-analytics.com`, `analytics.google.com`, `stats.g.doubleclick.net` or any other new third-party host, set no cookie, and create no `window.dataLayer`.
+- **WS3-FR-15** `analytics.js` shall load gtag.js (`https://www.googletagmanager.com/gtag/js?id=<id>`) only when all hold: the id is valid (D8), the hostname is in `gaHostnames` (D7), and either `consent` is `none` and `analyticsConsent` is not `denied`, or `analyticsConsent` is `granted` (stored or just clicked). Otherwise it shall make no request to `googletagmanager.com`, `google-analytics.com`, `analytics.google.com`, `stats.g.doubleclick.net` or any other new third-party host, set no cookie, and create no `window.dataLayer`.
 - **WS3-FR-16** In `banner` mode with GA enabled and no stored choice, the banner of §5.3 shall appear on every page. It shall be `position: fixed`, shall not change the position of any in-flow element, shall contain `Accept`, `Decline` and a link to `/privacy`, and shall meet WCAG AA contrast in both themes.
 - **WS3-FR-17** In `banner` mode with GA enabled, the footer `privacy choices` button and the one on `/privacy` shall be visible and reopen the banner. In `none` mode, or with GA not enabled, they stay hidden.
 - **WS3-FR-18** Accept shall store `granted` and activate GA without a reload. Decline shall store `denied`; if GA was active on the page, it shall also apply D10. A stored `denied` shall suppress the banner on later page views.
@@ -489,7 +489,7 @@ Sections (each a `section` with a `.section-label` heading):
 2. **Your choice**: "Use privacy choices at the bottom of any page to accept or decline. Declining after accepting stops collection straight away and deletes the analytics cookies this site set. You can also block analytics in your browser."
 3. **Stored in your browser**: "This site keeps three small values in your browser's local storage: `theme` (light or dark), `heroExperiment` (which home page headline you see), and `analyticsConsent` (your analytics choice). They are not sent anywhere by this site. The headline version is attached to analytics events only if you accept analytics."
 4. **Contact form**: "When you send the contact form, your name, email, company and message go to my contact service on Amazon Web Services and are emailed to me. I use them only to reply to you."
-5. **Fonts**: "Pages load their fonts from Google Fonts, which receives your IP address and browser details when it serves them."
+5. **Fonts**: "Fonts are served from this site, not from Google Fonts or any other third party."
 6. **Questions**: "Ask me through the contact page." (link `/contact`)
 
 Footer line above the standard footer: `Last updated <date of the implementing commit>.`
@@ -500,3 +500,4 @@ Footer line above the standard footer: `Last updated <date of the implementing c
 |---|---|---|---|
 | 1.0 | 2026-11-27 | First version (run website-2026-11-27-1921); shipped as v0.3.0 on 2026-12-04. | Q-118 |
 | 1.1 | 2026-12-09 | WS3-AC-37 amended: `white glove` may appear only as the exact name `White Glove Integrated Solutions LLC`, once, inside the single `<footer>`; it stays banned everywhere else. Section 7.2 points to the new `spec/footer-llc.md` (LLC-AC-01..04). Tasks T-07, T-08; PR 75. | Owner decision WS-19 (option A), queue Q-128; `.project/decisions.md` entry of 2026-12-09 |
+| 1.2 | 2026-12-23 | WS3-FR-15: with `consent: 'none'`, a stored Decline is respected. Appendix B section 5: fonts are self-hosted. | `.project/backlog.md` B-REL-02 (c), (d) |
