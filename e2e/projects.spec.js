@@ -22,8 +22,8 @@ test.describe('Projects page', () => {
     await expect(page.locator('h1.headline')).toContainText('building');
   });
 
-  test('nav leads with about and only projects is active', async ({ page }) => {
-    await expect(page.locator('.nav-links > a').first()).toHaveAttribute('href', '/about');
+  test('nav leads with services and only projects is active', async ({ page }) => {
+    await expect(page.locator('.nav-links > a').first()).toHaveAttribute('href', '/services');
     await expect(page.locator('.nav-links a.active')).toHaveCount(1);
   });
 

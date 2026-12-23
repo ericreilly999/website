@@ -336,3 +336,8 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Still open: DEV-305 (Instagram and TikTok links, GA property settings), B-A11Y-02 (not deployed), the Q-43 rows, PR 79 (draft). B-REL-01 and B-REL-02 are handled in their own pull requests. B-QA-01 (seven tests that failed only against production) was fixed the same day in PR 95.
 - The `Production Smoke` jobs of runs 46053086283 (v0.2.0) and 46058213548 (v0.2.1) still show as waiting on GitHub. Both releases have been replaced, so nothing depends on them.
 - Next: owner picks.
+
+## Session - 2026-12-23 (cloud thread, services page)
+### RESUME (latest - services page built, not deployed)
+- Done: `/services` (spec/services-page.md, T-09). Not on staging or production.
+- Next: merge after review, Deploy Staging, then the owner looks at it (T-10). No production release before that.

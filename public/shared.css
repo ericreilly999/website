@@ -1098,3 +1098,35 @@ body:has(> .consent-banner) .wrap { padding-bottom: 136px; }
 }
 .link-card:focus-visible { border-radius: 10px; }
 .choice-btn:focus-visible { border-radius: 8px; }
+
+/* ============ SERVICES PAGE ============ */
+.service h2 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(40px, 5vw, 56px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+}
+.service-outcome {
+  margin: 0 0 28px;
+  max-width: 48ch;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.service-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 60ch;
+}
+.service-items li {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--fg-dim);
+}
+.service-items b { display: block; color: var(--fg); font-weight: 600; }
+.tiers-more { margin-top: 24px; }
+.tiers-more p { margin: 0; }

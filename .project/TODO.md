@@ -173,6 +173,13 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 | [x] | T-07 | QA | RED tests for the LLC footer: `e2e/footer-llc.spec.js` (TC-LIVE-LLC-001..003, LLC-AC-01..04) and the WS3-AC-37 hygiene checks narrowed to the footer LLC name (WS-19) | - | S | Done 2026-12-09, commit 92d2ea5 on PR 75 |
 | [x] | T-08 | DEV | Footer line `© <year> White Glove Integrated Solutions LLC · eric reilly · <place>` on `/`, `/about`, `/projects`, `/contact`, `/links`, `/privacy` (LLC-FR-01) | T-07 | XS | Done: PR 75, merge `b4a2301`; live as v0.3.1 (Deploy Production run 48407103040); QA footer check 36/36 on production, `test-signoff.md` 2026-12-09 row |
 
+### Services page (owner chat 2026-12-23; spec: `spec/services-page.md`)
+
+| Status | ID | Owner | Description | Depends On | Size | Notes |
+|---|---|---|---|---|---|---|
+| [x] | T-09 | DEV | `/services` page, nav link on every page, link under the home page cards, tests | - | S | Built; ships with the next staging deploy after merge |
+| [ ] | T-10 | OWNER | Look at `/services` on staging before any production release | T-09 | XS | Owner: "hold website until i look" |
+
 ## Q-24 — Projects page refresh (queued by owner 2026-10-17; worked first)
 
 - [x] **T-04** — Refresh `public/projects.html` with latest project status; add GenCast and fleet tooling. Milestone: none (maintenance). Gate: owner picks an option on decision card `WS-5` (draft entries in its details), then QA-first test update (`e2e/projects.spec.js` counts 6 to 8 and status regexes), implementation, local tests + preview build, a second owner go-ahead, then tag deploy to prod.
