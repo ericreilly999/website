@@ -165,3 +165,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 ## 2026-12-23 — Staging deploy, production hold, sitemap dates
 - [approval] Owner: "gencast and website features can go to staging. hold website until i look". `197c2b1` went to staging the same day (Deploy Staging run 51251119340). Production waits until the owner has looked at staging and says so.
 - Correction to the test-fixes entry above (PR 95): its `lastmod` dates were replaced later the same day. PR 94 moved `/about` and `/contact` to 2026-12-23, and `/` and `/projects` now carry 2026-12-23 too. The rule in that entry still holds.
+
+## 2026-12-23 — One footer on every page, canonical tags on /projects and /contact (B-UI-01)
+- [auto] The footer on `/projects`, `/contact` and the case studies now matches the home page: "made in tampa, fl" and "say hi". No reason for the shorter wording is on record; the specs only described it as existing, and `spec/footer-llc.md` left it as a separate change. The two spec lines are updated.
+- [auto] The 404 page gets no canonical link, because it answers for any address and is `noindex`. Sitemap dates stay: site-wide footer and head edits do not count as content changes.
