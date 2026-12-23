@@ -66,6 +66,7 @@ Paths such as `.claude/docs/...` in these files are relative to the repo root.
 - `docs/standards/testing.md`
 - `fleet/scripts/audit-rollup.js`
 - `fleet/scripts/milestone-rollup.js`
+- `fleet/scripts/package.json`
 - `fleet/scripts/retro-validate.js`
 - `fleet/scripts/session-audit.js`
 - `hooks/agent-dispatch-gate.js`
@@ -86,6 +87,7 @@ Paths such as `.claude/docs/...` in these files are relative to the repo root.
 - `scripts/checks/iam-simulate.sh`
 - `scripts/checks/lib/common.js`
 - `scripts/checks/lib/iam.js`
+- `scripts/checks/lib/mount-manifest.js`
 - `scripts/checks/lib/mount-rules.js`
 - `scripts/checks/lib/platform-templates/README.md`
 - `scripts/checks/lib/platform-templates/dev-integration-suite.v1.11.0.yml`
@@ -152,6 +154,7 @@ Paths such as `.claude/docs/...` in these files are relative to the repo root.
 - `scripts/lib/project_artifacts.py`
 - `scripts/lib/runners.py`
 - `scripts/lib/worktree.py`
+- `scripts/package.json`
 - `scripts/worktree-report.js`
 - `settings.json`
 - `skills/code-reviewer/SKILL.md`

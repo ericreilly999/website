@@ -18,7 +18,8 @@
 #                    project needs it once for its deps; handler-import-smoke, env-leak-scan, tests-first,
 #                    sibling-sweep and standards-check do not. iam-simulate.sh needs AWS credentials, which are
 #                    never mounted or passed: it is not supported here.
-#   --dry-run        print the docker command and exit 0 (no Docker needed).
+#   --dry-run        print the docker command and exit 0 (no Docker needed). For reading: run as printed it stops with exit 3,
+#                    because the file list it needs in --out is written only by a real run.
 # Paths the check receives are the container paths: --project /work, --artifact /mnt/<name>/..., --out /out.
 # Mount rule (canonical paths only, compared after symlinks, junctions, .. and the /c, /cygdrive/c, /proc/cygdrive/c spellings resolve to
 # one): a --mount source or --out target is accepted only if it is (i) the target repo or inside it, (ii) inside the OS temp directory
@@ -30,8 +31,8 @@
 # target). The runner's own
 # scripts/checks mount and a worktree's shared .git folder are exempt and always read-only.
 # Exit: the check's own 0 pass / 1 fail / 2 usage / 3 not run. 3 also covers a failed setup (Docker missing or daemon
-# down, image build failed, docker exit 125/126/127 or a kill, a failing --pre, a failed copy into /work), never the
-# check's result.
+# down, image build failed, docker exit 125/126/127 or a kill, a failing --pre, a failed copy into /work, a mounted folder that
+# arrived empty or incomplete in the container, a folder you cannot read), never the check's result.
 # Env: RUN_IN_LINUX_DOCKER overrides the docker binary (tests).
 set -u
 
@@ -112,11 +113,11 @@ if [ $hrc -ne 0 ]; then
   echo "run-in-linux: the mount-rules helper failed (exit $hrc); fail closed, nothing was run" >&2; exit 3
 fi
 badrules() { echo "run-in-linux: the mount-rules helper gave a malformed answer ($1); fail closed, nothing was run" >&2; exit 3; }
-mapfile -t rlines <<<"$rules"
+rlines=(); while IFS= read -r line; do rlines+=("$line"); done <<<"$rules" # not mapfile: macOS's bash 3.2 has none
 [ "${#rlines[@]}" -ge 8 ] || badrules "too short"
 [ "${rlines[0]}" = "RIL1" ] || badrules "no RIL1 header"
 [ "${rlines[$((${#rlines[@]}-1))]}" = "END" ] || badrules "no END trailer"
-repo=""; out=""; gitcommon=""; gitsha=""; image=""; HERE_D=""; mountargs=(); nmount=0
+repo=""; out=""; gitcommon=""; gitsha=""; image=""; HERE_D=""; mountargs=(); lists=(); nmount=0
 seen=" "
 for ((i=1; i<${#rlines[@]}-1; i++)); do
   line="${rlines[$i]}"
@@ -129,7 +130,7 @@ for ((i=1; i<${#rlines[@]}-1; i++)); do
     hascntrl "$md" && badrules "control character"
     [ -n "$mn" ] || badrules "empty mount name"
     [[ "$mn" =~ ^[A-Za-z0-9_.-]+$ ]] || badrules "bad mount name"
-    mountargs+=(-v "$md:/mnt/$mn:ro"); nmount=$((nmount+1))
+    mountargs+=(-v "$md:/mnt/$mn:ro"); lists+=("mnt/$mn=$md"); nmount=$((nmount+1))
     continue
   fi
   hascntrl "$v" && badrules "control character"
@@ -149,13 +150,22 @@ for k in image here repo out gitcommon gitsha; do case "$seen" in *" $k "*) ;; *
 [ -n "$HERE_D" ] && [ -n "$repo" ] && [ -n "$out" ] || badrules "empty path"
 [ "$nmount" = "${#mounts[@]}" ] || badrules "mount count"
 gitmount=()
-[ -n "$gitcommon" ] && gitmount=(-v "$gitcommon:/gitcommon:ro")
+[ -n "$gitcommon" ] && { gitmount=(-v "$gitcommon:/gitcommon:ro"); lists+=("gitcommon=$gitcommon"); }
 
 
 # Runs in the container as root, in a throwaway filesystem; only /out is writable from the host.
+# Before the check, every mounted folder is compared with the list the host wrote to /out (lib/mount-manifest.js): an engine that does not
+# share a host folder mounts an empty one without an error, and a check that sees no files passes.
 # A failing setup step ends the container with exit 3 and a "setup failed" line: not run, never the check's own result.
 IN_CONTAINER='sf() { echo "run-in-linux: setup failed in the container ($1); the check did not run" >&2; exit 3; }
+share="the Docker engine must share that folder of the host (Docker Desktop: Settings, Resources, File sharing)"
+[ -f /checks/lib/mount-manifest.js ] || sf "the checks folder is empty or incomplete here; $share"
+[ -n "${RL_MANIFEST:-}" ] && [ -f "/out/$RL_MANIFEST" ] || sf "the output folder (--out) did not arrive here; $share, or pass an --out folder that is shared"
 cp -a /src /work || sf "copying the repo into /work"
+# The verifier itself came through a mount: cut short, it can exit 0 without comparing. Only its last line is proof.
+proof="$(env -u NODE_OPTIONS node /checks/lib/mount-manifest.js verify "/out/$RL_MANIFEST" repo=/work checks=/checks gitcommon=/gitcommon mnt=/mnt)"
+[ "$proof" = "verified $RL_MANIFEST" ] || sf "the files in the container are not the files on the host; $share. If a folder was changing meanwhile, run it again"
+rm -f "/out/$RL_MANIFEST"; find /work -name "$RL_MANIFEST" -delete # the check must not see the list, also with --out inside the repo
 if [ -n "${RL_GITSHA:-}" ]; then
   { rm -f /work/.git && cp -a /gitcommon /work/.git \
     && git -C /work config core.bare false \
@@ -167,14 +177,17 @@ if [ -n "${RL_PRE:-}" ]; then sh -c "$RL_PRE" >&2 || sf "--pre exited non-zero";
 exec "$@"'
 
 netmode=none; [ $network = 1 ] && netmode=bridge
-cmd=("$DOCKER" run --rm --platform linux/amd64 --network "$netmode"
-  -v "$repo:/src:ro" -v "$HERE_D:/checks:ro" -v "$out:/out"
-  "${gitmount[@]+"${gitmount[@]}"}" "${mountargs[@]+"${mountargs[@]}"}"
-  -e "RL_PRE=$pre" -e "RL_GITSHA=$gitsha")
-for e in "${envs[@]+"${envs[@]}"}"; do cmd+=(-e "$e"); done
-cmd+=("$image" bash -c "$IN_CONTAINER" _ "$runner" "/checks/$check" "$@")
+# buildcmd <list file name>: the docker command, in cmd. RL_* come after --env, so --env cannot replace them.
+buildcmd() {
+  cmd=("$DOCKER" run --rm --platform linux/amd64 --network "$netmode"
+    -v "$repo:/src:ro" -v "$HERE_D:/checks:ro" -v "$out:/out"
+    "${gitmount[@]+"${gitmount[@]}"}" "${mountargs[@]+"${mountargs[@]}"}")
+  for e in "${envs[@]+"${envs[@]}"}"; do cmd+=(-e "$e"); done
+  cmd+=(-e "RL_PRE=$pre" -e "RL_GITSHA=$gitsha" -e "RL_MANIFEST=$1")
+  cmd+=("$image" bash -c "$IN_CONTAINER" _ "$runner" "/checks/$check")
+}
 
-if [ $dry = 1 ]; then printf '%q ' "${cmd[@]}"; echo; exit 0; fi
+if [ $dry = 1 ]; then buildcmd DRYRUN; printf '%q ' "${cmd[@]}" "$@"; echo; exit 0; fi
 
 if ! command -v "$DOCKER" >/dev/null 2>&1; then
   echo "run-in-linux: Docker is not available ('$DOCKER' not found). Install and start Docker Desktop (or Docker Engine), then rerun. Nothing was run: record the check as not run, never as passed." >&2
@@ -189,7 +202,11 @@ if ! "$DOCKER" image inspect "$image" >/dev/null 2>&1; then
   echo "run-in-linux: building $image (once; needs network)" >&2
   "$DOCKER" build --platform linux/amd64 -q -t "$image" "$HERE_D/linux" >&2 || { echo "run-in-linux: image build failed" >&2; exit 3; }
 fi
-"${cmd[@]}"; rc=$?
+manifest="$(node "$HERE_D/lib/mount-manifest.js" write "$out" "repo=$repo" "checks=$HERE_D" "${lists[@]+"${lists[@]}"}")" && [ -n "$manifest" ] || {
+  echo "run-in-linux: could not list the files to check; nothing was run, never a pass" >&2; exit 3; }
+trap 'rm -f "$out/$manifest"' EXIT
+buildcmd "$manifest"
+"${cmd[@]}" "$@"; rc=$?
 # Only 0 pass, 1 fail, 2 usage and 3 not run are the check's own answers. Anything else is docker's own failure
 # (125 daemon or mount error, 126/127 cannot invoke) or a killed process (137, 139, ...): not run, never a pass.
 case $rc in
