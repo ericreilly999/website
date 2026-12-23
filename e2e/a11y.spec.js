@@ -1,8 +1,8 @@
 // @ts-check
 // B-A11Y-01: axe-core WCAG A/AA regression spec.
 //
-// Covers five main-site pages (/, /services, /about, /projects, /contact) and the
-// prompted page, in the dark and light themes, at phone (390x844) and desktop
+// Covers five main-site pages (/, /services, /about, /projects, /contact), the 404 page
+// and the prompted page, in the dark and light themes, at phone (390x844) and desktop
 // (1440x900) widths, after fonts load and every finite CSS animation (the
 // .reveal fadeUp) has finished. A palette edit that drops a text/background
 // pair below WCAG AA (spec/light-mode-toggle.md section 5.4) fails this spec.
@@ -65,6 +65,7 @@ const SURFACES = [
   { key: '/about', url: (b) => new URL('/about', b).href, themed: true },
   { key: '/projects', url: (b) => new URL('/projects', b).href, themed: true },
   { key: '/contact', url: (b) => new URL('/contact', b).href, themed: true },
+  { key: '/404.html', url: (b) => new URL('/404.html', b).href, themed: true },
   { key: 'prompted', url: (b) => `${promptedOrigin(b)}/`, themed: false },
 ];
 

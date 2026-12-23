@@ -14,6 +14,8 @@ public/
   projects.html    # Projects listing
   contact.html     # Contact form
   shared.css       # Design system (light/dark theme via CSS custom properties, JetBrains Mono, Instrument Serif)
+  fonts/           # Self-hosted fonts and their licenses (file names carry a version: cached for a year)
+  404.html         # Shown for unknown paths, with a 404 status
   favicon.svg      # Favicon
   robots.txt
 terraform/         # AWS infrastructure (Terraform): envs/staging, envs/prod, legacy
@@ -112,6 +114,7 @@ AWS credentials come from OIDC; no long-lived secrets. Nothing environment-speci
 | `S3_BUCKET` / `PROMPTED_S3_BUCKET` | variable | content buckets |
 | `CF_DIST_ID` / `PROMPTED_CF_DIST_ID` | variable | CloudFront distributions to invalidate |
 | `SITE_URL` / `PROMPTED_URL` | variable | public base URLs (E2E target, smoke check, staging link rewrite) |
+| `EXPECT_REAL_404` | variable, staging only | set to `1` once the staging distributions return 404 for unknown paths, so the E2E gate checks it |
 
 ---
 

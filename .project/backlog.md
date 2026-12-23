@@ -219,11 +219,12 @@
 
 - **ID**: B-REL-02
 - **Type**: Fix
-- **Status**: Ready
+- **Status**: In PR (2026-12-23: (a) in code only, (b), (c) stored Decline, (d), (e); left: the live step for (a), and the enhanced measurement setting in (c), which is the owner's)
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: verifier record 63.md; reviewer of PR 65
 - **Outcome**: (a) unknown paths return the home page with HTTP 200 instead of a 404; (b) `public/google5125689d7ed988c4.html` is not in the build list, so the Search Console verification file is not served; (c) before an Analytics id is set: turn off GA4 enhanced measurement or widen the privacy notice, and make `consent: "none"` respect a stored Decline; (d) self-host the fonts; (e) pre-existing en dashes in about.html and contact.html.
+- **Live step for (a)**: after a release that contains `404.html` is on an environment, change the CloudFront custom error response for 404 from `200 /index.html` to `404 /404.html` (caching TTL stays 0). The two main-site distributions are in the `terraform/legacy` state, so a plan there now shows this change and the matching S3 error document; the two prompted distributions are not in Terraform and need the same edit by hand. Look for a 403 error response on each distribution too: if it maps to the home page, give it the same 404 mapping. Then set the variable `EXPECT_REAL_404=1` on the `staging` GitHub environment. The `website-infra` copy of `modules/static_site` needs the same edit. Rolling back to a release without `404.html` afterwards removes that page, so unknown paths show a plain S3 or CloudFront error (still 404) until the next release.
 
 ## Follow-up: privacy-choices tests fail when run against production
 

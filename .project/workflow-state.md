@@ -333,7 +333,7 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Part of the owed 0.3.0 consent check is on record: the 2026-12-09 production row in `test-signoff.md` saw the banner on /privacy. No record shows that Google requests wait for Accept on the live site.
 - Gap, mail forwarding: the MX was seen in public DNS on 2026-12-22, but no apply is recorded (who, when, plan count), `terraform/interim/mail-forwarder/terraform.tfvars` still holds the pre-apply values, and no test mail is recorded. T-05, T-06, AC-20 and AC-21 stay open. A plan from a fresh checkout should fail on the placeholder until the real values are committed.
 - Gap, WS-11: reported as done on the Fleet Decisions page, but no mail identities in the `website-prod` account are on record. Expect to verify them again when the contact form moves.
-- Still open: DEV-305 (Instagram and TikTok links, GA property settings), B-QA-01 (new: seven tests that fail only against production), B-A11Y-02 (not deployed), the Q-43 rows, PR 79 (draft). B-REL-01 and B-REL-02 are handled in their own pull requests.
+- Still open: DEV-305 (Instagram and TikTok links, GA property settings), B-A11Y-02 (not deployed), the Q-43 rows, PR 79 (draft). B-REL-01 and B-REL-02 are handled in their own pull requests. B-QA-01 (seven tests that failed only against production) was fixed the same day in PR 95.
 - The `Production Smoke` jobs of runs 46053086283 (v0.2.0) and 46058213548 (v0.2.1) still show as waiting on GitHub. Both releases have been replaced, so nothing depends on them.
 - Next: owner picks.
 

@@ -142,7 +142,7 @@ resource "aws_s3_bucket_website_configuration" "website" {
   }
 
   error_document {
-    key = "index.html"
+    key = "404.html"
   }
 }
 
@@ -207,10 +207,12 @@ resource "aws_cloudfront_distribution" "website" {
     }
   }
 
+  # Unknown paths keep their 404 status and show the site's own 404 page.
+  # Every bucket this module serves must hold a 404.html at its root.
   custom_error_response {
     error_code            = 404
-    response_code         = 200
-    response_page_path    = "/index.html"
+    response_code         = 404
+    response_page_path    = "/404.html"
     error_caching_min_ttl = 0
   }
 
