@@ -1,10 +1,19 @@
 ---
 # Project Status
 
-**Last updated:** 2026-09-24
-**Current stage:** Live / maintenance. FL-10 milestones adopted (`.project/milestones.md`, M1-M4 done). M5 `picks.ericreilly.com` DNS handoff is done: the alias is live (PR #23) and the live sign-off (T-03, AC-18) passed on 2026-12-22.
-**Route-to-live:** Standard (`main` → staging auto-deploy → semver tag → prod)
+**Last updated:** 2026-12-23
+**Current stage:** Live / maintenance. Production is v0.3.1 (`b4a2301`). Milestones M1-M5 are done, M6 (mail forwarding) and M7 (own AWS accounts) are open (`.project/milestones.md`). M5 `picks.ericreilly.com` DNS handoff is done: the alias is live (PR #23) and the live sign-off (T-03, AC-18) passed on 2026-12-22.
+**Route-to-live:** `main` → staging → prod, both started by hand (`Deploy Staging`, then `Deploy Production` with a semver tag, a verifier sign-off and the owner's review). Nothing deploys on a merge.
 **Linear project:** [website](https://linear.app/drinkupapp/project/website-b1cbb4812a78) (team Claude's Projects)
+
+## Where Things Stand (2026-12-23)
+
+- **Production:** v0.3.1, released 2026-12-09: v0.3.0 (/links, /privacy, the home page A/B test, Google Analytics behind a consent banner) plus the LLC name in the footer.
+- **Staging:** the same commit, `b4a2301`.
+- **Merged, not deployed:** PR 81 (larger tap targets on the contact page, B-A11Y-02). It is on neither staging nor production.
+- **Releases since the entries below:** v0.2.0 and v0.2.1 (2026-11-27), v0.3.0 (2026-12-04), v0.3.1 (2026-12-09). Details in `deployment-log.md`.
+
+The "What We Just Completed" sections below are dated history and stay as written.
 
 ## Summary
 
@@ -63,20 +72,24 @@ Eric asked (~11:30 ET) whether the ops & maintenance backlog was running — it 
 
 ## What's In Progress
 
-Nothing active in this repo — CLD-13 and CLD-14 both closed. `OA-17` phase 2 (alias record) is queued but blocked on odds-analysis's own follow-up, not tracked as in-progress work here.
+- **M6, mail forwarding for eric@ and contact@:** the code is merged (PR 74) and the MX was seen in public DNS on 2026-12-22. Who applied it and when is not recorded, and no test mail is recorded, so T-05 and T-06 stay open.
+- **M7, own AWS accounts (Q-43):** the Terraform and workflows are written; no apply is recorded. Blocked on platform account ids and on `website-infra` having a default branch (last checked 2026-11-23).
 
 ## What's Coming Next
 
+- Run a test mail to both addresses and record the mail forwarder's apply (T-05, T-06).
+- Deploy PR 81 to staging, then release it, when the owner wants it.
+- Follow-ups from the reviews: B-REL-01 and B-REL-02 in `backlog.md`.
+- Owner items with no recorded result: GA4 enhanced measurement off, no Google request before Accept on the live site, and the Instagram and TikTok addresses for /links.
+- The prod SES mail identities for the contact form (WS-11) will probably need verifying again: the decision was reported as done, but no identities in the `website-prod` account are on record.
 - Non-blocking follow-up from CLD-13: `contact.html` hardcodes the same production API endpoint in every environment, forcing 3 live-E2E tests in the theme-toggle spec to mock a network abort rather than exercise a real staging endpoint (pre-existing constraint, not new risk — see `lessons-learned.md` 2026-09-20). Provision a staging-only contact endpoint, or formally document the deviation in `test-signoff.md`'s conventions.
-- The `odds-analysis` repo (source of the Football Odds Analysis Engine card) is genuinely early-stage — revisit once that project has real output.
 - `.project/TODO.md` has no entries for any prose round (PM decided not to backfill for copy-only micro-rounds; noted for traceability).
-- No new backlog items identified this session beyond `WS-3` — next session should groom `.project/backlog.md`/`TODO.md`'s unscoped section with the human before pulling new scope (not done this session — this run stayed scoped to CLD-14 per its own brief).
 
 ## Risks
 
 | Risk | Impact | Owner | Status |
 |------|--------|-------|--------|
-| No branch protection on `main` | **Resolved 2026-09-22** — PR now required, force-push/deletion blocked. Required-approving-reviews and required-status-checks both deliberately `0`/empty (no second reviewer, no PR-triggered check exists yet — see `WS-3`). Self-approval limitation still applies to Code Reviewer's workflow (posts findings as comments, doesn't formally approve) | PM | Closed |
+| No branch protection on `main` | **Resolved 2026-09-22** — PR now required, force-push/deletion blocked. Required-approving-reviews and required-status-checks both deliberately `0`/empty (no second reviewer, no PR-triggered check exists yet — see `WS-3`). Self-approval limitation still applies to Code Reviewer's workflow (posts findings as comments, doesn't formally approve). **Correction 2026-12-23:** `PR Checks` has been a required status check since 2026-09-22 (PR #21). A review is still not required, and admins can bypass the rules | PM | Closed, except that no review is enforced |
 | `deploy.yml` has no path filter | **Resolved 2026-09-22** — `paths:` allowlist added (PR #18), QA-verified both directions live | DevOps | Closed |
 | Sequential PRs cut from a stale base can silently conflict | Low, now mitigated by process — see `lessons-learned.md` (2026-09-08 entry on PR #10's stale-base conflict) | PM | Watched |
 | Subagents operating in the shared primary working directory (not an isolated worktree) can run destructive git ops (branch checkout/reset) that discard other uncommitted work in that tree | **Realized 2026-09-12** — a Frontend Engineer dispatch's branch checkout wiped out PM's uncommitted `workflow-state.md`/`project-status.md` updates (recovered from conversation context) and pre-existing uncommitted content in `decisions.md`/`deployment-log.md` predating this session (~94 lines, **not recoverable**). Fix: dispatch git-mutating agents with `isolation: "worktree"` going forward. **2026-09-20: worktree isolation itself was unavailable all session (host-environment tool error)** — mitigated by strict serialization + PM commit-before-dispatch, no data loss, but two stray-commit near-misses occurred (PM committed to the wrong branch twice, caught and fixed both times). See `lessons-learned.md` 2026-09-20. | PM | Open — mitigation identified, not yet standard practice; worktree tool itself currently broken |
@@ -84,4 +97,5 @@ Nothing active in this repo — CLD-13 and CLD-14 both closed. `OA-17` phase 2 (
 
 ## Blockers
 
-None.
+- M7 waits on platform (account ids) and on a default branch in `website-infra`.
+- Nothing blocks the live site.

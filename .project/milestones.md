@@ -53,12 +53,13 @@
   - [x] AC-18 `https://picks.ericreilly.com` resolves via external resolvers and serves over valid TLS — evidence: test-signoff.md 2026-12-22 row (T-03, PASS)
 
 ## M6 — Domain mailboxes forward to the owner's Gmail
-- **Status**: pending
+- **Status**: in_progress
+- **Started**: 2026-12-09
 - **Description**: eric@ericreilly.com and contact@ericreilly.com forward to the owner's Gmail without breaking gencast.ericreilly.com sending.
 - **Definition of done**:
-  - [ ] AC-19 Decision WS-4 answered by the owner (mechanism and AWS account) — evidence: pending
-  - [ ] AC-20 MX, receipt rule and forwarder applied through the pipeline; gencast.ericreilly.com SES MAIL FROM/DKIM unchanged — evidence: pending
-  - [ ] AC-21 QA sends a test message to each address and it arrives in the owner's Gmail — evidence: pending
+  - [x] AC-19 Decision WS-4 answered by the owner (mechanism and AWS account) — evidence: decisions.md 2026-12-10 entry (WS-4 mechanism approved 2026-10-10; placement option A, management account, owner-applied interim root); PR 80 (merge `0fc15bd`)
+  - [ ] AC-20 MX, receipt rule and forwarder applied through the pipeline; gencast.ericreilly.com SES MAIL FROM/DKIM unchanged — evidence: pending. Code merged (PR 74, `fdd8185`) and the MX was seen in public DNS on 2026-12-22, but no apply is recorded. WS-4 option A replaced "through the pipeline" with an owner-applied run
+  - [ ] AC-21 QA sends a test message to each address and it arrives in the owner's Gmail — evidence: pending; no test mail recorded as of 2026-12-23
 
 ## M7 — Website runs in its own staging and prod AWS accounts
 - **Status**: in_progress
@@ -68,7 +69,7 @@
 - **Definition of done**:
   - [x] AC-22 Inventory of every Terraform-owned and unmanaged resource, with runbook draft — evidence: PR #39 (merge `3b2d14f`), docs/migration/q43-inventory.md
   - [ ] AC-23 Per-env staging and prod roots with remote state in each new account, applied — evidence: pending
-  - [x] AC-24 Deploy workflows dispatch-only, OIDC into new accounts, timeout-minutes and concurrency set — evidence: PR #40 (merge `13b17e7`) and PR #41 (merge `7672888`); dispatch-only, OIDC via vars, timeout-minutes and concurrency set (actionlint clean; not yet run live)
+  - [x] AC-24 Deploy workflows dispatch-only, OIDC into new accounts, timeout-minutes and concurrency set — evidence: PR #40 (merge `13b17e7`) and PR #41 (merge `7672888`); dispatch-only, OIDC via vars, timeout-minutes and concurrency set (actionlint clean; run live since 2026-11-27, so far against the management account)
   - [ ] AC-25 Staging verified live in website-staging (QA + verifier) — evidence: pending
   - [ ] AC-26 Prod cutover per runbook, site and DNS live from new accounts, QA live sign-off — evidence: pending
   - [ ] AC-27 Management-account stack decommissioned (platform-led) — evidence: pending

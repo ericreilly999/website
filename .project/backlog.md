@@ -9,7 +9,7 @@
 
 - **ID**: B-Q43-01
 - **Type**: Infra
-- **Status**: Backlog
+- **Status**: Backlog (`terraform/envs/staging` code merged in PR 40; no apply recorded; blocked on platform account ids)
 - **Estimate**: M
 - **Milestone**: M7
 - **Created**: 2026-10-24 by DevOps
@@ -26,7 +26,7 @@
 
 - **ID**: B-Q43-02
 - **Type**: Infra
-- **Status**: Backlog
+- **Status**: Backlog (`terraform/envs/prod` and module code merged in PR 40; no apply recorded; blocked on platform account ids)
 - **Estimate**: L
 - **Milestone**: M7
 - **Created**: 2026-10-24 by DevOps
@@ -43,7 +43,7 @@
 
 - **ID**: B-Q43-03
 - **Type**: Infra
-- **Status**: Backlog
+- **Status**: In progress (workflows merged in PRs 40, 41, 43 and used for every deploy since v0.2.0 on 2026-11-27; they still deploy to the management account, so the "new accounts" outcome waits for the Q-43 cutover)
 - **Estimate**: M
 - **Milestone**: M7
 - **Created**: 2026-10-24 by DevOps
@@ -60,7 +60,7 @@
 
 - **ID**: B-Q43-04
 - **Type**: Tech debt
-- **Status**: Backlog
+- **Status**: Backlog (honeypot part done: PR 44, live in v0.2.0; the API custom domain, WS-10 option A, is not built)
 - **Estimate**: S
 - **Milestone**: M7
 - **Created**: 2026-10-24 by DevOps
@@ -92,7 +92,7 @@
 
 - **ID**: B-Q43-06
 - **Type**: Tech debt
-- **Status**: Backlog
+- **Status**: Backlog (the three stale local state files were deleted 2026-10-24, see deployment-log.md; the rest waits for the cutover)
 - **Estimate**: S
 - **Milestone**: M7
 - **Created**: 2026-10-24 by DevOps
@@ -121,7 +121,7 @@
 
 - **ID**: B-Q43-08
 - **Type**: Defect
-- **Status**: Backlog
+- **Status**: Done (PR 59, live in v0.2.0 2026-11-27; `e2e/navigation.spec.js` checks 375 and 390px on every page)
 - **Estimate**: S
 - **Milestone**: later
 - **Created**: 2026-10-24 by DevOps
@@ -163,7 +163,7 @@
 
 - **ID**: B-030-01
 - **Type**: Feature
-- **Status**: On staging (PR 65, 9fb0455); production not approved
+- **Status**: Done (v0.3.0 live 2026-12-04, PR 65; Instagram and TikTok links wait for the accounts, TODO row DEV-305)
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: owner queue Q-118 (1): "I want a ericreilly.com/links page - this should provide all my links. Linkedin, github, and shortly we will create an instagram and tiktok that we will link here too."
@@ -175,7 +175,7 @@
 
 - **ID**: B-030-02
 - **Type**: Feature
-- **Status**: On staging (PR 65, 9fb0455); results unreadable until the Analytics id exists
+- **Status**: Done (v0.3.0 live 2026-12-04, PR 65; results are read in Google Analytics, see DEV-305 for the custom dimensions)
 - **Estimate**: M
 - **Created**: 2026-11-27 by PM
 - **Source**: owner queue Q-118 (2): "I also want the splash page to have a constant A/B testing pipeline going. We can keep the hero text that we currently have on 0.2.0 as the main text, and you can come up with a new hero text to test as a second splash page."
@@ -187,7 +187,7 @@
 
 - **ID**: B-030-03
 - **Type**: Feature
-- **Status**: On staging with the measurement id set (PRs 65, 67); staging sends nothing by design; production not approved
+- **Status**: Done (v0.3.0 live 2026-12-04, PRs 65 and 67, consent banner on). Two owner checks have no recorded result: GA4 enhanced measurement off, and no Google request before Accept on the live site
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: owner queue Q-118 (3): "We will also want this site to plug into google analytics as part of this next iteration."
@@ -199,7 +199,7 @@
 
 - **ID**: B-A11Y-01
 - **Type**: Test
-- **Status**: In PR (#71, 2026-12-07, run website-2026-12-07-1318; one documented exclusion: `target-size` on the /contact sidebar social links, needs a follow-up fix)
+- **Status**: Done (PR 71, merge `324f47b`; first staging pass in run 48403817289 on 2026-12-09, all 20 axe tests green)
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: reviewer warnings on PRs 60 and 61; verifier record 61.md
@@ -249,7 +249,7 @@
 
 - **ID**: B-A11Y-02
 - **Type**: Fix
-- **Status**: In review (PR 81, 2026-12-14; awaiting staging axe run)
+- **Status**: Merged, not deployed (PR 81, merge `38cf927`, 2026-12-14). On neither staging nor production; close it when the axe spec passes on /contact in the next Deploy Staging run
 - **Estimate**: XS
 - **Created**: 2026-12-07 by PM
 - **Source**: PR 71 axe spec (documented `target-size` exclusion on /contact)

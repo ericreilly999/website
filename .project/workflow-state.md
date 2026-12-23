@@ -2,12 +2,12 @@
 # Workflow State
 
 ## Route-to-Live
-**Standard** — `main → staging (auto) → prod (tag)`
+`main → staging → prod`, both by manual dispatch (updated 2026-12-23; in force since PR 40, 2026-10-24)
 
-Push to `main` auto-deploys to `staging.ericreilly.com` (and `staging.prompted.ericreilly.com`) and runs the Playwright E2E gate against staging. A semver tag push (`vX.Y.Z`) deploys to production (`ericreilly.com` and `prompted.ericreilly.com`).
+Nothing deploys on a push or a merge. `Deploy Staging` is started by hand, deploys `main` to `staging.ericreilly.com` and `staging.prompted.ericreilly.com`, and runs the Playwright E2E gate. `Deploy Production` is started by hand with a semver tag and a verifier sign-off, and waits for the owner's review of the `production` environment. Older entries below describe the earlier automatic staging deploy.
 
 ## Current Stage
-**Live / Ongoing Maintenance — CLD-13 (light/dark theme toggle) shipped to production as `v0.1.8`. Story closed.**
+**Live / Ongoing Maintenance. Production and staging are both v0.3.1 (`b4a2301`). PR 81 is merged but on neither.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
 
 ## CLD-13 — Production Promotion (2026-09-21)
 
@@ -323,3 +323,16 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Corrections to the 2026-12-21 RESUME, checked against GitHub, public DNS and the Fleet Decisions page: it omitted T-03 and the mail work (T-05, T-06); PR 74 merged 2026-12-10, and `ericreilly.com` now has the SES inbound MX in public DNS, so the forwarder's last apply appears to have run, but no apply or test mail is recorded here. PR 79 is a draft. Production is v0.3.1 (b4a2301); PR 81 is merged but on neither staging nor production.
 - Rows still open here although the work shipped: T-08, the 0.3.0 rows (QA-301 to QA-306, DEVOPS-301, PM-301, DEV-305 except the Instagram and TikTok links), the Q-24 T-04 row, branch protection, AC-19. Not changed in this run.
 - Next: owner picks. Nothing started.
+
+## Session - 2026-12-23 (cloud thread, records clean-up)
+### RESUME (latest - records match what shipped)
+- Done: `TODO.md`, `backlog.md`, `milestones.md`, `project-status.md` and the top of this file brought up to date. No code, deploy or AWS change. Each closed row names its evidence.
+- Closed: T-08; the Q-24 T-04 row; QA-301 to QA-306, DEVOPS-301 and PM-301; AC-19; B-030-01 to B-030-03; B-A11Y-01; B-Q43-08.
+- Correction to the 2026-09-22 notes that call the branch protection row done: `main` requires a pull request, a green `PR Checks` run and an up-to-date branch, but no review (0 approvals), and admins can bypass it. Read from the GitHub API on 2026-12-23. The row stays open for the review part.
+- Correction to the 2026-12-07, 2026-12-14 and 2026-12-21 entries, which say the axe spec still had to run on staging: it ran and passed in run 48403817289 (2026-12-09, 20 of 20), before PR 81. What is still owed is a staging run that includes PR 81.
+- Part of the owed 0.3.0 consent check is on record: the 2026-12-09 production row in `test-signoff.md` saw the banner on /privacy. No record shows that Google requests wait for Accept on the live site.
+- Gap, mail forwarding: the MX was seen in public DNS on 2026-12-22, but no apply is recorded (who, when, plan count), `terraform/interim/mail-forwarder/terraform.tfvars` still holds the pre-apply values, and no test mail is recorded. T-05, T-06, AC-20 and AC-21 stay open. A plan from a fresh checkout should fail on the placeholder until the real values are committed.
+- Gap, WS-11: reported as done on the Fleet Decisions page, but no mail identities in the `website-prod` account are on record. Expect to verify them again when the contact form moves.
+- Still open: DEV-305 (Instagram and TikTok links, GA custom dimensions), B-A11Y-02 (not deployed), the Q-43 rows, PR 79 (draft). B-REL-01 and B-REL-02 are handled in their own pull requests.
+- The `Production Smoke` jobs of runs 46053086283 (v0.2.0) and 46058213548 (v0.2.1) still show as waiting on GitHub. Both releases have been replaced, so nothing depends on them.
+- Next: owner picks.
