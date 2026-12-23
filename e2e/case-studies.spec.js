@@ -181,9 +181,12 @@ test('CS-AC-11 Loopworks is shown as unreleased, with its origins, and makes no 
     await expect(scope).toContainText(/fleet tooling/i);
     await expect(scope).toContainText(/customizable/i);
     await expect(scope).toContainText(/no sign-up/i);
+    await expect(scope).toContainText(/not in use yet|none of them is in use/i);
     await expect(scope).not.toContainText(/[™®]|generally available|our customers|join the waitlist|cannot be bypassed/i);
   }
   await expect(page.locator('.section-label', { hasText: 'built, not yet in use' })).toBeVisible();
+  await expect(page.locator('.wrap')).toContainText('There is no public release, no sign-up, and nobody outside is using it.');
+  await expect(page.locator('.wrap')).toContainText('has not happened yet');
   await expect(page.locator('section a[target="_blank"]')).toHaveCount(0);
   // The owner approved naming these four planned features, without dates, and no others.
   await expect(page.locator('.achievements-label')).toHaveText(/planned, not built yet/i);
