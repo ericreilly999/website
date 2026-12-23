@@ -68,3 +68,7 @@ test('deploy workflows skip the font upload when the ref has no fonts folder, so
     }
   }
 });
+
+test('no en dash on any main-site page (B-REL-02 e)', () => {
+  for (const f of htmlFiles('public')) assert.doesNotMatch(read('public', f), /–|&ndash;/, f);
+});
