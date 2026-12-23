@@ -240,7 +240,7 @@
 
 - **ID**: B-UI-01
 - **Type**: Fix
-- **Status**: Done in code (branch `claude/project-thread-cp4aiz`, 2026-12-23; not deployed)
+- **Status**: Done in code (PR 102, 2026-12-23; not deployed)
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: page check after Deploy Staging run 51251119340
