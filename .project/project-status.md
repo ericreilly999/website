@@ -15,7 +15,7 @@
 
 The "What We Just Completed" sections below are dated history and stay as written.
 
-## Summary
+## Summary (as of v0.1.8, 2026-09-21; see "Where Things Stand" for the current state)
 
 The Eric Reilly personal website is live at https://ericreilly.com, staging at https://staging.ericreilly.com. Site is plain HTML (`public/`) with a shared design system (`shared.css`, dark by default, light theme available via the CLD-13 toggle); the `src/` React app is legacy and not part of the build.
 
@@ -79,8 +79,8 @@ Eric asked (~11:30 ET) whether the ops & maintenance backlog was running — it 
 
 - Run a test mail to both addresses and record the mail forwarder's apply (T-05, T-06).
 - Deploy PR 81 to staging, then release it, when the owner wants it.
-- Follow-ups from the reviews: B-REL-01 and B-REL-02 in `backlog.md`.
-- Owner items with no recorded result: GA4 enhanced measurement off, no Google request before Accept on the live site, and the Instagram and TikTok addresses for /links.
+- Follow-ups from the reviews: B-REL-01, B-REL-02 and B-QA-01 in `backlog.md`.
+- Owner items with no recorded result: GA4 enhanced measurement off, no Google request before Accept on the live site, and the Instagram and TikTok addresses for /links, and the Analytics property settings (DEV-305).
 - The prod SES mail identities for the contact form (WS-11) will probably need verifying again: the decision was reported as done, but no identities in the `website-prod` account are on record.
 - Non-blocking follow-up from CLD-13: `contact.html` hardcodes the same production API endpoint in every environment, forcing 3 live-E2E tests in the theme-toggle spec to mock a network abort rather than exercise a real staging endpoint (pre-existing constraint, not new risk — see `lessons-learned.md` 2026-09-20). Provision a staging-only contact endpoint, or formally document the deviation in `test-signoff.md`'s conventions.
 - `.project/TODO.md` has no entries for any prose round (PM decided not to backfill for copy-only micro-rounds; noted for traceability).

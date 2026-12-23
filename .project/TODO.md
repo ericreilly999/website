@@ -219,7 +219,7 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 
 - [x] **PM-301** (PM, XS): Send one owner decision card with the five open questions in spec section 12 (consent approach, GA property settings and custom dimensions, measurement id, Instagram/TikTok URLs, which hero B; recommend candidate 1). Log the spec defaults D1..D16 in `.project/decisions.md` as spec-default lines.
   - Depends On: — (parallel with QA; does not block DEV-301..304)
-  - Done, but not as one card: consent went out as WS-15, the GA property and measurement id as WS-16, and hero B was shown on staging; defaults logged in `.project/decisions.md` 2026-11-27. The Instagram and TikTok addresses and the GA reporting settings have no recorded answer and stay with DEV-305.
+  - Done, but not as one card: consent went out as WS-15, the GA property and measurement id as WS-16, and hero B was available on staging (no record that the owner looked at it); defaults logged in `.project/decisions.md` 2026-11-27. The Instagram and TikTok addresses and the GA reporting settings have no recorded answer and stay with DEV-305.
 
 - [x] **DEV-301** (FRONTEND-DEV, S): `/links` page and shared footer
   - New `public/links.html` (WS3-FR-01..05, Instagram/TikTok as the exact comment block); footer change on `index.html`, `about.html`, `projects.html`, `contact.html`, `links.html` (WS3-FR-06); `.link-list`/`.link-card` and footer-button styles in `public/shared.css`; `package.json` build list adds `links.html`, `privacy.html`, `site-config.js`, `analytics.js`; `public/sitemap.xml` adds `/links` and `/privacy` (lastmod = commit date)
@@ -250,4 +250,4 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
   - AC: WS3-AC-03 (updated for any enabled network), 12, 30 or 22, 34
   - Depends On: PM-301 answered, QA-306. Release of 0.3.0 does not wait for this task: 0.3.0 can ship with an empty id (nothing is sent).
   - Done: measurement id set (PR 67), consent stays `banner` (WS-15), hero B is candidate 1 (no other pick recorded).
-  - Open: the Instagram and TikTok entries are still commented out in `public/links.html`; no addresses recorded. Also no record that the GA custom dimensions (`experiment`, `variant`, `location`, spec section 12) are registered, which the A/B readout needs.
+  - Open: the Instagram and TikTok entries are still commented out in `public/links.html`; no addresses recorded. Also no record that the GA custom dimensions (`experiment`, `variant`, `location`, spec section 12) are registered, which the A/B readout needs, or that data retention, data sharing and Google signals are set as section 12 asks. `/privacy` tells visitors that event data is kept for 2 months, which depends on the retention setting.

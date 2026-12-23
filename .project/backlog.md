@@ -60,7 +60,7 @@
 
 - **ID**: B-Q43-04
 - **Type**: Tech debt
-- **Status**: Backlog (honeypot part done: PR 44, live in v0.2.0; the API custom domain, WS-10 option A, is not built)
+- **Status**: Backlog (honeypot field on both pages done: PR 44, live in v0.2.0; no record that the live API filters on it, see B-REL-01 (f); the API custom domain, WS-10 option A, is not built)
 - **Estimate**: S
 - **Milestone**: M7
 - **Created**: 2026-10-24 by DevOps
@@ -224,6 +224,16 @@
 - **Created**: 2026-11-27 by PM
 - **Source**: verifier record 63.md; reviewer of PR 65
 - **Outcome**: (a) unknown paths return the home page with HTTP 200 instead of a 404; (b) `public/google5125689d7ed988c4.html` is not in the build list, so the Search Console verification file is not served; (c) before an Analytics id is set: turn off GA4 enhanced measurement or widen the privacy notice, and make `consent: "none"` respect a stored Decline; (d) self-host the fonts; (e) pre-existing en dashes in about.html and contact.html.
+
+## Follow-up: privacy-choices tests fail when run against production
+
+- **ID**: B-QA-01
+- **Type**: Test
+- **Status**: Ready
+- **Estimate**: XS
+- **Created**: 2026-12-23 by PM
+- **Source**: `test-signoff.md` 2026-12-09 row (T-08 production run: 109 of 116 regression tests passed; the 7 failures were judged test errors, not site defects)
+- **Outcome**: the WS3-AC-06 (six pages) and WS3-AC-34 tests in `navigation.spec.js` and `privacy.spec.js` expect the privacy-choices button to be visible on hosts where Analytics is on and hidden elsewhere, so the suite can pass against production.
 
 ## Done
 
