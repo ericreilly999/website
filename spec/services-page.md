@@ -24,5 +24,6 @@ The offer (Launch, Build, Scale) existed only as three cards on the home page. `
 - **SVC-AC-05** The button opens `/contact`, and the form has the "Not sure" option that the copy names.
 - **SVC-AC-06** The page is reachable from the nav (first item, every page) and from a link under the home page cards.
 - **SVC-AC-07** The build list, both deploy page loops and the sitemap include the page. The loops skip a page the deployed ref does not have, so a rollback to an older tag still works.
+- **SVC-AC-08** A "get started" button at the top opens `/contact` and is on screen without scrolling, on desktop and phone (owner request, 2026-12-23).
 
 Site-wide checks (footer, nav order, phone width, accessibility in both themes, no JavaScript) cover the page through the shared page lists. Tests: `e2e/services.spec.js`.

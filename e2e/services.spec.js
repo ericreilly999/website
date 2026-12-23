@@ -74,10 +74,21 @@ test.describe('/services page', () => {
   test('SVC-AC-05 the button opens the contact form, which offers the "Not sure" option the copy names', async ({ page }) => {
     await page.goto('/services');
     await expect(page.locator('section.cta')).toContainText('Not sure');
-    await page.locator('.cta-btn').click();
+    await page.locator('section.cta .cta-btn').click();
     await expect(page).toHaveURL(/\/contact$/);
     await expect(page.locator('#need option[value="Not sure"]')).toHaveCount(1);
   });
+
+  for (const vp of [{ width: 1280, height: 800 }, { width: 375, height: 667 }]) {
+    test(`SVC-AC-08 "get started" at the top opens the contact form, on screen without scrolling at ${vp.width}px`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      await page.goto('/services');
+      const button = page.locator('header.hero').getByRole('link', { name: /^get started/i });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await button.click();
+      await expect(page).toHaveURL(/\/contact$/);
+    });
+  }
 
   test('SVC-AC-06 the page is reachable from the nav and from the home page service cards', async ({ page }) => {
     await page.goto('/');

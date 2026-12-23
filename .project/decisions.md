@@ -156,6 +156,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] `/services` repeats the home page offer word for word and adds one plain line per item. Proof comes only from facts already on `/about` and `/projects`, with employment results labelled as career results. No prices.
 - [auto] "services" is the first nav item, because the site's main job is the consulting pitch.
 - [auto] Clicks on the page's "work with me" button are not tracked: the privacy page says only the home page buttons are.
+- [approval] Owner, 2026-12-23, after seeing staging: "let's put a 'get started' call-to-action on the services page." [auto] It sits at the top of the page and opens `/contact`, where the form is. The "work with me" button at the bottom stays. Its clicks are not tracked, for the same reason as above.
 
 ## 2026-12-23 — Case study pages (owner chat, relayed by fleet-coordination)
 - [approval] Owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". Case studies on GenCast, DrinkUp and the fleet tooling are built for staging only; production waits for the owner's go.
