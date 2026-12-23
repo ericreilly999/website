@@ -1,5 +1,6 @@
 // The deployed file set (B-REL-02): what `npm run build` copies, that no page
 // asks a third party for fonts, and that unknown paths are configured as 404.
+// Also the markup every page repeats: canonical link and footer (B-UI-01).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
@@ -71,4 +72,31 @@ test('deploy workflows skip the font upload when the ref has no fonts folder, so
 
 test('no en dash on any main-site page (B-REL-02 e)', () => {
   for (const f of htmlFiles('public')) assert.doesNotMatch(read('public', f), /–|&ndash;/, f);
+});
+
+// Every main-site page with a <body>; the Search Console file is a bare token.
+const sitePages = () => htmlFiles('public').filter((f) => read('public', f).includes('<body'));
+
+test('every indexable page has one canonical link, to its own address, matching the sitemap', () => {
+  const pages = sitePages().filter((f) => f !== '404.html');
+  const expected = pages.map((f) => (f === 'index.html' ? 'https://ericreilly.com' : `https://ericreilly.com/${f.replace(/\.html$/, '')}`));
+  pages.forEach((f, i) => {
+    const head = read('public', f).split('</head>')[0];
+    const tags = head.match(/<link\b[^>]*rel="canonical"[^>]*>/g) || [];
+    assert.deepEqual(tags, [`<link rel="canonical" href="${expected[i]}" />`], f);
+  });
+  const locs = [...read('public/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(/\/$/, ''));
+  assert.deepEqual(locs.sort(), expected.sort());
+  // The 404 page answers for any address and is noindex, so it names no canonical one.
+  assert.doesNotMatch(read('public/404.html'), /rel="canonical"/);
+});
+
+test('the footer is the same on every page (WS3-FR-06, LLC-FR-01)', () => {
+  const footer = (f) => (read('public', f).match(/<footer>[\s\S]*?<\/footer>/g) || []).join('');
+  const home = footer('index.html');
+  assert.match(home, /White Glove Integrated Solutions LLC <span class="accent">·<\/span> eric reilly <span class="accent">·<\/span> made in tampa, fl<\/div>/);
+  assert.match(home, /<a href="\/contact">say hi<\/a>/);
+  const pages = sitePages();
+  assert.ok(pages.length >= 11, `found ${pages.length} pages`);
+  for (const f of pages) assert.equal(footer(f), home, f);
 });

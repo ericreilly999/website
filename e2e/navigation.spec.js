@@ -308,7 +308,8 @@ test.describe('website 0.3.0 site-wide', () => {
       for (const href of [LINKEDIN, GITHUB, '/contact', '/links', '/privacy']) {
         await expect(page.locator(`footer a[href="${href}"]`), href).toBeVisible();
       }
-      if (p === '/links' || p === '/privacy') await expect(page.locator('footer a[href="/contact"]')).toHaveText('say hi');
+      await expect(page.locator('footer a[href="/contact"]')).toHaveText('say hi');
+      await expect(page.locator('footer > div:nth-child(1)')).toHaveText(/eric reilly · made in tampa, fl$/);
       await expect(page.locator('footer a[href="/links"]')).toHaveText('links');
       await expect(page.locator('footer a[href="/privacy"]')).toHaveText('privacy');
       // WS3-FR-06, WS3-FR-17: with the shipped config the privacy choices button shows only on the
