@@ -82,8 +82,7 @@ const PAGES = [
 /**
  * Runs in the page: is this element perceivable by a sighted user?
  * The ancestor walk stops at the enclosing <form>: the hiding must come from
- * the trap itself, not from page state such as the scroll-reveal fade
- * (`.reveal` sections start at opacity 0), which would give a false pass.
+ * the trap itself, not from page state, which would give a false pass.
  */
 function perceivableInPage(el) {
   if (!el) return { perceivable: false, how: 'missing' };

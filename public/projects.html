@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,21 +42,19 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">~/projects · git log</p>
+  <header class="hero">
     <h1 class="headline">
-      Things I'm <span class="token">building.</span><span class="cursor" aria-hidden="true"></span>
+      Things I'm <span class="token">building.</span>
     </h1>
     <p class="sub">
       Nine projects, two of them with public repos on GitHub. Each section calls out the current state of the work, repo included where I can share one.
     </p>
   </header>
 
-  <section class="reveal">
-    <div class="section-label">Active &amp; recent <span class="num">01 / 01</span></div>
+  <section>
+    <h2 class="section-label">Active &amp; recent</h2>
     <div class="rows">
       <div class="row">
-        <div class="n">P01</div>
         <div>
           <div class="title">GenCast</div>
           <div class="meta">
@@ -81,12 +77,11 @@
         </div>
         <div class="right">
           private repo
-          <a href="/case-study-gencast" aria-label="GenCast case study">case study →</a>
+          <a href="/case-study-gencast" aria-label="GenCast case study">case study</a>
         </div>
       </div>
 
       <div class="row">
-        <div class="n">P02</div>
         <div>
           <div class="title">Loopworks</div>
           <div class="meta">
@@ -109,12 +104,11 @@
         </div>
         <div class="right">
           private repo
-          <a href="/case-study-loopworks" aria-label="Loopworks case study">case study →</a>
+          <a href="/case-study-loopworks" aria-label="Loopworks case study">case study</a>
         </div>
       </div>
 
       <div class="row">
-        <div class="n">P03</div>
         <div>
           <div class="title">Football Odds Analysis Engine</div>
           <div class="meta">
@@ -139,7 +133,6 @@
       </div>
 
       <div class="row">
-        <div class="n">P04</div>
         <div>
           <div class="title">Stock Analysis Engine</div>
           <div class="meta">
@@ -162,7 +155,6 @@
       </div>
 
       <div class="row">
-        <div class="n">P05</div>
         <div>
           <div class="title">Fleet tooling</div>
           <div class="meta">
@@ -185,12 +177,11 @@
         </div>
         <div class="right">
           private repo
-          <a href="/case-study-fleet" aria-label="Fleet tooling case study">case study →</a>
+          <a href="/case-study-fleet" aria-label="Fleet tooling case study">case study</a>
         </div>
       </div>
 
       <div class="row">
-        <div class="n">P06</div>
         <div>
           <div class="title">Prompted: Tech Talks</div>
           <div class="meta">
@@ -217,7 +208,6 @@
       </div>
 
       <div class="row">
-        <div class="n">P07</div>
         <div>
           <div class="title">Personal Website</div>
           <div class="meta">
@@ -243,7 +233,6 @@
       </div>
 
       <div class="row">
-        <div class="n">P08</div>
         <div>
           <div class="title">DrinkUp</div>
           <div class="meta">
@@ -265,12 +254,11 @@
         </div>
         <div class="right">
           private repo
-          <a href="/case-study-drinkup" aria-label="DrinkUp case study">case study →</a>
+          <a href="/case-study-drinkup" aria-label="DrinkUp case study">case study</a>
         </div>
       </div>
 
       <div class="row">
-        <div class="n">P09</div>
         <div>
           <div class="title">Pokemon Tuxedo</div>
           <div class="meta">
@@ -312,7 +300,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

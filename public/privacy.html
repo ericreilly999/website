@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,52 +42,51 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">privacy</p>
+  <header class="hero">
     <h1 class="headline">
-      What this site <span class="token">collects.</span><span class="cursor" aria-hidden="true"></span>
+      What this site <span class="token">collects.</span>
     </h1>
     <p class="sub">Short version: nothing goes to Google Analytics unless you accept, and you can change your mind at any time.</p>
   </header>
 
-  <section class="reveal">
-    <h2 class="section-label">Analytics <span class="num">01 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Analytics</h2>
     <div class="prose">
       <p>If you accept analytics, this site loads Google Analytics 4. It records the pages you view, clicks on the Work with me buttons on the home page, whether a contact form was sent (not what it said), which version of the home page headline you saw, and standard device details: browser, screen size, the page that sent you here, and an approximate location (country and city) that Google derives from your IP address. Google Analytics 4 does not store IP addresses. Google signals and ad personalization are off. Google processes this data for me. Event data is kept for 2 months. Nothing is sent to Google Analytics until you click Accept, and nothing is sent if you decline.</p>
       <p hidden><button type="button" class="choice-btn" data-privacy-choices hidden>privacy choices</button></p>
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">Your choice <span class="num">02 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Your choice</h2>
     <div class="prose">
       <p>Use privacy choices at the bottom of any page to Accept or Decline. Declining after accepting stops collection straight away and deletes the analytics cookies this site set. You can also block analytics in your browser.</p>
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">Stored in your browser <span class="num">03 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Stored in your browser</h2>
     <div class="prose">
       <p>This site keeps three small values in your browser's local storage: <code>theme</code> (light or dark), <code>heroExperiment</code> (which home page headline you see), and <code>analyticsConsent</code> (your analytics choice). They are not sent anywhere by this site. The headline version is attached to analytics events only if you accept analytics.</p>
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">Contact form <span class="num">04 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Contact form</h2>
     <div class="prose">
       <p>When you send the contact form, your name, email, company and message go to my contact service on Amazon Web Services and are emailed to me. I use them only to reply to you.</p>
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">Fonts <span class="num">05 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Fonts</h2>
     <div class="prose">
       <p>Fonts are served from this site, not from Google Fonts or any other third party.</p>
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">Questions <span class="num">06 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Questions</h2>
     <div class="prose">
       <p>Ask me through the <a href="/contact">contact page</a>.</p>
     </div>
@@ -112,7 +109,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

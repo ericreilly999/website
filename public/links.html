@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,15 +42,14 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">links</p>
+  <header class="hero">
     <h1 class="headline">
-      Where to <span class="token">find me.</span><span class="cursor" aria-hidden="true"></span>
+      Where to <span class="token">find me.</span>
     </h1>
     <p class="sub">Work history on LinkedIn, code on GitHub.</p>
   </header>
 
-  <section class="reveal">
+  <section>
     <ul class="link-list">
       <li><a class="link-card" href="https://www.linkedin.com/in/eric-reilly-sre/" target="_blank" rel="noopener noreferrer"><span class="link-name">LinkedIn</span><span class="link-handle">in/eric-reilly-sre</span></a></li>
       <li><a class="link-card" href="https://github.com/ericreilly999" target="_blank" rel="noopener noreferrer"><span class="link-name">GitHub</span><span class="link-handle">ericreilly999</span></a></li>
@@ -87,7 +84,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

@@ -181,3 +181,9 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] The page labels the built parts "built, not yet in use".
 - [approval] Owner, 2026-12-23: the page names a short list of four planned features, without dates: loops a team can change, different loops for features, bugs and hotfixes, a different AI model per stage, and approvals from Slack, Teams or email. No other planned feature is named.
 - [auto] With four case studies the "keep reading" tiles are a two by two grid.
+
+## 2026-12-23 — Design clean-up with Impeccable (owner request)
+- [approval] Owner: "let's also run this ui through this git repo, as I've seen that it's known for cleaning up ai slop-like content" (https://github.com/pbakaus/impeccable). Shown before and after pictures, the owner chose "Keep some terminal style": the blue headline boxes and the code font in menus and buttons stay; the other decoration goes. Spec: `spec/design-cleanup.md`.
+- [auto] Impeccable was run from a temporary folder without network access. It is not a dependency and none of its files are in this repository.
+- [auto] Its remaining findings are not acted on: the two main fonts, which the owner kept, and the size of the headline boxes, which it misreads (it measures 0.62em against 16px, not against the headline).
+- [auto] Wording is unchanged except: headings start with a capital, the About label moved below the headline, and its "fixed quote, no obligation" tag is now part of the sentence below it. Sitemap dates stay, as for other site-wide markup edits.

@@ -43,7 +43,7 @@ test.describe('/services page', () => {
     for (let i = 0; i < TIERS.length; i++) {
       const s = page.locator(`section.service#${TIERS[i]}`);
       await expect(s.locator('h2')).toHaveText(cards[i].name);
-      await expect(s.locator('.section-label')).toContainText(cards[i].sub);
+      await expect(s.locator('.tier-sub')).toHaveText(cards[i].sub);
       await expect(s.locator('.service-outcome')).toHaveText(cards[i].outcome);
       await expect(s.locator('.service-items li b')).toHaveText(cards[i].items);
       await expect(s.locator('dt', { hasText: 'Typical term' }).locator('+ dd')).toHaveText(cards[i].term);

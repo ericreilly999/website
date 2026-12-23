@@ -27,9 +27,8 @@ test.describe('/links page', () => {
     expect(errors).toEqual([]);
   });
 
-  test('WS3-AC-01 hero reads kicker "links", "Where to find me." with the token, and the sub-line', async ({ page }) => {
+  test('WS3-AC-01 hero reads "Where to find me." with the token, and the sub-line', async ({ page }) => {
     await page.goto('/links');
-    await expect(page.locator('header.hero .kicker')).toHaveText('links');
     const h1 = page.locator('header.hero h1.headline');
     await expect(h1).toBeVisible();
     await expect(h1).toHaveText('Where to find me.');

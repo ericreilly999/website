@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,18 +42,18 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">senior cloud architect · sre-ish human</p>
+  <header class="hero">
     <h1 class="headline">
-      I build stuff that <span class="token">scales</span><span class="cursor" aria-hidden="true"></span>
+      I build stuff that <span class="token">scales</span>
     </h1>
+    <p class="byline">Senior cloud architect, SRE-ish human</p>
     <p class="sub">
       7+ years making SaaS platforms more reliable, more scalable, and a little more cloud native. Right now, I own reliability and observability across a portfolio of PE-backed SaaS products.
     </p>
   </header>
 
-  <section class="reveal">
-    <div class="section-label">the short version <span class="num">01 / 04</span></div>
+  <section>
+    <h2 class="section-label">The short version</h2>
     <div class="split">
       <div>
         <p class="lede">Fewer incidents, faster platforms, and AI that adds measurable value.</p>
@@ -66,17 +64,17 @@
       </div>
       <div class="side">
         <dl>
-          <div><dt>role</dt><dd>Senior Cloud Architect</dd></div>
-          <div><dt>company</dt><dd>Togetherwork</dd></div>
-          <div><dt>based</dt><dd>Tampa, FL</dd></div>
-          <div><dt>school</dt><dd>B.S. IT Management<br/>Bloomsburg University</dd></div>
+          <div><dt>Role</dt><dd>Senior Cloud Architect</dd></div>
+          <div><dt>Company</dt><dd>Togetherwork</dd></div>
+          <div><dt>Based</dt><dd>Tampa, FL</dd></div>
+          <div><dt>School</dt><dd>B.S. IT Management<br/>Bloomsburg University</dd></div>
         </dl>
       </div>
     </div>
   </section>
 
-  <section class="reveal">
-    <div class="section-label">stuff i'm proud of <span class="num">02 / 04</span></div>
+  <section>
+    <h2 class="section-label">Stuff I'm proud of</h2>
     <ul class="highlights">
       <li>Appointed platform owner for an international core banking SaaS on Azure that grew from 0 to 5M+ accounts in five years.</li>
       <li>Picked for the EZRA executive coaching program for high-potential leaders.</li>
@@ -87,12 +85,11 @@
     </ul>
   </section>
 
-  <section class="reveal">
-    <div class="section-label">where i've worked <span class="num">03 / 04</span></div>
+  <section>
+    <h2 class="section-label">Where I've worked</h2>
     <div class="rows">
 
       <div class="row">
-        <div class="n">01</div>
         <div>
           <div class="title">Senior Cloud Architect</div>
           <div class="meta">Togetherwork <span class="sep">·</span> <span class="status">Nov 2025 to present</span></div>
@@ -106,7 +103,6 @@
       </div>
 
       <div class="row">
-        <div class="n">02</div>
         <div>
           <div class="title">Senior SRE Manager</div>
           <div class="meta">FIS Global <span class="sep">·</span> Jan 2021 to Nov 2025</div>
@@ -121,7 +117,6 @@
       </div>
 
       <div class="row">
-        <div class="n">03</div>
         <div>
           <div class="title">Programmer Analyst</div>
           <div class="meta">FIS Global <span class="sep">·</span> Jun 2019 to Dec 2020</div>
@@ -137,42 +132,38 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <div class="section-label">tools of the trade <span class="num">04 / 04</span></div>
+  <section>
+    <h2 class="section-label">Tools of the trade</h2>
     <div class="grid-2">
       <div class="cell">
-        <h4>ai &amp; automation</h4>
+        <h3>AI &amp; automation</h3>
         <p>Claude Code, Codex, Kiro, Python, Bash</p>
       </div>
       <div class="cell">
-        <h4>cloud &amp; platform</h4>
+        <h3>Cloud &amp; platform</h3>
         <p>AWS, Azure, Kubernetes, Terraform, ECS, Docker, CI/CD, cloud architecture</p>
       </div>
       <div class="cell">
-        <h4>observability &amp; reliability</h4>
+        <h3>Observability &amp; reliability</h3>
         <p>Datadog, Dynatrace, SLOs, incident management, disaster recovery, performance testing</p>
       </div>
       <div class="cell">
-        <h4>delivery &amp; leadership</h4>
+        <h3>Delivery &amp; leadership</h3>
         <p>Technical leadership, platform modernization, cross-functional collaboration, operational excellence, observability strategy</p>
       </div>
     </div>
   </section>
 
-  <section class="reveal cta">
+  <section class="cta">
     <div class="cta-inner">
-      <div class="cta-tag">
-        <span class="cta-dot"></span>
-        <span>fixed quote, no obligation</span>
-      </div>
       <h2 class="cta-title">
-        got a <span class="token">fun problem?</span>
+        Got a <span class="token">fun problem?</span>
       </h2>
       <p class="cta-sub">
-        Websites, apps, and cloud reliability from one senior engineer. Tell me what you need and I will send a fixed quote.
+        Websites, apps, and cloud reliability from one senior engineer. Tell me what you need and I will send a fixed quote, no obligation.
       </p>
       <a class="cta-btn" href="/contact">
-        start a project <span aria-hidden="true">→</span>
+        start a project
       </a>
     </div>
   </section>
@@ -192,7 +183,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

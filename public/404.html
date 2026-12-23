@@ -21,8 +21,6 @@
 <script src="/analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,10 +42,9 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">404</p>
+  <header class="hero">
     <h1 class="headline">
-      Page not <span class="token">found.</span><span class="cursor" aria-hidden="true"></span>
+      Page not <span class="token">found.</span>
     </h1>
     <p class="sub">There is nothing at this address. It may have moved, or the link may be wrong.</p>
     <ul class="hero-links">
@@ -70,7 +67,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

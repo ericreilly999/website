@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,8 +42,7 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">~/projects · case study</p>
+  <header class="hero">
     <h1 class="headline">
       Loopworks <span class="token">case study</span>
     </h1>
@@ -54,8 +51,8 @@
     </p>
   </header>
 
-  <section class="reveal">
-    <h2 class="section-label">the problem <span class="num">01 / 06</span></h2>
+  <section>
+    <h2 class="section-label">The problem</h2>
     <div class="split">
       <div>
         <p class="lede">Agents can do the work. Who can see where it is?</p>
@@ -76,8 +73,8 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">where it came from <span class="num">02 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Where it came from</h2>
     <p class="lede">Two internal tools, one product.</p>
     <div class="prose">
       <p>Loopworks comes from two things I built for myself. I use both every day to run my own projects, and the <a href="/case-study-fleet">fleet tooling case study</a> says more about them.</p>
@@ -102,8 +99,8 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">the intended path <span class="num">03 / 06</span></h2>
+  <section>
+    <h2 class="section-label">The intended path</h2>
     <ol class="steps">
       <li><b>Ask.</b> A request starts from a form or a chat, or from another tool through the API or MCP.</li>
       <li><b>Agree.</b> It becomes a written specification with acceptance criteria that can be tested. A person approves it, or rejects it with a reason.</li>
@@ -112,8 +109,8 @@
     </ol>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">built, not yet in use <span class="num">04 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Built, not yet in use</h2>
     <p class="lede">The first pieces exist. No request has gone all the way through yet.</p>
     <div class="prose">
       <p>These parts are written, but none of them is in use, and some are waiting on other parts. The build step is still a placeholder that writes no code.</p>
@@ -146,14 +143,14 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">fitting it to your team <span class="num">05 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Fitting it to your team</h2>
     <ul class="highlights">
       <li><b>Your tools stay.</b> Everything a person can do on the website should also be possible through the API and MCP, so a team can work from the tools it already uses.</li>
       <li><b>Your people decide.</b> You choose who can view, build, approve, and administer. The rule I am building to is that a gate is never approved automatically.</li>
       <li><b>Your AI account.</b> Each customer is meant to connect their own AI model account.</li>
     </ul>
-    <h3 class="achievements-label">planned, not built yet</h3>
+    <h3 class="achievements-label">Planned, not built yet</h3>
     <ul class="achievements" data-planned>
       <li>Loops a team can change to match how it works.</li>
       <li>Different loops for features, bugs, and hotfixes.</li>
@@ -162,8 +159,8 @@
     </ul>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">where it stands <span class="num">06 / 06</span></h2>
+  <section>
+    <h2 class="section-label">Where it stands</h2>
     <ul class="highlights">
       <li>It is in early development. There is no public release, no sign-up, and nobody outside is using it.</li>
       <li>The first complete run of a request, from idea to merged change, has not happened yet.</li>
@@ -172,8 +169,8 @@
     </ul>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">keep reading</h2>
+  <section>
+    <h2 class="section-label">Keep reading</h2>
     <div class="grid-2 tiles">
       <a class="cell tile" href="/case-study-gencast">
         <span class="tile-title">GenCast</span>
@@ -198,16 +195,16 @@
     </div>
   </section>
 
-  <section class="reveal cta">
+  <section class="cta">
     <div class="cta-inner">
       <h2 class="cta-title">
-        got a <span class="token">project?</span>
+        Got a <span class="token">project?</span>
       </h2>
       <p class="cta-sub">
         Tell me what you need and I will come back with a fixed quote.
       </p>
       <a class="cta-btn" href="/contact">
-        work with me <span aria-hidden="true">→</span>
+        work with me
       </a>
     </div>
   </section>
@@ -227,7 +224,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

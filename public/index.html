@@ -50,8 +50,6 @@ var HERO_EXPERIMENT = { id: 'hero-01', active: true, variants: ['a', 'b'], weigh
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -73,17 +71,17 @@ var HERO_EXPERIMENT = { id: 'hero-01', active: true, variants: ['a', 'b'], weigh
     </div>
   </nav>
 
-  <header class="hero hero-pitch reveal">
+  <header class="hero hero-pitch">
     <p class="hero-name">Eric Reilly</p>
     <div class="hero-copy" data-variant="a">
       <h1 class="headline">
-        Launch it. Build it. <span class="token">Scale it.</span><span class="cursor" aria-hidden="true"></span>
+        Launch it. Build it. <span class="token">Scale it.</span>
       </h1>
       <p class="sub">Websites, custom apps, and reliable platforms, plus the leadership to keep them running.</p>
     </div>
     <div class="hero-copy" data-variant="b">
       <h1 class="headline">
-        One engineer. <span class="token">Start to finish.</span><span class="cursor" aria-hidden="true"></span>
+        One engineer. <span class="token">Start to finish.</span>
       </h1>
       <p class="sub">I plan, build, and run your website, app, or cloud platform, with one fixed quote and no agency overhead.</p>
     </div>
@@ -101,8 +99,8 @@ var HERO_EXPERIMENT = { id: 'hero-01', active: true, variants: ['a', 'b'], weigh
     </ul>
   </header>
 
-  <section class="reveal" id="tiers">
-    <div class="section-label">what i offer <span class="num">01 / 04</span></div>
+  <section id="tiers">
+    <h2 class="section-label">What I offer</h2>
     <div class="grid-3">
       <div class="cell tier">
         <h3>Launch</h3>
@@ -145,8 +143,8 @@ var HERO_EXPERIMENT = { id: 'hero-01', active: true, variants: ['a', 'b'], weigh
     </div>
   </section>
 
-  <section class="reveal" id="experience">
-    <div class="section-label">work experience <span class="num">02 / 04</span></div>
+  <section id="experience">
+    <h2 class="section-label">Work experience</h2>
     <ul class="highlights roles">
       <li>Principal SRE for a $250M ARR PE-backed SaaS. Own reliability and observability strategy.</li>
       <li>SRE Manager for a cloud-native core-banking platform with serious uptime and regulatory requirements.</li>
@@ -159,8 +157,8 @@ var HERO_EXPERIMENT = { id: 'hero-01', active: true, variants: ['a', 'b'], weigh
     </ul>
   </section>
 
-  <section class="reveal" id="proof">
-    <div class="section-label">things i've built <span class="num">03 / 04</span></div>
+  <section id="proof">
+    <h2 class="section-label">Things I've built</h2>
     <div class="grid-3 tiles">
       <a class="cell tile" href="/projects">
         <span class="tile-title">GenCast</span>
@@ -180,8 +178,8 @@ var HERO_EXPERIMENT = { id: 'hero-01', active: true, variants: ['a', 'b'], weigh
     </div>
   </section>
 
-  <section class="reveal" id="how">
-    <div class="section-label">how it works <span class="num">04 / 04</span></div>
+  <section id="how">
+    <h2 class="section-label">How it works</h2>
     <ol class="steps">
       <li><b>Intro call.</b> You tell me what you need. No pitch deck required.</li>
       <li><b>Fixed quote.</b> One price for a clear scope, agreed before work starts.</li>
@@ -190,16 +188,16 @@ var HERO_EXPERIMENT = { id: 'hero-01', active: true, variants: ['a', 'b'], weigh
     </ol>
   </section>
 
-  <section class="reveal cta">
+  <section class="cta">
     <div class="cta-inner">
       <h2 class="cta-title">
-        got a <span class="token">project?</span>
+        Got a <span class="token">project?</span>
       </h2>
       <p class="cta-sub">
         Tell me what you need and I will come back with a fixed quote.
       </p>
       <a class="cta-btn" href="/contact">
-        work with me <span aria-hidden="true">→</span>
+        work with me
       </a>
     </div>
   </section>
@@ -219,7 +217,6 @@ var HERO_EXPERIMENT = { id: 'hero-01', active: true, variants: ['a', 'b'], weigh
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,8 +42,7 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">~/projects · case study</p>
+  <header class="hero">
     <h1 class="headline">
       DrinkUp <span class="token">case study</span>
     </h1>
@@ -54,8 +51,8 @@
     </p>
   </header>
 
-  <section class="reveal">
-    <h2 class="section-label">the problem <span class="num">01 / 04</span></h2>
+  <section>
+    <h2 class="section-label">The problem</h2>
     <div class="split">
       <div>
         <p class="lede">Why does paying for a drink still mean flagging someone down?</p>
@@ -77,8 +74,8 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">how it works <span class="num">02 / 04</span></h2>
+  <section>
+    <h2 class="section-label">How it works</h2>
     <ol class="steps">
       <li><b>Order.</b> The customer picks a drink in the app.</li>
       <li><b>Pay.</b> Payment happens in the app, so there is no card swipe at pickup.</li>
@@ -87,8 +84,8 @@
     </ol>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">what i built <span class="num">03 / 04</span></h2>
+  <section>
+    <h2 class="section-label">What I built</h2>
     <div class="grid-2">
       <div class="cell">
         <h3>Payments and payouts</h3>
@@ -109,8 +106,8 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">where it stands <span class="num">04 / 04</span></h2>
+  <section>
+    <h2 class="section-label">Where it stands</h2>
     <ul class="highlights">
       <li>It is built through final hardening and paused before launch.</li>
       <li>The cloud footprint is switched off until I pick it back up.</li>
@@ -118,8 +115,8 @@
     </ul>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">keep reading</h2>
+  <section>
+    <h2 class="section-label">Keep reading</h2>
     <div class="grid-2 tiles">
       <a class="cell tile" href="/case-study-loopworks">
         <span class="tile-title">Loopworks</span>
@@ -144,16 +141,16 @@
     </div>
   </section>
 
-  <section class="reveal cta">
+  <section class="cta">
     <div class="cta-inner">
       <h2 class="cta-title">
-        got a <span class="token">project?</span>
+        Got a <span class="token">project?</span>
       </h2>
       <p class="cta-sub">
         Tell me what you need and I will come back with a fixed quote.
       </p>
       <a class="cta-btn" href="/contact">
-        work with me <span aria-hidden="true">→</span>
+        work with me
       </a>
     </div>
   </section>
@@ -173,7 +170,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

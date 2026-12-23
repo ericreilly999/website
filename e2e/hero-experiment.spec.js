@@ -207,7 +207,7 @@ test.describe('No flash of the wrong hero (NFR-01)', () => {
 });
 
 test.describe('Fallbacks (J4)', () => {
-  test('WS3-AC-18 storage access throwing: A shows, no pageerror, year, reveal and theme toggle work', async ({ page }) => {
+  test('WS3-AC-18 storage access throwing: A shows, no pageerror, year and theme toggle work', async ({ page }) => {
     const errors = collectPageErrors(page);
     await breakStorage(page);
     await stubRandom(page, 0.7);
@@ -215,7 +215,6 @@ test.describe('Fallbacks (J4)', () => {
     await expectShown(page, 'a', { attr: false });
     expect(await page.evaluate(() => window['heroExperiment'] && { shown: window['heroExperiment'].shown, assigned: window['heroExperiment'].assigned })).toEqual({ shown: 'a', assigned: false });
     await expect(page.locator('#year')).toHaveText(String(new Date().getFullYear()));
-    await expect(page.locator('header.hero')).toHaveClass(/reveal/);
     await page.locator('.theme-toggle').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     expect(errors).toEqual([]);

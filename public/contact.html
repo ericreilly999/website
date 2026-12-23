@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,18 +42,17 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">websites · apps · cloud &amp; reliability</p>
+  <header class="hero">
     <h1 class="headline">
-      Let's <span class="token">work together.</span><span class="cursor" aria-hidden="true"></span>
+      Let's <span class="token">work together.</span>
     </h1>
     <p class="sub">
       Tell me what you need and I will come back with a fixed quote. One senior engineer from first sketch to production, no handoffs, no agency overhead.
     </p>
   </header>
 
-  <section class="reveal">
-    <div class="section-label">Tell me what you need <span class="num">01 / 01</span></div>
+  <section>
+    <h2 class="section-label">Tell me what you need</h2>
     <div class="split">
       <div>
         <div id="formMessage"></div>
@@ -105,7 +102,7 @@
             <input type="text" id="hpWebsite" name="website" tabindex="-1" autocomplete="off" value="" />
           </div>
           <button type="submit" class="submit-btn" id="submitBtn">
-            send message <span aria-hidden="true">→</span>
+            send message
           </button>
         </form>
       </div>
@@ -138,7 +135,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

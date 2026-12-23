@@ -47,12 +47,11 @@ test.describe('Projects page', () => {
     await expect(sub).toContainText(/two of them with public repos/i);
   });
 
-  test('shows all nine titles in order, numbered P01 to P09', async ({ page }) => {
+  test('shows all nine titles in order', async ({ page }) => {
     const titles = ['GenCast', 'Loopworks', 'Football Odds Analysis Engine', 'Stock Analysis Engine', 'Fleet tooling', 'Prompted: Tech Talks', 'Personal Website', 'DrinkUp', 'Pokemon Tuxedo'];
     const rows = page.locator('.rows .row');
     for (let i = 0; i < titles.length; i++) {
       await expect(rows.nth(i).locator('.title')).toHaveText(titles[i]);
-      await expect(rows.nth(i).locator('.n')).toHaveText('P0' + (i + 1));
     }
   });
 

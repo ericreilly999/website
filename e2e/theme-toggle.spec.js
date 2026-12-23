@@ -200,7 +200,6 @@ test.describe('Theme toggle — behavior & persistence (QA-08)', () => {
 
     expect(pageErrors).toEqual([]);
     await expect(page.locator('#year')).toHaveText(String(new Date().getFullYear()));
-    await expect(page.locator('header.hero')).toHaveClass(/reveal/);
 
     const toggle = page.locator(TOGGLE_SELECTOR);
     await expect(toggle).toBeVisible();

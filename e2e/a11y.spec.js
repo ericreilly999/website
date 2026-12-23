@@ -3,8 +3,8 @@
 //
 // Covers five main-site pages (/, /services, /about, /projects, /contact), the 404 page
 // and the prompted page, in the dark and light themes, at phone (390x844) and desktop
-// (1440x900) widths, after fonts load and every finite CSS animation (the
-// .reveal fadeUp) has finished. A palette edit that drops a text/background
+// (1440x900) widths, after fonts load and every finite CSS animation has
+// finished. A palette edit that drops a text/background
 // pair below WCAG AA (spec/light-mode-toggle.md section 5.4) fails this spec.
 //
 // Themes:

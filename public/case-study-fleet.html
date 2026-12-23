@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,8 +42,7 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">~/projects · case study</p>
+  <header class="hero">
     <h1 class="headline">
       Fleet tooling <span class="token">case study</span>
     </h1>
@@ -54,8 +51,8 @@
     </p>
   </header>
 
-  <section class="reveal">
-    <h2 class="section-label">the problem <span class="num">01 / 04</span></h2>
+  <section>
+    <h2 class="section-label">The problem</h2>
     <div class="split">
       <div>
         <p class="lede">The hard part is knowing what needs me.</p>
@@ -75,8 +72,8 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">how a change moves <span class="num">02 / 04</span></h2>
+  <section>
+    <h2 class="section-label">How a change moves</h2>
     <ol class="steps">
       <li><b>Agree what done means.</b> A written spec says what the change must do, in terms that can be checked.</li>
       <li><b>Write the tests first.</b> For new behavior, the tests come before the code.</li>
@@ -85,8 +82,8 @@
     </ol>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">what holds it together <span class="num">03 / 04</span></h2>
+  <section>
+    <h2 class="section-label">What holds it together</h2>
     <div class="grid-2">
       <div class="cell">
         <h3>One page for decisions</h3>
@@ -107,8 +104,8 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">where it stands <span class="num">04 / 04</span></h2>
+  <section>
+    <h2 class="section-label">Where it stands</h2>
     <ul class="highlights">
       <li>It is in daily use across my projects.</li>
       <li>Everyday technical decisions stay with the agents. The bigger calls come to me, such as major changes of direction, business calls, data changes that cannot be undone, and spending beyond a small set limit.</li>
@@ -116,8 +113,8 @@
     </ul>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">keep reading</h2>
+  <section>
+    <h2 class="section-label">Keep reading</h2>
     <div class="grid-2 tiles">
       <a class="cell tile" href="/case-study-loopworks">
         <span class="tile-title">Loopworks</span>
@@ -142,16 +139,16 @@
     </div>
   </section>
 
-  <section class="reveal cta">
+  <section class="cta">
     <div class="cta-inner">
       <h2 class="cta-title">
-        got a <span class="token">project?</span>
+        Got a <span class="token">project?</span>
       </h2>
       <p class="cta-sub">
         Tell me what you need and I will come back with a fixed quote.
       </p>
       <a class="cta-btn" href="/contact">
-        work with me <span aria-hidden="true">→</span>
+        work with me
       </a>
     </div>
   </section>
@@ -171,7 +168,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

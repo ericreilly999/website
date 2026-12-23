@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,8 +42,7 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">~/projects · case study</p>
+  <header class="hero">
     <h1 class="headline">
       GenCast <span class="token">case study</span>
     </h1>
@@ -54,8 +51,8 @@
     </p>
   </header>
 
-  <section class="reveal">
-    <h2 class="section-label">the problem <span class="num">01 / 04</span></h2>
+  <section>
+    <h2 class="section-label">The problem</h2>
     <div class="split">
       <div>
         <p class="lede">It worked for my show. Could it work for anyone?</p>
@@ -76,8 +73,8 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">how it works <span class="num">02 / 04</span></h2>
+  <section>
+    <h2 class="section-label">How it works</h2>
     <ol class="steps">
       <li><b>Bring a topic.</b> Every episode starts from one.</li>
       <li><b>Pick a voice.</b> You can preview a voice before you choose it.</li>
@@ -86,8 +83,8 @@
     </ol>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">from pipeline to product <span class="num">03 / 04</span></h2>
+  <section>
+    <h2 class="section-label">From pipeline to product</h2>
     <div class="grid-2">
       <div class="cell">
         <h3>More than one show</h3>
@@ -108,8 +105,8 @@
     </div>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">where it stands <span class="num">04 / 04</span></h2>
+  <section>
+    <h2 class="section-label">Where it stands</h2>
     <ul class="highlights">
       <li>The first production release went out in early November 2026, with regular releases since.</li>
       <li>Sign-up is not open yet. There is a waitlist at <a href="https://gencast.app" target="_blank" rel="noopener noreferrer">gencast.app</a>.</li>
@@ -117,8 +114,8 @@
     </ul>
   </section>
 
-  <section class="reveal">
-    <h2 class="section-label">keep reading</h2>
+  <section>
+    <h2 class="section-label">Keep reading</h2>
     <div class="grid-2 tiles">
       <a class="cell tile" href="/case-study-loopworks">
         <span class="tile-title">Loopworks</span>
@@ -143,16 +140,16 @@
     </div>
   </section>
 
-  <section class="reveal cta">
+  <section class="cta">
     <div class="cta-inner">
       <h2 class="cta-title">
-        got a <span class="token">project?</span>
+        Got a <span class="token">project?</span>
       </h2>
       <p class="cta-sub">
         Tell me what you need and I will come back with a fixed quote.
       </p>
       <a class="cta-btn" href="/contact">
-        work with me <span aria-hidden="true">→</span>
+        work with me
       </a>
     </div>
   </section>
@@ -172,7 +169,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {
