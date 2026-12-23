@@ -138,3 +138,9 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - The owner asked for the management account id to be taken out of the T-04 row in `.project/TODO.md`, because the repository is public. The same id was replaced in the other prose records and docs, including two older entries in this file: only the identifier changed, the decisions read as before.
 - [auto] Values that Terraform code and scripts hold are unchanged, and git history is not rewritten.
 - Follow-up, same day: the owner also approved removing the odds-analysis and drinkup-staging account ids from the records, docs and Terraform comments. Comment and text changes only; no Terraform value changed.
+
+## 2026-12-23 — Services page (owner chat, relayed by fleet-coordination)
+- [approval] Owner: "gencast and website features can go to staging. hold website until i look". This covers staging only. Production waits for the owner.
+- [auto] `/services` repeats the home page offer word for word and adds one plain line per item. Proof comes only from facts already on `/about` and `/projects`, with employment results labelled as career results. No prices.
+- [auto] "services" is the first nav item, because the site's main job is the consulting pitch.
+- [auto] Clicks on the page's "work with me" button are not tracked: the privacy page says only the home page buttons are.

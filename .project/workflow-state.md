@@ -323,3 +323,8 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Corrections to the 2026-12-21 RESUME, checked against GitHub, public DNS and the Fleet Decisions page: it omitted T-03 and the mail work (T-05, T-06); PR 74 merged 2026-12-10, and `ericreilly.com` now has the SES inbound MX in public DNS, so the forwarder's last apply appears to have run, but no apply or test mail is recorded here. PR 79 is a draft. Production is v0.3.1 (b4a2301); PR 81 is merged but on neither staging nor production.
 - Rows still open here although the work shipped: T-08, the 0.3.0 rows (QA-301 to QA-306, DEVOPS-301, PM-301, DEV-305 except the Instagram and TikTok links), the Q-24 T-04 row, branch protection, AC-19. Not changed in this run.
 - Next: owner picks. Nothing started.
+
+## Session - 2026-12-23 (cloud thread, services page)
+### RESUME (services page built, not deployed)
+- Done: `/services` (spec/services-page.md, T-09). Not on staging or production.
+- Next: merge after review, Deploy Staging, then the owner looks at it (T-10). No production release before that.

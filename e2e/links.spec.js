@@ -103,7 +103,7 @@ test.describe('/links page', () => {
     for (const p of SIX_PAGES) {
       const res = await page.goto(p);
       expect(res.status(), p).toBe(200);
-      await expect(page.locator('.nav-links > a'), p).toHaveCount(5);
+      await expect(page.locator('.nav-links > a'), p).toHaveCount(6);
       await expect(page.locator('nav.top a[href="/links"]'), p).toHaveCount(0);
     }
   });

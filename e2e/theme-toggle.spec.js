@@ -14,7 +14,7 @@ const { test, expect } = require('@playwright/test');
 
 const TOGGLE_SELECTOR = '.nav-links button[aria-label="Toggle color theme"]';
 const OLD_ON_ACCENT_HEX = 'rgb(11, 12, 14)'; // #0B0C0E, the pre-fix hardcoded value from spec §5.3
-const PAGES = ['/', '/about', '/projects', '/contact'];
+const PAGES = ['/', '/services', '/about', '/projects', '/contact'];
 
 async function setStoredTheme(page, value) {
   await page.addInitScript((v) => {

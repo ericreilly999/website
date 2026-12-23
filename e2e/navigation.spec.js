@@ -5,7 +5,8 @@ const { test, expect } = require('@playwright/test');
 
 const ROOT = path.join(__dirname, '..');
 // 0.3.0 (WS3-FR-26): /links and /privacy join every page-list check.
-const PAGES = ['/', '/about', '/projects', '/contact', '/links', '/privacy'];
+// /services joined later; "six pages" in the titles below means every entry in this list.
+const PAGES = ['/', '/about', '/projects', '/contact', '/links', '/privacy', '/services'];
 
 test.describe('Navigation', () => {
   test('brand link navigates to homepage', async ({ page }) => {
@@ -14,12 +15,13 @@ test.describe('Navigation', () => {
     await expect(page).toHaveURL('/');
   });
 
-  test('WS3-AC-04 nav order is about, projects, contact, linkedin, github on every page, and /links is never in the nav', async ({ page }) => {
+  test('WS3-AC-04 nav order is services, about, projects, contact, linkedin, github on every page, and /links is never in the nav', async ({ page }) => {
     for (const p of PAGES) {
       const res = await page.goto(p);
       expect(res.status(), p).toBe(200);
       const hrefs = await page.locator('.nav-links > a').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
       expect(hrefs).toEqual([
+        '/services',
         '/about',
         '/projects',
         '/contact',
@@ -60,12 +62,12 @@ test.describe('Navigation', () => {
     test(`WS3-AC-04 no nav link is active on ${p}`, async ({ page }) => {
       const res = await page.goto(p);
       expect(res.status()).toBe(200);
-      await expect(page.locator('.nav-links > a')).toHaveCount(5);
+      await expect(page.locator('.nav-links > a')).toHaveCount(6);
       await expect(page.locator('.nav-links a.active')).toHaveCount(0);
     });
   }
 
-  for (const p of ['/about', '/projects', '/contact']) {
+  for (const p of ['/services', '/about', '/projects', '/contact']) {
     test(`exactly one nav link is active on ${p}, matching the page`, async ({ page }) => {
       await page.goto(p);
       await expect(page.locator('.nav-links a.active')).toHaveCount(1);
@@ -190,7 +192,7 @@ test.describe('Q-25 site-wide hygiene', () => {
     expect(privacy).toMatch(/<priority>0\.3<\/priority>/);
     expect(privacy).toMatch(/<changefreq>yearly<\/changefreq>/);
     expect(privacy).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
-    expect((xml.match(/<url>/g) || []).length).toBe(6);
+    expect((xml.match(/<url>/g) || []).length).toBe(7);
   });
 
   test('build script copies about.html and favicon, and no longer references the White Glove logo', async () => {
@@ -216,7 +218,7 @@ test.describe('Q-25 site-wide hygiene', () => {
   // Phone width: the nav must wrap instead of widening the page (found 2026-11-27:
   // a 441px nav row pushed the theme toggle off-screen at 375px on every page).
   for (const width of [375, 390]) {
-    for (const route of ['/', '/about', '/projects', '/contact']) {
+    for (const route of ['/', '/services', '/about', '/projects', '/contact']) {
       test(`no horizontal overflow at ${width}px on ${route}, theme toggle reachable`, async ({ page }) => {
         await page.setViewportSize({ width, height: 812 });
         await page.goto(route);

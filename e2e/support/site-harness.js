@@ -28,10 +28,11 @@
 
 const TEST_ID = 'G-TEST123456';
 const GA_HOST_RE = /^https?:\/\/([^/]*\.)?(googletagmanager\.com|google-analytics\.com|analytics\.google\.com|doubleclick\.net)(\/|$|\?|:)/i;
-const SIX_PAGES = ['/', '/about', '/projects', '/contact', '/links', '/privacy'];
+// Every main-site page. The name (and "six pages" in test titles) predates /services.
+const SIX_PAGES = ['/', '/about', '/projects', '/contact', '/links', '/privacy', '/services'];
 const LINKEDIN_URL = 'https://www.linkedin.com/in/eric-reilly-sre/';
 const GITHUB_URL = 'https://github.com/ericreilly999';
-const NAV_HREFS = ['/about', '/projects', '/contact', LINKEDIN_URL, GITHUB_URL];
+const NAV_HREFS = ['/services', '/about', '/projects', '/contact', LINKEDIN_URL, GITHUB_URL];
 const CONTACT_API = '**/prod/contact';
 
 const HERO_A = {
