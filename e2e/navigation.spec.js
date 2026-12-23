@@ -206,7 +206,7 @@ test.describe('Q-25 site-wide hygiene', () => {
     expect(links).toMatch(/<changefreq>monthly<\/changefreq>/);
     expect(privacy).toMatch(/<priority>0\.3<\/priority>/);
     expect(privacy).toMatch(/<changefreq>yearly<\/changefreq>/);
-    expect((xml.match(/<url>/g) || []).length).toBe(7);
+    expect((xml.match(/<url>/g) || []).length).toBe(10); // the seven site pages plus three case studies (CS-AC-08)
   });
 
   test('build script copies about.html and favicon, and no longer references the White Glove logo', async () => {

@@ -258,3 +258,12 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
   - Depends On: PM-301 answered, QA-306. Release of 0.3.0 does not wait for this task: 0.3.0 can ship with an empty id (nothing is sent).
   - Done: measurement id set (PR 67), consent stays `banner` (WS-15), hero B is candidate 1 (no other pick recorded).
   - Open: the Instagram and TikTok entries are still commented out in `public/links.html`; no addresses recorded. Also no record that the GA custom dimensions (`experiment`, `variant`, `location`, spec section 12) are registered, which the A/B readout needs, or that data retention, data sharing and Google signals are set as section 12 asks. `/privacy` tells visitors that event data is kept for 2 months, which depends on the retention setting.
+
+---
+
+## Case studies (spec: `spec/case-studies.md`)
+
+- [x] **CS-QA-01** (QA, S): `e2e/case-studies.spec.js` and the sitemap count, written before the pages. AC: CS-AC-01 to 10
+- [x] **CS-DEV-01** (FRONTEND-DEV, M): three pages, links from `/projects`, build list, deploy loops, sitemap. AC: CS-AC-01 to 10. Depends On: CS-QA-01
+- [ ] **CS-QA-02** (QA, S): Deploy Staging run green on the merge commit and verifier sign-off. Depends On: merge
+- [ ] **CS-PM-01** (PM, XS): owner looks at staging and says whether it goes to production. Depends On: CS-QA-02

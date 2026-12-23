@@ -156,3 +156,8 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] `/services` repeats the home page offer word for word and adds one plain line per item. Proof comes only from facts already on `/about` and `/projects`, with employment results labelled as career results. No prices.
 - [auto] "services" is the first nav item, because the site's main job is the consulting pitch.
 - [auto] Clicks on the page's "work with me" button are not tracked: the privacy page says only the home page buttons are.
+
+## 2026-12-23 — Case study pages (owner chat, relayed by fleet-coordination)
+- [approval] Owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". Case studies on GenCast, DrinkUp and the fleet tooling are built for staging only; production waits for the owner's go.
+- [auto] Three flat pages, `/case-study-gencast`, `/case-study-drinkup` and `/case-study-fleet`, reached from their rows on `/projects`. No nav item and no home page change. Flat addresses keep the relative asset paths and the one-object-per-page deploy loop working.
+- [auto] Copy uses only facts already on the public site or in this repository. The pages say plainly that DrinkUp has not launched and give no usage numbers. Spec: `spec/case-studies.md`.
