@@ -244,3 +244,12 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [ ] **DEV-305** (FRONTEND-DEV, XS): Apply the owner's answers: measurement id into `public/site-config.js`; `consent` value (and the Appendix B "none" wording if `none`); Instagram/TikTok entries switched on if URLs are given; hero B copy if the owner picks another candidate
   - AC: WS3-AC-03 (updated for any enabled network), 12, 30 or 22, 34
   - Depends On: PM-301 answered, QA-306. Release of 0.3.0 does not wait for this task: 0.3.0 can ship with an empty id (nothing is sent).
+
+---
+
+## Case studies (spec: `spec/case-studies.md`)
+
+- [x] **CS-QA-01** (QA, S): `e2e/case-studies.spec.js` and the sitemap count, written before the pages. AC: CS-AC-01 to 09
+- [x] **CS-DEV-01** (FRONTEND-DEV, M): three pages, links from `/projects`, build list, deploy loops, sitemap. AC: CS-AC-01 to 09. Depends On: CS-QA-01
+- [ ] **CS-QA-02** (QA, S): Deploy Staging run green on the merge commit and verifier sign-off. Depends On: merge
+- [ ] **CS-PM-01** (PM, XS): owner looks at staging and says whether it goes to production. Depends On: CS-QA-02
