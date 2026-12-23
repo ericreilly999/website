@@ -15,13 +15,12 @@
 })();
 </script>
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="canonical" href="https://ericreilly.com/projects" />
 <link rel="stylesheet" href="shared.css" />
 <script src="site-config.js" defer></script>
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -43,21 +42,19 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">~/projects · git log</p>
+  <header class="hero">
     <h1 class="headline">
-      Things I'm <span class="token">building.</span><span class="cursor" aria-hidden="true"></span>
+      Things I'm <span class="token">building.</span>
     </h1>
     <p class="sub">
-      Eight projects, two of them with public repos on GitHub. Each section calls out the current state of the work, repo included where I can share one.
+      Nine projects, two of them with public repos on GitHub. Each section calls out the current state of the work, repo included where I can share one.
     </p>
   </header>
 
-  <section class="reveal">
-    <div class="section-label">Active &amp; recent <span class="num">01 / 01</span></div>
+  <section>
+    <h2 class="section-label">Active &amp; recent</h2>
     <div class="rows">
       <div class="row">
-        <div class="n">P01</div>
         <div>
           <div class="title">GenCast</div>
           <div class="meta">
@@ -80,12 +77,38 @@
         </div>
         <div class="right">
           private repo
-          <a href="/case-study-gencast" aria-label="GenCast case study">case study →</a>
+          <a href="/case-study-gencast" aria-label="GenCast case study">case study</a>
         </div>
       </div>
 
       <div class="row">
-        <div class="n">P02</div>
+        <div>
+          <div class="title">Loopworks</div>
+          <div class="meta">
+            product (private) <span class="sep">·</span>
+            <span class="status">In early development, not released yet</span> <span class="sep">·</span>
+            Updated Dec 23, 2026
+          </div>
+          <p class="desc">A product I am building to take a software request from first idea to merged change, with AI agents doing much of the work and people approving at set points.</p>
+          <ul class="bullets">
+            <li>It grew out of two internal tools: the fleet console, a private page I made to track work, and my fleet tooling, a shared setup of agents, skills, standards, and hooks.</li>
+            <li>It brings together the visibility of the console and the way of working from the tooling.</li>
+            <li>The work follows a loop: a series of stages, with gates where a person has to approve. One page is meant to show where each request is and what it is waiting for.</li>
+            <li>The goal is to make it customizable, so a team can adopt it into the workflow it already has.</li>
+            <li>Development started in December 2026. The first pieces are built but not in use yet, and there is no sign-up.</li>
+          </ul>
+          <div class="why">
+            <div class="why-label">Why I built this</div>
+            <p>The console showed me where everything stood, and the tooling gave my agents a way of working I could trust. Both were shaped around me. Loopworks is my attempt to make that a real product that other people can fit to the way they already work.</p>
+          </div>
+        </div>
+        <div class="right">
+          private repo
+          <a href="/case-study-loopworks" aria-label="Loopworks case study">case study</a>
+        </div>
+      </div>
+
+      <div class="row">
         <div>
           <div class="title">Football Odds Analysis Engine</div>
           <div class="meta">
@@ -110,7 +133,6 @@
       </div>
 
       <div class="row">
-        <div class="n">P03</div>
         <div>
           <div class="title">Stock Analysis Engine</div>
           <div class="meta">
@@ -133,7 +155,6 @@
       </div>
 
       <div class="row">
-        <div class="n">P04</div>
         <div>
           <div class="title">Fleet tooling</div>
           <div class="meta">
@@ -147,7 +168,7 @@
             <li>A status view on that page that flags work that has gone stale or fallen behind schedule. Recent rounds made it load faster and easier to read in the light theme.</li>
             <li>Shared standards and reusable infrastructure modules, so each project starts from the same safe baseline.</li>
             <li>A shared release tool and alert email templates that the projects reuse instead of each writing their own.</li>
-            <li>Built for my own use. It is not a product and the code stays private.</li>
+            <li>Built for my own use, and the code stays private. The product that grew out of it is Loopworks.</li>
           </ul>
           <div class="why">
             <div class="why-label">Why I built this</div>
@@ -156,12 +177,11 @@
         </div>
         <div class="right">
           private repo
-          <a href="/case-study-fleet" aria-label="Fleet tooling case study">case study →</a>
+          <a href="/case-study-fleet" aria-label="Fleet tooling case study">case study</a>
         </div>
       </div>
 
       <div class="row">
-        <div class="n">P05</div>
         <div>
           <div class="title">Prompted: Tech Talks</div>
           <div class="meta">
@@ -188,7 +208,6 @@
       </div>
 
       <div class="row">
-        <div class="n">P06</div>
         <div>
           <div class="title">Personal Website</div>
           <div class="meta">
@@ -214,7 +233,6 @@
       </div>
 
       <div class="row">
-        <div class="n">P07</div>
         <div>
           <div class="title">DrinkUp</div>
           <div class="meta">
@@ -236,12 +254,11 @@
         </div>
         <div class="right">
           private repo
-          <a href="/case-study-drinkup" aria-label="DrinkUp case study">case study →</a>
+          <a href="/case-study-drinkup" aria-label="DrinkUp case study">case study</a>
         </div>
       </div>
 
       <div class="row">
-        <div class="n">P08</div>
         <div>
           <div class="title">Pokemon Tuxedo</div>
           <div class="meta">
@@ -269,11 +286,11 @@
   </section>
 
   <footer>
-    <div>© <span id="year"></span> White Glove Integrated Solutions LLC <span class="accent">·</span> eric reilly <span class="accent">·</span> tampa, fl</div>
+    <div>© <span id="year"></span> White Glove Integrated Solutions LLC <span class="accent">·</span> eric reilly <span class="accent">·</span> made in tampa, fl</div>
     <div>
       <a href="https://www.linkedin.com/in/eric-reilly-sre/" target="_blank" rel="noopener noreferrer">linkedin</a>&nbsp;&nbsp;·&nbsp;
       <a href="https://github.com/ericreilly999" target="_blank" rel="noopener noreferrer">github</a>&nbsp;&nbsp;·&nbsp;
-      <a href="/contact">contact</a>&nbsp;&nbsp;·&nbsp;
+      <a href="/contact">say hi</a>&nbsp;&nbsp;·&nbsp;
       <a href="/links">links</a>&nbsp;&nbsp;·&nbsp;
       <a href="/privacy">privacy</a><span class="footer-choices" hidden>&nbsp;&nbsp;·&nbsp; <button type="button" class="footer-link" data-privacy-choices hidden>privacy choices</button></span>
     </div>
@@ -283,7 +300,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

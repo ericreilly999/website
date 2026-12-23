@@ -10,7 +10,7 @@ test.describe('About page content', () => {
     await expect(page.getByText(/the short version/i).first()).toBeVisible();
   });
 
-  test('shows "stuff i\'m proud of" section with numbered highlights', async ({ page }) => {
+  test('shows "stuff i\'m proud of" section with highlights', async ({ page }) => {
     await expect(page.locator('.highlights')).toBeVisible();
     const items = page.locator('.highlights li');
     const count = await items.count();
@@ -117,14 +117,14 @@ test.describe('About page content', () => {
   });
 
   test('ai & automation skills cell lists the updated tool set including Kiro', async ({ page }) => {
-    const cell = page.locator('.grid-2 .cell', { has: page.locator('h4', { hasText: 'ai & automation' }) });
+    const cell = page.locator('.grid-2 .cell', { has: page.locator('h3', { hasText: 'ai & automation' }) });
     await expect(cell).toContainText('Kiro');
     await expect(cell).toContainText('Claude Code');
   });
 
   test('"observability strategy" phrase moved from the observability cell to the delivery cell', async ({ page }) => {
-    const obsCell = page.locator('.grid-2 .cell', { has: page.locator('h4', { hasText: 'observability & reliability' }) });
-    const deliveryCell = page.locator('.grid-2 .cell', { has: page.locator('h4', { hasText: 'delivery & leadership' }) });
+    const obsCell = page.locator('.grid-2 .cell', { has: page.locator('h3', { hasText: 'observability & reliability' }) });
+    const deliveryCell = page.locator('.grid-2 .cell', { has: page.locator('h3', { hasText: 'delivery & leadership' }) });
     await expect(obsCell).not.toContainText('observability strategy');
     await expect(deliveryCell).toContainText('observability strategy');
   });
@@ -142,7 +142,7 @@ test.describe('About page content', () => {
     // unchanged; "toil reduction" is dropped outright; the other three
     // phrases are each reworded). Expected RED until Frontend ships the
     // copy change to public/about.html.
-    const deliveryCell = page.locator('.grid-2 .cell', { has: page.locator('h4', { hasText: 'delivery & leadership' }) });
+    const deliveryCell = page.locator('.grid-2 .cell', { has: page.locator('h3', { hasText: 'delivery & leadership' }) });
     await expect(deliveryCell).toContainText('Technical leadership');
     await expect(deliveryCell).toContainText('cross-functional collaboration');
     await expect(deliveryCell).toContainText('operational excellence');

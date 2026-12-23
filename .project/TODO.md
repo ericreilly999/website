@@ -179,6 +179,7 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 |---|---|---|---|---|---|---|
 | [x] | T-09 | DEV | `/services` page, nav link on every page, link under the home page cards, tests | - | S | Done: PR 96, merge `8aa8937`; on staging 2026-12-23 (run 51251119340) |
 | [ ] | T-10 | OWNER | Look at `/services` on staging before any production release | T-09 | XS | Owner: "hold website until i look" |
+| [x] | T-11 | DEV | "get started" button at the top of `/services`, opening `/contact` (owner, 2026-12-23) | T-09 | XS | Ships with the next staging deploy after merge |
 
 ## Q-24 — Projects page refresh (queued by owner 2026-10-17; worked first)
 
@@ -268,3 +269,7 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [ ] **CS-QA-02** (QA, S): Deploy Staging run green on the merge commit and verifier sign-off. Depends On: merge
   - Staging run green on the merge commit `197c2b1` (PR 97, run 51251119340, 2026-12-23). Still open: verifier sign-off.
 - [ ] **CS-PM-01** (PM, XS): owner looks at staging and says whether it goes to production. Depends On: CS-QA-02
+- [x] **CS-DEV-02** (FRONTEND-DEV, S): Loopworks row on `/projects` and `/case-study-loopworks`, with tests (owner request, 2026-12-23). AC: CS-AC-01 to 11
+- [ ] **CS-PM-02** (PM, XS): owner checks the Loopworks page on staging; its status facts are checked again before production. Depends On: CS-DEV-02
+- [x] **DC-DEV-01** (FRONTEND-DEV, M): design clean-up on every main-site page, with a unit guard (spec/design-cleanup.md, owner request, 2026-12-23)
+- [ ] **DC-PM-01** (PM, XS): owner looks at the cleaned-up pages on staging. Depends On: DC-DEV-01, merge, Deploy Staging

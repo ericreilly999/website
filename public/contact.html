@@ -15,13 +15,12 @@
 })();
 </script>
 <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="canonical" href="https://ericreilly.com/contact" />
 <link rel="stylesheet" href="shared.css" />
 <script src="site-config.js" defer></script>
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -43,18 +42,17 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">websites · apps · cloud &amp; reliability</p>
+  <header class="hero">
     <h1 class="headline">
-      Let's <span class="token">work together.</span><span class="cursor" aria-hidden="true"></span>
+      Let's <span class="token">work together.</span>
     </h1>
     <p class="sub">
       Tell me what you need and I will come back with a fixed quote. One senior engineer from first sketch to production, no handoffs, no agency overhead.
     </p>
   </header>
 
-  <section class="reveal">
-    <div class="section-label">Tell me what you need <span class="num">01 / 01</span></div>
+  <section>
+    <h2 class="section-label">Tell me what you need</h2>
     <div class="split">
       <div>
         <div id="formMessage"></div>
@@ -104,7 +102,7 @@
             <input type="text" id="hpWebsite" name="website" tabindex="-1" autocomplete="off" value="" />
           </div>
           <button type="submit" class="submit-btn" id="submitBtn">
-            send message <span aria-hidden="true">→</span>
+            send message
           </button>
         </form>
       </div>
@@ -123,11 +121,11 @@
   </section>
 
   <footer>
-    <div>© <span id="year"></span> White Glove Integrated Solutions LLC <span class="accent">·</span> eric reilly <span class="accent">·</span> tampa, fl</div>
+    <div>© <span id="year"></span> White Glove Integrated Solutions LLC <span class="accent">·</span> eric reilly <span class="accent">·</span> made in tampa, fl</div>
     <div>
       <a href="https://www.linkedin.com/in/eric-reilly-sre/" target="_blank" rel="noopener noreferrer">linkedin</a>&nbsp;&nbsp;·&nbsp;
       <a href="https://github.com/ericreilly999" target="_blank" rel="noopener noreferrer">github</a>&nbsp;&nbsp;·&nbsp;
-      <a href="/contact">contact</a>&nbsp;&nbsp;·&nbsp;
+      <a href="/contact">say hi</a>&nbsp;&nbsp;·&nbsp;
       <a href="/links">links</a>&nbsp;&nbsp;·&nbsp;
       <a href="/privacy">privacy</a><span class="footer-choices" hidden>&nbsp;&nbsp;·&nbsp; <button type="button" class="footer-link" data-privacy-choices hidden>privacy choices</button></span>
     </div>
@@ -137,7 +135,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {
@@ -193,7 +190,7 @@
       const result = await res.json();
       if (res.ok) {
         try { window.siteAnalytics && window.siteAnalytics.track('contact_submit', {}); } catch (e) {}
-        showMessage(result.message || "→ message sent. I'll get back to you soon.", false);
+        showMessage(result.message || "Message sent. I'll get back to you soon.", false);
         form.reset();
       } else {
         showMessage(result.error || 'Failed to send message. Please try again.', true);

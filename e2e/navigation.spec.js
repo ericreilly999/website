@@ -206,7 +206,7 @@ test.describe('Q-25 site-wide hygiene', () => {
     expect(links).toMatch(/<changefreq>monthly<\/changefreq>/);
     expect(privacy).toMatch(/<priority>0\.3<\/priority>/);
     expect(privacy).toMatch(/<changefreq>yearly<\/changefreq>/);
-    expect((xml.match(/<url>/g) || []).length).toBe(10); // the seven site pages plus three case studies (CS-AC-08)
+    expect((xml.match(/<url>/g) || []).length).toBe(11); // the seven site pages plus four case studies (CS-AC-08)
   });
 
   test('build script copies about.html and favicon, and no longer references the White Glove logo', async () => {
@@ -308,7 +308,8 @@ test.describe('website 0.3.0 site-wide', () => {
       for (const href of [LINKEDIN, GITHUB, '/contact', '/links', '/privacy']) {
         await expect(page.locator(`footer a[href="${href}"]`), href).toBeVisible();
       }
-      if (p === '/links' || p === '/privacy') await expect(page.locator('footer a[href="/contact"]')).toHaveText('say hi');
+      await expect(page.locator('footer a[href="/contact"]')).toHaveText('say hi');
+      await expect(page.locator('footer > div:nth-child(1)')).toHaveText(/eric reilly · made in tampa, fl$/);
       await expect(page.locator('footer a[href="/links"]')).toHaveText('links');
       await expect(page.locator('footer a[href="/privacy"]')).toHaveText('privacy');
       // WS3-FR-06, WS3-FR-17: with the shipped config the privacy choices button shows only on the

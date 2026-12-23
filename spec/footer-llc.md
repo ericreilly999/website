@@ -1,7 +1,7 @@
 # Spec: LLC name in the main-site footer
 
 **Status:** Approved by the owner (WS-19 option A); implementation in PR 75
-**Revision:** 1.0
+**Revision:** 1.1 (2026-12-23, B-UI-01: the place text is the same on every page)
 **Author:** Requirement Analyst
 **Date:** 2026-12-09
 **Run:** website-2026-12-09-2000
@@ -16,11 +16,11 @@ Apple Developer Program enrollment for the GenCast app needs an organisation web
 ## 2. Scope
 
 - In: the first footer `<div>` (the `©` line) of the six main-site pages that carry the shared `<footer>`: `/`, `/about`, `/projects`, `/contact`, `/links`, `/privacy`.
-- Out: `prompted.ericreilly.com`; any other mention of "White Glove" (hero, body copy, hero variant copy, titles, meta), which stays banned under WS3-AC-37; the pre-existing `made in tampa, fl` versus `tampa, fl` difference between pages (cosmetic, separate change if wanted).
+- Out: `prompted.ericreilly.com`; any other mention of "White Glove" (hero, body copy, hero variant copy, titles, meta), which stays banned under WS3-AC-37; the `made in tampa, fl` versus `tampa, fl` difference between pages (cosmetic; done separately on 2026-12-23, B-UI-01).
 
 ## 3. Requirement
 
-- **LLC-FR-01** The first footer `<div>` on each of the six pages shall read `© <year> White Glove Integrated Solutions LLC · eric reilly · <the page's existing place text>`, where `<year>` is the existing script-filled `<span id="year">`, the `·` separators use the existing `<span class="accent">·</span>` markup, and the name is static HTML (not inserted by script). Wording chosen by the PM ([auto], decisions 2026-12-09): the owner asked to add the name, not to replace his own.
+- **LLC-FR-01** The first footer `<div>` on each of the six pages shall read `© <year> White Glove Integrated Solutions LLC · eric reilly · made in tampa, fl`, where `<year>` is the existing script-filled `<span id="year">`, the `·` separators use the existing `<span class="accent">·</span>` markup, and the name is static HTML (not inserted by script). Wording chosen by the PM ([auto], decisions 2026-12-09): the owner asked to add the name, not to replace his own.
 
 ## 4. User journeys
 

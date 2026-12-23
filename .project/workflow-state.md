@@ -348,4 +348,4 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - This run includes PR 81 and its axe tests passed on /contact, so the staging run owed since 2026-12-14 is done and B-A11Y-02 is closed.
 - Hold: owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". No production release until the owner has looked and says so (T-10, CS-PM-01).
 - Next: owner looks at staging; then verifier sign-off and the production release. After it, with the owner's go-ahead, the CloudFront 404 change (B-REL-02).
-- For later: B-UI-01 (canonical tags, footer wording), B-CI-01 (Node 20 actions).
+- Later the same day: B-UI-01 (canonical tags, footer wording) is done in code (PR 102), not deployed. B-CI-01 (Node 20 actions) is merged (PR 101) and closes after the next green Deploy Staging run.

@@ -33,7 +33,6 @@ test.describe('/privacy page', () => {
 
   test('WS3-AC-34 /privacy has the Appendix B hero, section headings and required strings', async ({ page }) => {
     await page.goto('/privacy');
-    await expect(page.locator('header.hero .kicker')).toHaveText('privacy');
     const h1 = page.locator('header.hero h1.headline');
     await expect(h1).toHaveText('What this site collects.');
     await expect(h1.locator('.token')).toHaveText('collects.');

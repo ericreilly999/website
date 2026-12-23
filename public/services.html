@@ -21,8 +21,6 @@
 <script src="analytics.js" defer></script>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="wrap">
 
   <nav class="top">
@@ -44,21 +42,23 @@
     </div>
   </nav>
 
-  <header class="hero reveal">
-    <p class="kicker">services</p>
+  <header class="hero">
     <h1 class="headline">
-      Three ways to <span class="token">work with me.</span><span class="cursor" aria-hidden="true"></span>
+      Three ways to <span class="token">work with me.</span>
     </h1>
     <p class="sub">
       Get online, ship a product, or steady the platform you already have. Each one is a clear scope, a fixed quote, and one senior engineer from start to finish.
     </p>
+    <a class="cta-btn" href="/contact">
+      get started
+    </a>
   </header>
 
-  <section class="reveal service" id="launch">
-    <div class="section-label">Get online <span class="num">01 / 04</span></div>
+  <section class="service" id="launch">
     <div class="split">
       <div>
         <h2>Launch</h2>
+        <p class="tier-sub">Get online</p>
         <p class="service-outcome">A public profile for your business, hosted by me or handed over to you.</p>
         <ul class="service-items">
           <li><b>Websites and landing pages</b> A full site, or one page that says what you do and how to reach you.</li>
@@ -77,11 +77,11 @@
     </div>
   </section>
 
-  <section class="reveal service" id="build">
-    <div class="section-label">Ship a product <span class="num">02 / 04</span></div>
+  <section class="service" id="build">
     <div class="split">
       <div>
         <h2>Build</h2>
+        <p class="tier-sub">Ship a product</p>
         <p class="service-outcome">A production-ready app your customers and employees can use.</p>
         <ul class="service-items">
           <li><b>Custom web and mobile apps</b> Designed, built, and shipped to production by the same person.</li>
@@ -100,11 +100,11 @@
     </div>
   </section>
 
-  <section class="reveal service" id="scale">
-    <div class="section-label">Mature your Enterprise <span class="num">03 / 04</span></div>
+  <section class="service" id="scale">
     <div class="split">
       <div>
         <h2>Scale</h2>
+        <p class="tier-sub">Mature your Enterprise</p>
         <p class="service-outcome">From requirements gathering to deliverables to results. A multi-month engagement that can run open-ended.</p>
         <ul class="service-items">
           <li><b>Cloud architecture and cost optimization</b> A design that fits what you run, and a close look at what you are paying for.</li>
@@ -122,8 +122,8 @@
     </div>
   </section>
 
-  <section class="reveal" id="how">
-    <div class="section-label">how it works <span class="num">04 / 04</span></div>
+  <section id="how">
+    <h2 class="section-label">How it works</h2>
     <ol class="steps">
       <li><b>Intro call.</b> You tell me what you need. No pitch deck required.</li>
       <li><b>Fixed quote.</b> One price for a clear scope, agreed before work starts.</li>
@@ -132,16 +132,16 @@
     </ol>
   </section>
 
-  <section class="reveal cta">
+  <section class="cta">
     <div class="cta-inner">
       <h2 class="cta-title">
-        not sure <span class="token">which one?</span>
+        Not sure <span class="token">which one?</span>
       </h2>
       <p class="cta-sub">
         Pick "Not sure" on the form and describe the problem. I will tell you which one fits and come back with a fixed quote.
       </p>
       <a class="cta-btn" href="/contact">
-        work with me <span aria-hidden="true">→</span>
+        work with me
       </a>
     </div>
   </section>
@@ -161,7 +161,6 @@
 
 <script>
   document.getElementById('year').textContent = new Date().getFullYear();
-  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
 
   var themeToggle = document.querySelector('.theme-toggle');
   if (themeToggle) {

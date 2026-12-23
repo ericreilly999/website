@@ -156,6 +156,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] `/services` repeats the home page offer word for word and adds one plain line per item. Proof comes only from facts already on `/about` and `/projects`, with employment results labelled as career results. No prices.
 - [auto] "services" is the first nav item, because the site's main job is the consulting pitch.
 - [auto] Clicks on the page's "work with me" button are not tracked: the privacy page says only the home page buttons are.
+- [approval] Owner, 2026-12-23, after seeing staging: "let's put a 'get started' call-to-action on the services page." [auto] It sits at the top of the page and opens `/contact`, where the form is. The "work with me" button at the bottom stays. Its clicks are not tracked, for the same reason as above.
 
 ## 2026-12-23 — Case study pages (owner chat, relayed by fleet-coordination)
 - [approval] Owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". Case studies on GenCast, DrinkUp and the fleet tooling are built for staging only; production waits for the owner's go.
@@ -169,3 +170,20 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 ## 2026-12-23 — B-CI-01: pinned GitHub actions moved to Node 24 releases
 - [auto] Each action goes to its latest major release, still pinned by commit with the major version in the comment: checkout v7, setup-node v7, upload-artifact v7, download-artifact v8, configure-aws-credentials v6, setup-terraform v4. The backlog row did not name download-artifact and setup-terraform; they targeted Node 20 too.
 - [auto] The Node version the site builds and tests with stays at 20 (`NODE_VERSION`). That is a separate choice from the version the actions run on.
+
+## 2026-12-23 — One footer on every page, canonical tags on /projects and /contact (B-UI-01)
+- [auto] The footer on `/projects`, `/contact` and the case studies now matches the home page: "made in tampa, fl" and "say hi". No reason for the shorter wording is on record; the specs only described it as existing, and `spec/footer-llc.md` left it as a separate change. The two spec lines are updated.
+- [auto] The 404 page gets no canonical link, because it answers for any address and is `noindex`. Sitemap dates stay: site-wide footer and head edits do not count as content changes.
+
+## 2026-12-23 — Loopworks on /projects, with its own case study (owner request)
+- [approval] Owner: "let's also add loopworks to the projects, and note that it grew out of a combination of an internal fleet-console artifact that i was using to track work, and my fleet-tooling setup". The owner also confirmed that the name can go on the public site now, described as in early development. Staging only; production waits for the owner's go.
+- [auto] It is P02, after GenCast, because it is the newest active product. The other rows move down one. No home page tile.
+- [auto] The page labels the built parts "built, not yet in use".
+- [approval] Owner, 2026-12-23: the page names a short list of four planned features, without dates: loops a team can change, different loops for features, bugs and hotfixes, a different AI model per stage, and approvals from Slack, Teams or email. No other planned feature is named.
+- [auto] With four case studies the "keep reading" tiles are a two by two grid.
+
+## 2026-12-23 — Design clean-up with Impeccable (owner request)
+- [approval] Owner: "let's also run this ui through this git repo, as I've seen that it's known for cleaning up ai slop-like content" (https://github.com/pbakaus/impeccable). Shown before and after pictures, the owner chose "Keep some terminal style": the blue headline boxes and the code font in menus and buttons stay; the other decoration goes. Spec: `spec/design-cleanup.md`.
+- [auto] Impeccable was run from a temporary folder without network access. It is not a dependency and none of its files are in this repository.
+- [auto] Its remaining findings are not acted on: the two main fonts, which the owner kept, and the size of the headline boxes, which it misreads (it measures 0.62em against 16px, not against the headline).
+- [auto] Wording is unchanged except: headings start with a capital, the About label moved below the headline, and four About fact labels start with a capital, and the About "fixed quote, no obligation" tag is now part of the sentence below it. Sitemap dates stay, as for other site-wide markup edits.
