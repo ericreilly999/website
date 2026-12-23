@@ -33,6 +33,8 @@
 # Exit: the check's own 0 pass / 1 fail / 2 usage / 3 not run. 3 also covers a failed setup (Docker missing or daemon
 # down, image build failed, docker exit 125/126/127 or a kill, a failing --pre, a failed copy into /work, a mounted folder that
 # arrived empty or incomplete in the container, a folder you cannot read), never the check's result.
+# Where to run it: a cloud session or a GitHub runner. On Eric's Mac, Docker runs the Colima profile "runner", which shares almost no
+# folders, apparently on purpose, so the script reports not run (exit 3) there. Do not widen that profile's sharing for this script.
 # Env: RUN_IN_LINUX_DOCKER overrides the docker binary (tests).
 set -u
 
