@@ -23,11 +23,13 @@ const KNOWN_SLUGS = ['gencast', 'odds-analysis', 'fleet-console', 'platform', 'g
 // The task part shares its pattern with the ledger validator (lib/task-id.js).
 const TAG_RE = new RegExp(String.raw`^\s*\[([a-z0-9][a-z0-9-]*)\/(${TASK_ID_SRC})\]`);
 // The PreToolUse hooks: each decides whether a call may run, so one that crashes blocks it (exit 2). A crash
-// before runHook starts (a load error, no node) is turned into exit 2 by the command in settings.fragment.json.
+// before runHook starts (a missing file, a load error, no node) is turned into exit 2 by the command in settings.fragment.json.
 const GUARD_HOOKS = ['agent-dispatch-gate', 'decision-card-validate', 'git-guard'];
 const NO_RED_RE = /\bno-red:(infra|docs|refactor-covered|config|xs)\b/;
 
-function hooksOff(env = process.env) { return /^(off|0|false|no)$/i.test(String(env.FLEET_HOOKS || '').trim()); }
+// Only the documented value, as the commands in settings.fragment.json test it when a guard cannot start: `0`, `no` or a
+// typo leaves the hooks on.
+function hooksOff(env = process.env) { return env.FLEET_HOOKS === 'off'; }
 
 function claudeHome(env = process.env) { return env.CLAUDE_HOME || path.join(os.homedir(), '.claude'); }
 

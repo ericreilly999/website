@@ -255,6 +255,37 @@ function innerCommand(b, t) {
 
 function baseName(tok) { return path.basename(String(tok || '')).replace(/\.exe$/i, '').toLowerCase(); }
 
+// The one-letter options of `gh api` and `gh pr merge` that take a value, and the long ones.
+const GH_VALUE = { api: ['XHfFqtp', /^--(?:method|header|raw-field|field|input|jq|template|hostname|preview|cache)$/], merge: ['bFRtA', /^--(?:body|body-file|repo|subject|author-email|match-head-commit)$/] };
+/** `gh` tokens as the checks read them: the command words first, since gh also takes flags before and between them
+ * (`gh -R o/r pr merge 7`), and `gh api` / `gh pr merge` options one per token (`-iXPUT` is `-i -X PUT`). */
+function ghWords(tokens) {
+  const words = []; const rest = []; let i = 1;
+  for (; i < tokens.length && words.length < (/^(?:pr|release)$/.test(words[0]) ? 2 : 1) && tokens[i] !== '--'; i++) {
+    const t = tokens[i];
+    if (!t.startsWith('-')) { words.push(t); continue; }
+    rest.push(t);
+    // As gh finds its command: a flag with no `=` before the command takes the next word.
+    if (!/=|^--(?:help|version)$|^-h$/.test(t) && (t.startsWith('--') || t.length === 2) && i + 1 < tokens.length) rest.push(tokens[++i]);
+  }
+  rest.push(...tokens.slice(i));
+  const [short, long] = GH_VALUE[words[0] === 'pr' ? words[1] : words[0]] || [];
+  const out = [tokens[0], ...words];
+  for (let k = 0; k < rest.length; k++) {
+    const t = rest[k];
+    if (short && long.test(t)) { out.push(t); if (k + 1 < rest.length) out.push(rest[++k]); continue; }
+    if (!short || !/^-[^-]/.test(t)) { out.push(t); continue; }
+    for (let c = 1; c < t.length; c++) {
+      out.push(`-${t[c]}`);
+      if (!short.includes(t[c])) continue;
+      const v = t.slice(c + 1).replace(/^=/, '');
+      if (v) out.push(v); else if (k + 1 < rest.length) out.push(rest[++k]);
+      break;
+    }
+  }
+  return Object.assign(out, { env: tokens.env, xargs: tokens.xargs, xargsStdin: tokens.xargsStdin });
+}
+
 /** git global options -> {cwd, sub, args}. */
 function parseGit(tokens, cwd) {
   let i = 1; let dir = cwd; const env = tokens.env || {}; const dirWords = [];
@@ -994,26 +1025,41 @@ function checkProdRelease(g, b, ref, ctx) {
 // guard saw only `git push`). The ref and the sha must be literal: a `$x`, `--input` or a missing field fails closed
 // when the endpoint is git/refs. GraphQL `createRef`/`updateRef(s)` naming release/prod always blocks (no literal sha).
 const REFS_EP = /^(?:https?:\/\/[^/]+\/)?\/?repos\/([^/\s]+)\/([^/\s]+)\/git\/refs(?:\/(\S*))?$/i;
+const GRAPHQL_EP = /^(?:https?:\/\/[^/]+\/)?\/?graphql\/?$/i;
 const PROD_REF = /^(refs\/)?(heads\/)?release\/prod\//;
 const RENAME_EP = /^(?:https?:\/\/[^/]+\/)?\/?repos\/([^/\s]+)\/([^/\s]+)\/branches\/(\S+)\/rename\/?$/i;
 const REQUEST_NAME = /^(release\/|test\/dev\/)/;
-function checkGhRefWrite(tokens, cwd, ctx) {
-  if (tokens[1] !== 'api') return null;
-  let method = null; let ep = null; let input = false; const fields = {}; let anyField = false;
+/** `gh api` tokens -> {meth, ep, words, fields, input}: the method gh sends, the endpoint (the first of `words`, the plain
+ * arguments; when that is a variable, which may hold options, the first one that reads as an endpoint), the fields and whether `--input` is used. */
+function parseGhApi(tokens) {
+  let method = null; const words = []; let input = false; const fields = {}; let anyField = false; let override = null;
+  const field = (kv) => { const j = kv.indexOf('='); fields[j < 0 ? kv : kv.slice(0, j)] = j < 0 ? '' : kv.slice(j + 1); anyField = true; };
   for (let i = 2; i < tokens.length; i++) {
     const t = tokens[i]; let m;
     if (t === '-X' || t === '--method') { method = tokens[++i]; continue; }
     if ((m = /^(?:-X=?|--method=)(.+)$/.exec(t))) { method = m[1]; continue; }
-    if (['-f', '--raw-field', '-F', '--field'].includes(t)) { const kv = String(tokens[++i] || ''); const j = kv.indexOf('='); fields[j < 0 ? kv : kv.slice(0, j)] = j < 0 ? '' : kv.slice(j + 1); anyField = true; continue; }
-    if ((m = /^(?:-f|-F|--raw-field=|--field=)(.+)$/.exec(t))) { const kv = m[1]; const j = kv.indexOf('='); fields[j < 0 ? kv : kv.slice(0, j)] = j < 0 ? '' : kv.slice(j + 1); anyField = true; continue; }
+    if (['-f', '--raw-field', '-F', '--field'].includes(t)) { field(String(tokens[++i] || '')); continue; }
+    if ((m = /^(?:-f|-F|--raw-field=|--field=)(.+)$/s.exec(t))) { field(m[1]); continue; }
     if (t === '--input') { input = true; i++; continue; }
-    if (['-H', '--header', '-q', '--jq', '-t', '--template', '--hostname', '-p', '--preview', '--cache'].includes(t)) { i++; continue; }
-    if (t.startsWith('-') || ep) continue;
-    ep = t;
+    if (t.startsWith('--input=')) { input = true; continue; }
+    if ((m = /^(?:-H|--header)(?:=(.*))?$/s.exec(t))) { // GitHub runs a POST as the method this header names
+      const h = /^x-http-method-override\s*:\s*(\S+)/i.exec(String(m[1] === undefined ? tokens[++i] : m[1]));
+      if (h) override = h[1];
+      continue;
+    }
+    if (['-q', '--jq', '-t', '--template', '--hostname', '-p', '--preview', '--cache'].includes(t)) { i++; continue; }
+    if (t && !t.startsWith('-')) words.push(t); // `"$(...)"` reads as an empty word
   }
-  const meth = String(method || (anyField || input ? 'POST' : 'GET')).toUpperCase();
+  let meth = String(method || (anyField || input ? 'POST' : 'GET')).toUpperCase();
+  if (meth === 'POST' && /^PUT$|[$`]/i.test(override || '')) meth = 'PUT'; // the one that adds a check (a merge is a PUT); any other name must not drop one
+  const ep = (/^\$/.test(words[0]) && words.find((w) => /^(?:https?:\/\/|\/*(?:repos|repositories|graphql)\b)/i.test(w))) || words[0] || null;
+  return { ep, words, meth, fields, input };
+}
+function checkGhRefWrite(tokens, cwd, ctx) {
+  if (tokens[1] !== 'api') return null;
+  const { meth, ep, fields, input } = parseGhApi(tokens);
   const env = tokens.env || {};
-  if (ep === 'graphql') {
+  if (GRAPHQL_EP.test(ep || '')) {
     const all = tokens.join(' ');
     if (/\b(createRef|updateRefs?)\b/.test(all) && /release\/prod\//.test(all)) {
       return prodReleaseBlock({ dest: 'release/prod/<sha>', where: 'GraphQL ref write', msg: null, id: String(env.FLEET_PROD_RELEASE_APPROVED || ''), ctx, rev: null })
@@ -1842,7 +1888,8 @@ function checkTerraform(tokens, cwd) {
 // Checked through `gh api` REST (GraphQL is blocked in cloud sessions). A failed lookup blocks:
 // this is a gate, not a guard, so it does not fail open.
 
-const MERGE_EP = /^(?:https?:\/\/[^/]+\/)?\/?repos\/([^/\s]+)\/([^/\s]+)\/pulls\/([^/\s]+)\/merge\/?(?:\?.*)?$/i;
+const MERGE_EP = /^(?:https?:\/\/[^/]+\/)?\/?repos\/([^/\s]+)\/([^/\s]+)\/pulls\/([^/\s]+)\/(?:merge|ccr\/auto_merge)\/?(?:\?.*)?$/i; // `ccr/auto_merge`: the cloud proxy's auto-merge switch
+const MERGE_LIKE = /(?:^|\/)pulls\/+[^/]+\/+(?:merge|ccr\/+auto_merge)\/*(?:[?#].*)?$/i; // any spelling of it, `repositories/<id>/...` too
 const VERDICT = 'Verdict: APPROVE';
 const PER_PAGE = 100;
 const MAX_PAGES = 30; // the files endpoint stops at 3000 files
@@ -1889,37 +1936,31 @@ function firstLine(body) { return (String(body || '').split(/\r?\n/).find((l) =>
  * A method or endpoint given through a variable (`-X $M`, `pulls/$N/merge`, `-X PU`T` in PowerShell
  * is already unescaped) counts as a possible merge; one the hook cannot name throws (blocks). */
 function parseGhApiMerge(tokens) {
-  let method = null; let ep = null; let opaque = null; let first = null;
-  for (let i = 2; i < tokens.length; i++) {
-    const t = tokens[i];
-    let m;
-    if (t === '-X' || t === '--method') { method = tokens[i + 1]; i += 1; continue; }
-    if ((m = /^(?:-X=?|--method=)(.+)$/.exec(t))) { method = m[1]; continue; }
-    if (['-H', '--header', '-f', '--raw-field', '-F', '--field', '--input', '-q', '--jq', '-t', '--template', '--hostname', '-p', '--preview', '--cache'].includes(t)) { i += 1; continue; }
-    if (t.startsWith('-') || ep) continue;
-    if (first === null) first = t;
-    if (MERGE_EP.test(t)) ep = t;
-    else if (NON_LITERAL.test(t) && (/merge|pulls/i.test(t) || /^\$\{?\w+\}?$/.test(t))) opaque = opaque || t;
-  }
-  const meth = method == null ? '' : String(method);
-  const put = meth.toUpperCase() === 'PUT' || NON_LITERAL.test(meth);
+  const { meth, ep: first, words } = parseGhApi(tokens);
+  // Any word may be the endpoint: a variable before it may hold options.
+  const byVariable = (w) => NON_LITERAL.test(w) && (/merge|pulls/i.test(w) || /^\$\{?\w+\}?$/.test(w));
+  const ep = words.find((w) => MERGE_EP.test(w)) || words.find((w) => MERGE_LIKE.test(w) || byVariable(w)) || first;
+  if (!ep || (meth !== 'PUT' && !NON_LITERAL.test(meth))) return null;
   // `pulls/../contents/x/merge` matches the repo's `pulls/*/merge` allow rule but is not a merge the gate can name.
-  if (put && first && (/(^|\/)\.\.?(\/|$)/.test(first) || /%2[ef]/i.test(first))) {
+  if (/(^|\/)\.\.?(\/|$)/.test(first) || /%2[ef]/i.test(first)) {
     throw new GhError(`\`${first}\` has a \`.\`/\`..\` or encoded path segment; name the endpoint plainly (repos/O/R/pulls/N/merge)`);
   }
-  if (!put || (!ep && !opaque)) return null;
-  if (!ep) throw new GhError(`the endpoint \`${opaque}\` is built from a variable, so the hook cannot tell which PR it merges`);
+  if (!MERGE_EP.test(ep)) {
+    if (byVariable(ep) || /^\$(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|[@*])$/.test(ep)) throw new GhError(`the endpoint \`${ep}\` is built from a variable, so the hook cannot tell which PR it merges`);
+    if (MERGE_LIKE.test(ep)) throw new GhError(`\`${ep}\` does not name the PR as repos/O/R/pulls/N/merge`);
+    return null;
+  }
   const m = MERGE_EP.exec(ep);
   if ([m[1], m[2], m[3]].some((x) => NON_LITERAL.test(x)) || !/^\d+$/.test(m[3])) {
     throw new GhError(`\`${ep}\` names the PR through a variable, so the hook cannot tell which PR it merges`);
   }
-  return { owner: m[1], repo: m[2], number: Number(m[3]) };
+  const fill = (x) => x.replace(/^:(owner|repo)$/, '{$1}'); // gh's older placeholders
+  return { owner: fill(m[1]), repo: fill(m[2]), number: Number(m[3]) };
 }
 
 /** `gh pr merge` tokens -> {repoFlag, selector}, else null. */
 function parseGhPrMerge(tokens) {
   if (tokens[1] !== 'pr' || tokens[2] !== 'merge') return null;
-  if (tokens.slice(3).some((t) => ['--disable-auto', '--help', '-h'].includes(t))) return null; // not a merge
   let repoFlag = null; let selector = null;
   for (let i = 3; i < tokens.length; i++) {
     const t = tokens[i];
@@ -1927,6 +1968,7 @@ function parseGhPrMerge(tokens) {
     if (t === '-R' || t === '--repo') { repoFlag = tokens[i + 1]; i += 1; continue; }
     if ((m = /^(?:-R=?|--repo=)(.+)$/.exec(t))) { repoFlag = m[1]; continue; }
     if (['-t', '--subject', '-b', '--body', '-F', '--body-file', '--match-head-commit', '-A', '--author-email'].includes(t)) { i += 1; continue; }
+    if (['--disable-auto', '--help', '-h'].includes(t)) return null; // not a merge
     if (!t.startsWith('-') && selector === null) selector = t;
   }
   return { repoFlag, selector };
@@ -2044,11 +2086,74 @@ function checkGh(tokens, cwd, ctx0) {
   return target ? checkMerge(target, ctx) : null;
 }
 
+// The other ways to change main through GitHub's API (review of #237): each skipped the merge gate.
+const MAIN_WRITE_EP = /^(?:https?:\/\/[^/]+\/)?\/*(?:repos\/+(?:([^/\s]+)\/+([^/\s]+)|\$\w+|\$\{\w+\})|(repositories)\/+[^/\s]+)\/+(?:(merges)\/*|(contents)\/+([^?#]*)|git\/+refs(?:\/+([^?#]*))?)(\?.*)?$/i;
+const MAIN_MUTATION = /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|createCommitOnBranch|updateRefs?)\b(?:[\s,]|#.*)*\(/;
+const USE_MERGE = 'Merge with `gh api -X PUT repos/O/R/pulls/N/merge -f merge_method=squash`, which this gate checks, and change a branch with `git push`.';
+const decoded = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+/** `gh api` calls that write main without a pull request: `merges` into it, `contents` on it, `git/refs` of it, or GraphQL. As with
+ * `git push`, a `.project/` file and fleet-state (no force, no delete) pass. */
+function checkGhMainWrite(tokens, cwd, ctx) {
+  if (tokens[1] !== 'api') return null;
+  const { meth, ep, fields, input } = parseGhApi(tokens);
+  if (!ep || meth === 'GET' || meth === 'HEAD') return null;
+  if (GRAPHQL_EP.test(ep)) {
+    const q = String(fields.query || '');
+    const hit = MAIN_MUTATION.exec(q);
+    if (hit) return `FC-14: can't verify GraphQL \`${hit[1]}\`: it can merge or write main, and this gate reads REST calls only. ${USE_MERGE}`;
+    if (input || /^\s*(?:[$@]|$)/.test(q) || /\$\{?\w+\}?\s*\(/.test(q.replace(/"(?:\\.|[^"\\])*"/gs, '""'))) return `FC-14: can't verify this GraphQL call: its query comes from a file, a variable or a command, so the hook cannot tell whether it merges. Write the query out in the command. ${USE_MERGE}`;
+    return null;
+  }
+  const path_ = decoded(ep);
+  const m = MAIN_WRITE_EP.exec(path_);
+  if (/(^|\/)\.\.?(\/|$)/.test(path_.replace(/\?.*$/s, ''))) return `Direct writes to main are refused, and \`${ep}\` has a \`.\` or \`..\` segment, so the hook cannot tell what it writes. Name the endpoint plainly.`;
+  if (!m) return null;
+  const [, owner, repo, byId, merges, contents, file, refPath, query] = m;
+  if (byId) return `Direct writes to main are refused, and \`${ep}\` names the repository by id, so the hook cannot tell which one it writes. Name it as repos/O/R.`;
+  if (contents && /^\.project\/./.test(file)) return null;
+  const ref = !merges && !contents;
+  const forced = ref && (meth === 'DELETE' || (fields.force !== undefined && fields.force !== 'false'));
+  if (`${owner}/${repo}`.toLowerCase() === FLEET_STATE_SLUG && !forced) return null;
+  let branch = merges ? fields.base : (contents ? fields.branch : (refPath || fields.ref));
+  if (ref) { // an unreadable ref is refused by checkGhRefWrite, except a delete, and GitHub never deletes the default branch
+    branch = /^(?:refs\/+)?heads\/+(.+)$/.exec(String(branch || ''));
+    if (!branch) return null;
+    branch = branch[1];
+  } else if (input || query || NON_LITERAL.test(String(branch || ''))) {
+    return `Direct writes to main are refused, and this \`gh api\` call gives its branch through a variable, \`--input\` or the URL, so the hook cannot read it. Name it literally (\`-f ${merges ? 'base' : 'branch'}=<branch>\`), or push the change with \`git push\`.`;
+  }
+  branch = String(branch || '').trim().replace(/^(?:refs\/)?heads\//, '');
+  const lit = (v) => /^[A-Za-z0-9_.-]+$/.test(String(v || ''));
+  const r = lit(owner) && lit(repo) ? { owner, repo } : originRepo(cwd, ctx);
+  if (branch && !PROTECTED.includes(branch) && !(r && defaultBranch(r.owner, r.repo, ctx) === branch)) return null;
+  return `Direct writes to ${branch || 'the default branch'} skip review and the FC-14 merge gate. ${PR_FLOW}`;
+}
+
+// curl and the like on the same endpoints: a write goes through `gh api`, which the checks above read. Reads pass.
+const HTTP_PROGRAMS = new Set(['curl', 'wget', 'http', 'https', 'xh', 'xhs', 'invoke-restmethod', 'irm', 'invoke-webrequest', 'iwr']);
+const HTTP_GATED = /^(?:--url=)?(?:(?:https?:\/\/(?:[^/@\s]*@)?)?api\.github\.com(?::\d+)?(?=\/)|\$\{?\w+\}?(?!\/+graphql))\/+(?:graphql\b|(?:repos\/+[^/\s]+(?:\/+[^/\s]+)?|repositories\/+[^/\s]+)\/+(?:pulls\/+[^/\s]+\/+(?:merge|ccr\/+auto_merge)\b|merges\b|contents\/|git\/+refs\b))/i;
+function checkHttpWrite(b, tokens) {
+  const url = tokens.find((t) => HTTP_GATED.test(decoded(t)));
+  if (!url) return null;
+  let method = null; let data = false; let get = false;
+  for (let i = 1; i < tokens.length; i++) {
+    const t = tokens[i]; let m;
+    if ((m = /^(?:-[sSkLfivgNnOZjJ0-9#]*X|--request|--method|-[Mm]ethod)(?:=?(.*))$/s.exec(t)) && !/^--(?:request|method)[^=]/.test(t)) method = m[1] || tokens[++i];
+    else if (/^(?:GET|HEAD|PUT|POST|PATCH|DELETE)$/.test(t)) method = t; // httpie
+    else if (/^(?:-[sSkLfivgNnOZjJ0-9#]*G|--get)$/.test(t)) get = true;
+    else if (/^(?:-[sSkLfivgNnOZjJ0-9#]*[dFTK]|--(?:data|json|form|upload-file|config|post-|body-)|-[Bb]ody|-[Ii]n[Ff]ile)/.test(t) || (/^(?:https?|xhs?)$/.test(b) && /^[\w.[\]-]+:?=/.test(t))) data = true;
+  }
+  if (method ? /^(?:GET|HEAD)$/i.test(method) : (get || !data)) return null;
+  return `FC-14: can't verify a GitHub write through \`${b}\`: it can merge or write main, and this gate reads \`gh api\` only. ${USE_MERGE}`;
+}
+
 /** The gate-event reason code (lib/common.js GATE_REASONS) for a block message of checkGit, checkTerraform or checkGh. */
 const GIT_REASONS = { reset: 'git_reset_hard', checkout: 'git_discard_all', restore: 'git_discard_all', clean: 'git_clean_force' };
 function blockReason(tool, sub, msg) {
   if (tool === 'terraform') return 'terraform_prod';
   if (tool === 'gh') {
+    if (msg.startsWith('Direct writes')) return 'push_main';
     if (msg.startsWith('Prod release requests')) return 'prod_release_unapproved';
     if (msg.startsWith('Request branches')) return 'request_branch_rename';
     if (msg.startsWith('Tag pushes')) return 'tag_push_unapproved';
@@ -2072,16 +2177,18 @@ function scan(cmd, cwd0, ps, ctx, depth) {
   let cwd = cwd0;
   const segs = segments(cmd, { ps });
   for (const raw of segs) {
-    const t = stripPrefix(raw);
+    let t = stripPrefix(raw);
     if (!t.length) continue;
     const b = baseName(t[0]);
+    if (b === 'gh') t = ghWords(t);
     if (b === 'cd' || b === 'pushd' || b === 'set-location') { if (t[1]) cwd = shellPath(cwd, t[1]); continue; }
     let msg = null; let tool = null; let sub = null;
     if (b === 'git') { const g = parseGit(t, cwd); tool = 'git'; sub = g.sub; msg = checkGit(g, ctx); }
     else if (b === 'terraform' || b === 'tofu') { tool = 'terraform'; msg = checkTerraform(t, cwd); }
-    else if (b === 'gh' && t.xargs && (t.some((x, k) => x === 'pr' && t[k + 1] === 'merge') || t.some((x) => /\/merge$/.test(x)))) {
+    else if (b === 'gh' && t.xargs && (t.some((x, k) => x === 'pr' && t[k + 1] === 'merge') || t.some((x) => /\/(?:auto_)?merge$/.test(x)))) {
       tool = 'gh'; msg = "FC-14: can't verify this merge: xargs supplies its arguments (the PR number), which the hook cannot read. Write the merge out (`gh api -X PUT repos/O/R/pulls/<n>/merge -f merge_method=squash`).";
-    } else if (b === 'gh') { tool = 'gh'; msg = checkGhRefWrite(t, cwd, ctx) || checkGhRelease(t, cwd, ctx) || checkGh(t, cwd, ctx); }
+    } else if (b === 'gh') { tool = 'gh'; msg = checkGhRefWrite(t, cwd, ctx) || checkGhRelease(t, cwd, ctx) || checkGh(t, cwd, ctx) || checkGhMainWrite(t, cwd, ctx); }
+    else if (HTTP_PROGRAMS.has(b)) { tool = 'gh'; msg = checkHttpWrite(b, t); }
     else { const inner = innerCommand(b, t); if (inner) { const r = scan(inner.cmd, cwd, inner.ps, ctx, depth + 1); if (r) return r; } }
     if (msg) {
       let reason = null;
@@ -2179,7 +2286,7 @@ function decide(payload, ctx = {}) {
   if (MCP_FILE_WRITE.test(String(payload.tool_name || ''))) return checkMcpFileWrite(payload, ctx);
   if (!['Bash', 'PowerShell'].includes(payload.tool_name)) return null;
   let cmd = String((payload.tool_input || {}).command || '');
-  if (!cmd || !/\b(git|terraform|tofu|gh)\b|\$\S*\s[^;&|\n]*\bpush\b|`[^`]*`\s*push\b/.test(cmd)) return null;
+  if (!cmd || !/\b(git|terraform|tofu|gh)\b|\$\S*\s[^;&|\n]*\bpush\b|`[^`]*`\s*push\b|api\.github\.com|\$\{?\w+\}?\/+repos(?:itories)?\//.test(cmd)) return null;
   const ps = payload.tool_name === 'PowerShell'; const cwd = shellPath(null, payload.cwd || process.cwd());
   const call = ps ? null : plainCall(cmd);
   if (call) cmd = call.text;
