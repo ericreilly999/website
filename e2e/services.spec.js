@@ -94,6 +94,8 @@ test.describe('/services page', () => {
     expect(JSON.parse(read('package.json')).scripts.build).toContain("'services.html'");
     for (const wf of ['deploy-staging.yml', 'deploy-prod.yml']) {
       expect(read(`.github/workflows/${wf}`), wf).toMatch(/for page in [^;]*\bservices\b[^;]*; do/);
+      // Rolling back to a tag from before /services must not fail on the missing file.
+      expect(read(`.github/workflows/${wf}`), wf).toContain('[ -f "public/${page}.html" ] || continue');
     }
     expect(read('public/sitemap.xml')).toContain('<loc>https://ericreilly.com/services</loc>');
   });
