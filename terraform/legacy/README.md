@@ -10,4 +10,7 @@ does not alter state addresses.
 - Platform-bound files, to be handed to the platform owners with the `ericreilly.com` zone
   (inventory section 2.2): `ses-gencast.tf` (GenCast SES DKIM), `ses-drinkup-staging.tf` and
   `sendgrid-drinkup.tf` (DrinkUp mail records), `picks-site-dns.tf` (odds-analysis).
+- **Never apply a full destroy plan (`terraform plan -destroy`) here.** This state also holds the
+  account's GitHub sign-in (OIDC) provider, which Platform reports other projects share, and it has no `prevent_destroy`.
+  Read the warning in `docs/migration/q43-cutover-runbook.md` section 2.5 before any teardown.
 - The directory is deleted after cutover and owner-approved decommission (B-Q43-06, card T3-5).

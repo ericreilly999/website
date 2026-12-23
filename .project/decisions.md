@@ -165,3 +165,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 ## 2026-12-23 — Staging deploy, production hold, sitemap dates
 - [approval] Owner: "gencast and website features can go to staging. hold website until i look". `197c2b1` went to staging the same day (Deploy Staging run 51251119340). Production waits until the owner has looked at staging and says so.
 - Correction to the test-fixes entry above (PR 95): its `lastmod` dates were replaced later the same day. PR 94 moved `/about` and `/contact` to 2026-12-23, and `/` and `/projects` now carry 2026-12-23 too. The rule in that entry still holds.
+
+## 2026-12-23 — B-CI-01: pinned GitHub actions moved to Node 24 releases
+- [auto] Each action goes to its latest major release, still pinned by commit with the major version in the comment: checkout v7, setup-node v7, upload-artifact v7, download-artifact v8, configure-aws-credentials v6, setup-terraform v4. The backlog row did not name download-artifact and setup-terraform; they targeted Node 20 too.
+- [auto] The Node version the site builds and tests with stays at 20 (`NODE_VERSION`). That is a separate choice from the version the actions run on.
