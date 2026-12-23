@@ -143,3 +143,10 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] The shared `static_site` module now returns 404 with `/404.html` for every site that uses it, with no per-site switch, so both sites carry a `404.html`. Nothing was applied. The staging E2E check of the status is off until `EXPECT_REAL_404=1` is set, because it would otherwise fail every staging run before the CloudFront change is live.
 - [auto] Fonts are the same files Google Fonts served (latin subset), stored in each site's `fonts/` folder with their OFL licenses. The deploy workflows give them a one-year cache, unlike the pages, so a changed font needs a new file name.
 - [auto] The privacy notice's font section and date changed with it, because the old text would have been wrong.
+
+## 2026-12-23 — Test fixes: B-REL-01 (a), (d), (e) and hostname-aware privacy choices checks
+- The owner asked for small backlog fixes to start in parallel. This entry covers the test-fixes PR; B-REL-01 (c) and (f) stay open.
+- [auto] Privacy choices checks (WS3-AC-06, WS3-AC-34) expect the button visible on `ericreilly.com` and `www.ericreilly.com` and hidden on any other host, per WS3-FR-17. This closes the QA follow-up from the v0.3.1 production validation. The site did not change.
+- [auto] Playwright 1.59.1 to 1.63.0, pinned exactly, and the staging E2E job is back on `ubuntu-latest`. Ubuntu 26.04 is supported from 1.61. Not the newest version, because Playwright stopped testing on Node 20 in 1.65 and the workflows run Node 20.
+- [auto] `lastmod` means the date the page's own content last changed; footer and script edits made on every page do not count. So `/` and `/projects` move to 2026-11-27, and `/about` and `/contact` stay at 2026-10-18. The test uses those dates as floors, so a later date does not need a test change.
+- [auto] The GenCast home tile may say it is in production, because it is. The test now bans prices, customer claims, "launched", "generally available" and "open to everyone".

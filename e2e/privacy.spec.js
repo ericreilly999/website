@@ -5,7 +5,7 @@
 // e2e/support/site-harness.js (routed /site-config.js, Google hosts stubbed
 // locally, test id G-TEST123456; nothing reaches Google).
 const { test, expect } = require('@playwright/test');
-const { guardGoogle, routeSiteConfig, seedStorage, collectPageErrors, NAV_HREFS } = require('./support/site-harness');
+const { guardGoogle, expectShippedPrivacyChoices, routeSiteConfig, seedStorage, collectPageErrors, NAV_HREFS } = require('./support/site-harness');
 
 const SECTION_HEADINGS = ['Analytics', 'Your choice', 'Stored in your browser', 'Contact form', 'Fonts', 'Questions'];
 const REQUIRED_STRINGS = ['Google Analytics', 'Decline', 'privacy choices', 'heroExperiment', 'analyticsConsent', 'theme', 'Google Fonts'];
@@ -84,11 +84,11 @@ test.describe('/privacy page', () => {
     }
   });
 
-  test('WS3-AC-34 shipped config: the in-page privacy choices button exists but stays hidden', async ({ page }) => {
+  test('WS3-AC-34 shipped config: the in-page privacy choices button is visible only where Analytics is on', async ({ page, baseURL }) => {
     await page.goto('/privacy');
     const inPage = page.locator('section [data-privacy-choices]');
     await expect(inPage).toHaveCount(1);
-    await expect(inPage).toBeHidden();
+    await expectShippedPrivacyChoices(inPage, baseURL);
   });
 });
 
