@@ -157,7 +157,10 @@ jobs:
               --cache-control "public, max-age=31536000, immutable"
           fi
           aws s3 sync build/ "s3://${S3_BUCKET}" --delete --exclude "fonts/*" --cache-control "$CACHE"
-          for page in about projects contact links privacy; do
+          for page in about projects contact links privacy services; do
+            # An older ref (a rollback) may not have every page. Checked in public/, so
+            # a page missing from the build list still fails here.
+            [ -f "public/${page}.html" ] || continue
             aws s3 cp "build/${page}.html" "s3://${S3_BUCKET}/${page}" \
               --content-type "text/html" --cache-control "$CACHE"
           done

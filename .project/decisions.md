@@ -150,3 +150,9 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Playwright 1.59.1 to 1.63.0, pinned exactly, and the staging E2E job is back on `ubuntu-latest`. Ubuntu 26.04 is supported from 1.61. Not the newest version, because Playwright stopped testing on Node 20 in 1.65 and the workflows run Node 20.
 - [auto] `lastmod` means the date the page's own content last changed; footer and script edits made on every page do not count. So `/` and `/projects` move to 2026-11-27, and `/about` and `/contact` stay at 2026-10-18. The test uses those dates as floors, so a later date does not need a test change.
 - [auto] The GenCast home tile may say it is in production, because it is. The test now bans prices, customer claims, "launched", "generally available" and "open to everyone".
+
+## 2026-12-23 — Services page (owner chat, relayed by fleet-coordination)
+- [approval] Owner: "gencast and website features can go to staging. hold website until i look". This covers staging only. Production waits for the owner.
+- [auto] `/services` repeats the home page offer word for word and adds one plain line per item. Proof comes only from facts already on `/about` and `/projects`, with employment results labelled as career results. No prices.
+- [auto] "services" is the first nav item, because the site's main job is the consulting pitch.
+- [auto] Clicks on the page's "work with me" button are not tracked: the privacy page says only the home page buttons are.
