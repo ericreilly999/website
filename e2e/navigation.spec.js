@@ -171,7 +171,7 @@ test.describe('Q-25 site-wide hygiene', () => {
     expect(descs.size).toBe(PAGES.length);
   });
 
-  test('WS3-AC-08 sitemap lists the six pages, each with a real, current lastmod', async ({ request }) => {
+  test('WS3-AC-08 sitemap lists the six pages, each with a valid lastmod no older than its last known content change', async ({ request }) => {
     const res = await request.get('/sitemap.xml');
     expect(res.status()).toBe(200);
     const xml = await res.text();

@@ -229,7 +229,7 @@
 
 - **ID**: B-QA-01
 - **Type**: Test
-- **Status**: Ready
+- **Status**: Done (PR 95, 2026-12-23: all seven tests are hostname-aware; checked locally under the production hostname, not yet run against production)
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: `test-signoff.md` 2026-12-09 row (T-08 production run: 109 of 116 regression tests passed; the 7 failures were judged test errors, not site defects)
