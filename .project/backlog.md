@@ -209,7 +209,7 @@
 
 - **ID**: B-REL-01
 - **Type**: Infra
-- **Status**: Ready
+- **Status**: In progress ((a), (d), (e) done in PR 95, and (a) confirmed on `ubuntu-latest` by Deploy Staging run 51251119340, 2026-12-23; (b) done in PR 70; left: (c) and (f))
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: run website-2026-11-27-1701
@@ -219,7 +219,7 @@
 
 - **ID**: B-REL-02
 - **Type**: Fix
-- **Status**: In PR (2026-12-23: (a) in code only, (b), (c) stored Decline, (d), (e); left: the live step for (a), and the enhanced measurement setting in (c), which is the owner's)
+- **Status**: In progress (PR 94, merge `58e8ea4`, on staging 2026-12-23: (a) in code only, (b), (c) stored Decline, (d), (e); left: the live step for (a), planned for after the production release and needing the owner's go-ahead, and the enhanced measurement setting in (c), which is the owner's)
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: verifier record 63.md; reviewer of PR 65
@@ -235,6 +235,26 @@
 - **Created**: 2026-12-23 by PM
 - **Source**: `test-signoff.md` 2026-12-09 row (T-08 production run: 109 of 116 regression tests passed; the 7 failures were judged test errors, not site defects)
 - **Outcome**: the WS3-AC-06 (six pages) and WS3-AC-34 tests in `navigation.spec.js` and `privacy.spec.js` expect the privacy-choices button to be visible on hosts where Analytics is on and hidden elsewhere, so the suite can pass against production.
+
+## Follow-up: canonical tags and footer wording
+
+- **ID**: B-UI-01
+- **Type**: Fix
+- **Status**: Backlog
+- **Estimate**: XS
+- **Created**: 2026-12-23 by PM
+- **Source**: page check after Deploy Staging run 51251119340
+- **Outcome**: `/projects` and `/contact` have a canonical tag like the other pages, and the footer reads the same everywhere (today `/projects`, `/contact` and the three case studies say "tampa, fl"; the other pages say "made in tampa, fl").
+
+## Follow-up: GitHub actions that target Node 20
+
+- **ID**: B-CI-01
+- **Type**: Tech debt
+- **Status**: Backlog
+- **Estimate**: XS
+- **Created**: 2026-12-23 by PM
+- **Source**: warnings in Deploy Staging run 51251119340
+- **Outcome**: the pinned `actions/checkout`, `actions/setup-node`, `actions/upload-artifact` and `aws-actions/configure-aws-credentials` versions target a supported Node version. GitHub runs them on Node 24 for now, so nothing fails today. Check the other pinned actions at the same time.
 
 ## Done
 
@@ -260,7 +280,7 @@
 
 - **ID**: B-A11Y-02
 - **Type**: Fix
-- **Status**: Merged, not deployed (PR 81, merge `38cf927`, 2026-12-14). On neither staging nor production; close it when the axe spec passes on /contact in the next Deploy Staging run
+- **Status**: Done (PR 81, merge `38cf927`; the axe spec passed on /contact in Deploy Staging run 51251119340, 2026-12-23, both themes and both widths). Not on production yet
 - **Estimate**: XS
 - **Created**: 2026-12-07 by PM
 - **Source**: PR 71 axe spec (documented `target-size` exclusion on /contact)

@@ -4,6 +4,18 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2026-12-23 - `197c2b1` - Staging only
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [51251119340](https://github.com/ericreilly999/website/actions/runs/51251119340) (dispatch, 04:54:04Z to 04:58:49Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
+**Commit:** 197c2b1f15f43a19429d9a07fe93e8bdd9f589a2
+**Approval:** owner, 2026-12-23: "website features can go to staging. hold website until i look". Staging only.
+**Tests:** 18 unit tests passed. E2E: 404 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
+**Contents:** PRs 81, 94, 95, 96 and 97: contact link target size, 404 page, Search Console file, stored Decline, self-hosted fonts, test fixes, `/services`, and case studies for GenCast, DrinkUp and the fleet tooling.
+**Page check:** at 390 and 1440 px, dark and light, nothing broken (reported by the project coordinator; no separate QA or verifier record).
+**Status:** On staging. No verifier sign-off yet. Production stays on v0.3.1 until the owner has looked at staging and says so.
+
+---
+
 ## 2026-12-09 - v0.3.1 - Production
 
 **Deployed by:** GitHub Actions `Deploy Production` run 48407103040 (dispatch, tag `v0.3.1`, signoff 75); Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded. Verify Release Tag ran 2026-12-09T21:15:55Z to 21:16:02Z; the other three waited on the `production` environment review and ran 2026-12-10T00:59:50Z to 01:00:26Z. The owner approved the review (approvals API: `ericreilly999`, approved, `production`).
