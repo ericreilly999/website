@@ -190,7 +190,7 @@
       const result = await res.json();
       if (res.ok) {
         try { window.siteAnalytics && window.siteAnalytics.track('contact_submit', {}); } catch (e) {}
-        showMessage(result.message || "→ message sent. I'll get back to you soon.", false);
+        showMessage(result.message || "Message sent. I'll get back to you soon.", false);
         form.reset();
       } else {
         showMessage(result.error || 'Failed to send message. Please try again.', true);
