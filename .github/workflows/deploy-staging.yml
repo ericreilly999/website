@@ -105,8 +105,11 @@ jobs:
           CACHE="no-cache, no-store, must-revalidate"
           # Fonts first, so no page refers to a font that is not there yet. Their
           # names carry a version, so browsers may keep them for a year.
-          aws s3 sync build/fonts/ "s3://${S3_BUCKET}/fonts/" \
-            --cache-control "public, max-age=31536000, immutable"
+          # Refs from before the fonts were self-hosted (a rollback) have no such folder.
+          if [ -d build/fonts ]; then
+            aws s3 sync build/fonts/ "s3://${S3_BUCKET}/fonts/" \
+              --cache-control "public, max-age=31536000, immutable"
+          fi
           aws s3 sync build/ "s3://${S3_BUCKET}" --delete --exclude "fonts/*" --cache-control "$CACHE"
           for page in about projects contact links privacy; do
             aws s3 cp "build/${page}.html" "s3://${S3_BUCKET}/${page}" \
@@ -160,8 +163,11 @@ jobs:
         env:
           PROMPTED_S3_BUCKET: ${{ vars.PROMPTED_S3_BUCKET }}
         run: |
-          aws s3 sync prompted/fonts/ "s3://${PROMPTED_S3_BUCKET}/fonts/" \
-            --cache-control "public, max-age=31536000, immutable"
+          # Refs from before the fonts were self-hosted (a rollback) have no such folder.
+          if [ -d prompted/fonts ]; then
+            aws s3 sync prompted/fonts/ "s3://${PROMPTED_S3_BUCKET}/fonts/" \
+              --cache-control "public, max-age=31536000, immutable"
+          fi
           aws s3 sync prompted/ "s3://${PROMPTED_S3_BUCKET}" \
             --delete --exclude "fonts/*" \
             --cache-control "no-cache, no-store, must-revalidate"

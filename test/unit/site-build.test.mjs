@@ -59,3 +59,12 @@ test('Terraform keeps the 404 status for unknown paths and points at 404.html', 
   assert.match(block, /response_page_path\s+= "\/404\.html"/);
   assert.match(tf, /error_document \{\s+key = "404\.html"/);
 });
+
+test('deploy workflows skip the font upload when the ref has no fonts folder, so a rollback still deploys', () => {
+  for (const f of ['deploy-staging.yml', 'deploy-prod.yml']) {
+    const wf = read('.github/workflows', f);
+    for (const dir of ['build/fonts', 'prompted/fonts']) {
+      assert.match(wf, new RegExp(`if \\[ -d ${dir} \\]; then\\s+aws s3 sync ${dir}/ `), `${f}: ${dir}`);
+    }
+  }
+});
