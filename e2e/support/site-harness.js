@@ -26,12 +26,17 @@
 // GA/GTM/doubleclick host at the browser-context level before the first
 // navigation and answers it locally; nothing reaches Google.
 
+const { expect } = require('@playwright/test');
+
 const TEST_ID = 'G-TEST123456';
 const GA_HOST_RE = /^https?:\/\/([^/]*\.)?(googletagmanager\.com|google-analytics\.com|analytics\.google\.com|doubleclick\.net)(\/|$|\?|:)/i;
 const SIX_PAGES = ['/', '/about', '/projects', '/contact', '/links', '/privacy'];
 const LINKEDIN_URL = 'https://www.linkedin.com/in/eric-reilly-sre/';
 const GITHUB_URL = 'https://github.com/ericreilly999';
 const NAV_HREFS = ['/about', '/projects', '/contact', LINKEDIN_URL, GITHUB_URL];
+// The hostnames the shipped site-config.js allowlists (gaHostnames). Written out here rather
+// than read from the page, so a wrong allowlist fails the tests instead of steering them.
+const ANALYTICS_HOSTNAMES = ['ericreilly.com', 'www.ericreilly.com'];
 const CONTACT_API = '**/prod/contact';
 
 const HERO_A = {
@@ -67,6 +72,18 @@ async function guardGoogle(context, mode = 'stub') {
     count: () => log.urls.length,
     gtagLoads: (id = TEST_ID) => log.urls.filter((u) => u.includes(`googletagmanager.com/gtag/js?id=${id}`)).length,
   };
+}
+
+/**
+ * WS3-FR-17 with the shipped config: a privacy choices button is visible on the
+ * hostnames where Analytics is on and hidden everywhere else (staging, localhost).
+ * @param {import('@playwright/test').Locator} button
+ * @param {string | undefined} baseURL
+ */
+async function expectShippedPrivacyChoices(button, baseURL) {
+  const { hostname } = new URL(baseURL || '');
+  const on = ANALYTICS_HOSTNAMES.includes(hostname);
+  await expect(button, `privacy choices ${on ? 'visible' : 'hidden'} on ${hostname}`).toBeVisible({ visible: on });
 }
 
 /**
@@ -241,6 +258,7 @@ async function tabTo(page, locator, max = 80) {
 module.exports = {
   TEST_ID,
   GA_HOST_RE,
+  ANALYTICS_HOSTNAMES,
   SIX_PAGES,
   LINKEDIN_URL,
   GITHUB_URL,
@@ -249,6 +267,7 @@ module.exports = {
   HERO_A,
   HERO_B,
   guardGoogle,
+  expectShippedPrivacyChoices,
   routeSiteConfig,
   seedStorage,
   breakStorage,

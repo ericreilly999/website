@@ -132,7 +132,9 @@ test.describe('Homepage (consulting pitch)', () => {
       await expect(tiles.nth(i).locator('.tile-title')).toHaveText(expected[i][0]);
       await expect(tiles.nth(i).locator('.tile-status')).toHaveText(expected[i][1]);
     }
-    await expect(tiles.nth(0)).not.toContainText(/\$\d|customers|launched|live in production/i);
+    // GenCast runs in production behind a waitlist, so saying so is fine. What the tile must not do
+    // is quote prices, claim customers, or suggest that anyone can use it today.
+    await expect(tiles.nth(0)).not.toContainText(/\$\d|customers|launched|generally available|open to everyone/i);
   });
 
   test('how it works has four ordered steps', async ({ page }) => {

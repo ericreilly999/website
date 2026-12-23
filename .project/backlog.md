@@ -213,7 +213,7 @@
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: run website-2026-11-27-1701
-- **Outcome**: (a) bump Playwright and return the staging E2E job to `ubuntu-latest`; (b) `Production Smoke` should not need a second environment approval (done in the PR for run website-2026-12-07-1318: smoke job drops `environment: production`, reads URLs from deploy job outputs); (c) document the real rollback path (v0.1.8 cannot be re-dispatched); (d) `sitemap.xml` lastmod and its test still say 2026-10-18; (e) reword the home-tile test ban on "live in production"; (f) the contact API still lacks the honeypot handler, and staging forms post to the production API.
+- **Outcome**: (a) bump Playwright and return the staging E2E job to `ubuntu-latest`; (b) `Production Smoke` should not need a second environment approval (done in the PR for run website-2026-12-07-1318: smoke job drops `environment: production`, reads URLs from deploy job outputs); (c) document the real rollback path (v0.1.8 cannot be re-dispatched); (d) `sitemap.xml` lastmod and its test still say 2026-10-18; (e) reword the home-tile test ban on "live in production" ((a), (d) and (e) done 2026-12-23 in the test-fixes PR; (a) is confirmed by the next Deploy Staging run); (f) the contact API still lacks the honeypot handler, and staging forms post to the production API.
 
 ## Follow-up: findings from the 0.2.1 and 0.3.0 reviews
 
@@ -229,7 +229,7 @@
 
 - **ID**: B-QA-01
 - **Type**: Test
-- **Status**: Ready
+- **Status**: Done (PR 95, 2026-12-23: all seven tests are hostname-aware; checked locally under the production hostname, not yet run against production)
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: `test-signoff.md` 2026-12-09 row (T-08 production run: 109 of 116 regression tests passed; the 7 failures were judged test errors, not site defects)
