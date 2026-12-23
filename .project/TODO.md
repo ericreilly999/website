@@ -177,7 +177,7 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 
 | Status | ID | Owner | Description | Depends On | Size | Notes |
 |---|---|---|---|---|---|---|
-| [x] | T-09 | DEV | `/services` page, nav link on every page, link under the home page cards, tests | - | S | Built; ships with the next staging deploy after merge |
+| [x] | T-09 | DEV | `/services` page, nav link on every page, link under the home page cards, tests | - | S | Done: PR 96, merge `8aa8937`; on staging 2026-12-23 (run 51251119340) |
 | [ ] | T-10 | OWNER | Look at `/services` on staging before any production release | T-09 | XS | Owner: "hold website until i look" |
 
 ## Q-24 — Projects page refresh (queued by owner 2026-10-17; worked first)
@@ -266,4 +266,5 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [x] **CS-QA-01** (QA, S): `e2e/case-studies.spec.js` and the sitemap count, written before the pages. AC: CS-AC-01 to 10
 - [x] **CS-DEV-01** (FRONTEND-DEV, M): three pages, links from `/projects`, build list, deploy loops, sitemap. AC: CS-AC-01 to 10. Depends On: CS-QA-01
 - [ ] **CS-QA-02** (QA, S): Deploy Staging run green on the merge commit and verifier sign-off. Depends On: merge
+  - Staging run green on the merge commit `197c2b1` (PR 97, run 51251119340, 2026-12-23). Still open: verifier sign-off.
 - [ ] **CS-PM-01** (PM, XS): owner looks at staging and says whether it goes to production. Depends On: CS-QA-02

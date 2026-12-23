@@ -7,7 +7,7 @@
 Nothing deploys on a push or a merge. `Deploy Staging` is started by hand, deploys `main` to `staging.ericreilly.com` and `staging.prompted.ericreilly.com`, and runs the Playwright E2E gate. `Deploy Production` is started by hand with a semver tag and a verifier sign-off, and waits for the owner's review of the `production` environment. Older entries below describe the earlier automatic staging deploy.
 
 ## Current Stage
-**Live / Ongoing Maintenance. Production and staging are both v0.3.1 (`b4a2301`). PR 81 is merged but on neither.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
+**Live / Ongoing Maintenance. Production is v0.3.1 (`b4a2301`). Staging is `197c2b1` (2026-12-23). Production is on hold until the owner has looked at staging.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
 
 ## CLD-13 — Production Promotion (2026-09-21)
 
@@ -341,3 +341,11 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 ### RESUME (latest - services page built, not deployed)
 - Done: `/services` (spec/services-page.md, T-09). Not on staging or production.
 - Next: merge after review, Deploy Staging, then the owner looks at it (T-10). No production release before that.
+
+## Session - 2026-12-23 (cloud thread, staging deploy recorded)
+### RESUME (latest - on staging, production on hold)
+- Done: PRs 95 (`fb2b477`), 94 (`58e8ea4`), 96 (`8aa8937`) and 97 (`197c2b1`) merged, in that order. Deploy Staging run 51251119340 on `197c2b1` succeeded: 18 unit tests and 404 browser tests passed, 0 failed, 3 skipped. Details in `deployment-log.md`.
+- This run includes PR 81 and its axe tests passed on /contact, so the staging run owed since 2026-12-14 is done and B-A11Y-02 is closed.
+- Hold: owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". No production release until the owner has looked and says so (T-10, CS-PM-01).
+- Next: owner looks at staging; then verifier sign-off and the production release. After it, with the owner's go-ahead, the CloudFront 404 change (B-REL-02).
+- For later: B-UI-01 (canonical tags, footer wording), B-CI-01 (Node 20 actions).

@@ -161,3 +161,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [approval] Owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". Case studies on GenCast, DrinkUp and the fleet tooling are built for staging only; production waits for the owner's go.
 - [auto] Three flat pages, `/case-study-gencast`, `/case-study-drinkup` and `/case-study-fleet`, reached from their rows on `/projects`. No nav item and no home page change. Flat addresses keep the relative asset paths and the one-object-per-page deploy loop working.
 - [auto] Copy uses only facts already on the public site or in this repository. The pages say plainly that DrinkUp has not launched and give no usage numbers. Spec: `spec/case-studies.md`.
+
+## 2026-12-23 — Staging deploy, production hold, sitemap dates
+- [approval] Owner: "gencast and website features can go to staging. hold website until i look". `197c2b1` went to staging the same day (Deploy Staging run 51251119340). Production waits until the owner has looked at staging and says so.
+- Correction to the test-fixes entry above (PR 95): its `lastmod` dates were replaced later the same day. PR 94 moved `/about` and `/contact` to 2026-12-23, and `/` and `/projects` now carry 2026-12-23 too. The rule in that entry still holds.
