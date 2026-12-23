@@ -8,7 +8,7 @@ Deployments are recorded in reverse-chronological order.
 
 **Deployed by:** GitHub Actions `Deploy Staging` run [51251119340](https://github.com/ericreilly999/website/actions/runs/51251119340) (dispatch, 04:54:04Z to 04:58:49Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
 **Commit:** 197c2b1f15f43a19429d9a07fe93e8bdd9f589a2
-**Approval:** owner, 2026-12-23: "website features can go to staging. hold website until i look". Staging only.
+**Approval:** owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". Staging only.
 **Tests:** 18 unit tests passed. E2E: 404 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
 **Contents:** PRs 81, 94, 95, 96 and 97: contact link target size, 404 page, Search Console file, stored Decline, self-hosted fonts, test fixes, `/services`, and case studies for GenCast, DrinkUp and the fleet tooling.
 **Page check:** at 390 and 1440 px, dark and light, nothing broken (reported by the project coordinator; no separate QA or verifier record).

@@ -346,6 +346,6 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 ### RESUME (latest - on staging, production on hold)
 - Done: PRs 95 (`fb2b477`), 94 (`58e8ea4`), 96 (`8aa8937`) and 97 (`197c2b1`) merged, in that order. Deploy Staging run 51251119340 on `197c2b1` succeeded: 18 unit tests and 404 browser tests passed, 0 failed, 3 skipped. Details in `deployment-log.md`.
 - This run includes PR 81 and its axe tests passed on /contact, so the staging run owed since 2026-12-14 is done and B-A11Y-02 is closed.
-- Hold: owner, 2026-12-23: "website features can go to staging. hold website until i look". No production release until the owner has looked and says so (T-10, CS-PM-01).
+- Hold: owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". No production release until the owner has looked and says so (T-10, CS-PM-01).
 - Next: owner looks at staging; then verifier sign-off and the production release. After it, with the owner's go-ahead, the CloudFront 404 change (B-REL-02).
 - For later: B-UI-01 (canonical tags, footer wording), B-CI-01 (Node 20 actions).

@@ -163,5 +163,5 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Copy uses only facts already on the public site or in this repository. The pages say plainly that DrinkUp has not launched and give no usage numbers. Spec: `spec/case-studies.md`.
 
 ## 2026-12-23 — Staging deploy, production hold, sitemap dates
-- [approval] Owner: "website features can go to staging. hold website until i look". `197c2b1` went to staging the same day (Deploy Staging run 51251119340). Production waits until the owner has looked at staging and says so.
+- [approval] Owner: "gencast and website features can go to staging. hold website until i look". `197c2b1` went to staging the same day (Deploy Staging run 51251119340). Production waits until the owner has looked at staging and says so.
 - Correction to the test-fixes entry above (PR 95): its `lastmod` dates were replaced later the same day. PR 94 moved `/about` and `/contact` to 2026-12-23, and `/` and `/projects` now carry 2026-12-23 too. The rule in that entry still holds.

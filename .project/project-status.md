@@ -9,7 +9,7 @@
 ## Where Things Stand (2026-12-23)
 
 - **Production:** v0.3.1, released 2026-12-09: v0.3.0 (/links, /privacy, the home page A/B test, Google Analytics behind a consent banner) plus the LLC name in the footer.
-- **Staging:** `197c2b1`, deployed 2026-12-23 (run 51251119340, all tests passed). New since production: `/services`, three case studies, a 404 page, self-hosted fonts, the Search Console file, and larger tap targets on the contact page (PRs 81, 94 to 97).
+- **Staging:** `197c2b1`, deployed 2026-12-23 (run 51251119340, no test failures, 3 skipped). New since production: `/services`, three case studies, a 404 page, self-hosted fonts, the Search Console file, and larger tap targets on the contact page (PRs 81, 94 to 97).
 - **On hold:** production waits until the owner has looked at staging and says so. A verifier sign-off is also still needed.
 - **Releases since the entries below:** v0.2.0 and v0.2.1 (2026-11-27), v0.3.0 (2026-12-04), v0.3.1 (2026-12-09). Details in `deployment-log.md`.
 
