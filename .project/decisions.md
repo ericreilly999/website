@@ -139,6 +139,13 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Values that Terraform code and scripts hold are unchanged, and git history is not rewritten.
 - Follow-up, same day: the owner also approved removing the odds-analysis and drinkup-staging account ids from the records, docs and Terraform comments. Comment and text changes only; no Terraform value changed.
 
+## 2026-12-23 — Test fixes: B-REL-01 (a), (d), (e) and hostname-aware privacy choices checks
+- The owner asked for small backlog fixes to start in parallel. This entry covers the test-fixes PR; B-REL-01 (c) and (f) stay open.
+- [auto] Privacy choices checks (WS3-AC-06, WS3-AC-34) expect the button visible on `ericreilly.com` and `www.ericreilly.com` and hidden on any other host, per WS3-FR-17. This closes the QA follow-up from the v0.3.1 production validation. The site did not change.
+- [auto] Playwright 1.59.1 to 1.63.0, pinned exactly, and the staging E2E job is back on `ubuntu-latest`. Ubuntu 26.04 is supported from 1.61. Not the newest version, because Playwright stopped testing on Node 20 in 1.65 and the workflows run Node 20.
+- [auto] `lastmod` means the date the page's own content last changed; footer and script edits made on every page do not count. So `/` and `/projects` move to 2026-11-27, and `/about` and `/contact` stay at 2026-10-18. The test uses those dates as floors, so a later date does not need a test change.
+- [auto] The GenCast home tile may say it is in production, because it is. The test now bans prices, customer claims, "launched", "generally available" and "open to everyone".
+
 ## 2026-12-23 — Services page (owner chat, relayed by fleet-coordination)
 - [approval] Owner: "gencast and website features can go to staging. hold website until i look". This covers staging only. Production waits for the owner.
 - [auto] `/services` repeats the home page offer word for word and adds one plain line per item. Proof comes only from facts already on `/about` and `/projects`, with employment results labelled as career results. No prices.

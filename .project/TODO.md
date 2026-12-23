@@ -149,7 +149,8 @@
 ## Backlog (unscoped)
 
 - [ ] Enforce branch protection on `main` (require PR review before merge)
-- [ ] **BL-01** [M6] Forward eric@ericreilly.com and contact@ericreilly.com to the owner's Gmail (address kept out of repo; stored as a protected AWS parameter). Facts 2026-10-07: zone is in Route 53, no MX today, DMARC p=none. Constraint: apex MX must not break gencast.ericreilly.com SES MAIL FROM/DKIM. Gated on page decision WS-4.
+  - Partly done, checked on GitHub 2026-12-23: `main` requires a pull request, a green `PR Checks` run and an up-to-date branch, and blocks force-pushes and deletion. It does not require a review (0 required approvals, set on purpose for a one-person repository), and admins can bypass the rules. The row stays open for the review part; the owner can close it as not wanted.
+- [ ] **BL-01** [M6] Forward eric@ericreilly.com and contact@ericreilly.com to the owner's Gmail (address kept out of repo; stored as a protected AWS parameter). Facts 2026-10-07: zone is in Route 53, no MX today, DMARC p=none. Constraint: apex MX must not break gencast.ericreilly.com SES MAIL FROM/DKIM. WS-4 is answered (`.project/decisions.md`, 2026-12-10 entry: option A, owner-applied interim root). Code merged in PR 74; see T-05 for what is not recorded.
 - [x] Remove or archive `recovered-build/` directory — source now lives in `src/`
 
 ### Milestone-tracked tasks (FL-10)
@@ -162,15 +163,15 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 | [x] | T-02 | DEVOPS | [M5] `picks.ericreilly.com` A/AAAA alias record to `d2pw617i58c5iw.cloudfront.net` | T-01 | S | Done 2026-09-24 — PR #23 merge `f90bcb3`, applied +2/0/0; log PR #25 |
 | [x] | T-03 | QA | [M5] Verify `https://picks.ericreilly.com` resolves via external resolvers and serves over valid TLS | T-02 | XS | Done 2026-12-22, PASS; test-signoff.md 2026-12-22 row |
 | [x] | T-04 | DEVOPS | [M6] Read-only check of the ericreilly.com zone (existing MX/TXT/DKIM, gencast.ericreilly.com MAIL FROM records) and which AWS account owns SES inbound | WS-4 | XS | findings 2026-12-09: zone in the management account, no pipeline path; interim root PR 74 |
-| [ ] | T-05 | DEVOPS | [M6] SES inbound rule + private S3 (7-day expiry) + forwarder Lambda + apex MX/SPF, via pipeline, plan-first | T-04 | M | Reuse GenCast GC-114 pattern |
-| [ ] | T-06 | QA | [M6] Test mail to eric@ and contact@ arrives in owner's Gmail; gencast.ericreilly.com sending still passes | T-05 | XS | |
+| [ ] | T-05 | DEVOPS | [M6] SES inbound rule + private S3 (7-day expiry) + forwarder Lambda + apex MX/SPF, via pipeline, plan-first | T-04 | M | Reuse GenCast GC-114 pattern. Code merged 2026-12-10 (PR 74, `fdd8185`); owner-applied under WS-4 option A, not by pipeline. Record gap: the SES inbound MX was seen in public DNS on 2026-12-22, but who applied it and when is not recorded, and the committed `terraform.tfvars` still holds the pre-apply values. Open until the apply is recorded |
+| [ ] | T-06 | QA | [M6] Test mail to eric@ and contact@ arrives in owner's Gmail; gencast.ericreilly.com sending still passes | T-05 | XS | No test mail recorded as of 2026-12-23 |
 
 ### WS-19: LLC name in the main-site footer (owner decision WS-19, queue Q-128; spec: `spec/footer-llc.md`, amends `spec/website-0.3.0.md` WS3-AC-37)
 
 | Status | ID | Owner | Description | Depends On | Size | Notes |
 |---|---|---|---|---|---|---|
 | [x] | T-07 | QA | RED tests for the LLC footer: `e2e/footer-llc.spec.js` (TC-LIVE-LLC-001..003, LLC-AC-01..04) and the WS3-AC-37 hygiene checks narrowed to the footer LLC name (WS-19) | - | S | Done 2026-12-09, commit 92d2ea5 on PR 75 |
-| [ ] | T-08 | DEV | Footer line `© <year> White Glove Integrated Solutions LLC · eric reilly · <place>` on `/`, `/about`, `/projects`, `/contact`, `/links`, `/privacy` (LLC-FR-01) | T-07 | XS | PR 75 in review (fe1ce65) |
+| [x] | T-08 | DEV | Footer line `© <year> White Glove Integrated Solutions LLC · eric reilly · <place>` on `/`, `/about`, `/projects`, `/contact`, `/links`, `/privacy` (LLC-FR-01) | T-07 | XS | Done: PR 75, merge `b4a2301`; live as v0.3.1 (Deploy Production run 48407103040); QA footer check 36/36 on production, `test-signoff.md` 2026-12-09 row |
 
 ### Services page (owner chat 2026-12-23; spec: `spec/services-page.md`)
 
@@ -181,7 +182,8 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 
 ## Q-24 — Projects page refresh (queued by owner 2026-10-17; worked first)
 
-- [ ] **T-04** — Refresh `public/projects.html` with latest project status; add GenCast and fleet tooling. Milestone: none (maintenance). Gate: owner picks an option on decision card `WS-5` (draft entries in its details), then QA-first test update (`e2e/projects.spec.js` counts 6 to 8 and status regexes), implementation, local tests + preview build, a second owner go-ahead, then tag deploy to prod.
+- [x] **T-04** — Refresh `public/projects.html` with latest project status; add GenCast and fleet tooling. Milestone: none (maintenance). Gate: owner picks an option on decision card `WS-5` (draft entries in its details), then QA-first test update (`e2e/projects.spec.js` counts 6 to 8 and status regexes), implementation, local tests + preview build, a second owner go-ahead, then tag deploy to prod.
+  - Done: WS-5 option A approved 2026-10-18; PRs 28 and 29; live in v0.2.0 on 2026-11-27 (card WS-14). The page lists 8 projects, including GenCast and fleet tooling. (Not the same task as T-04 in the M6 table above, which reuses the id.)
 
 ---
 
@@ -189,39 +191,42 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 
 TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch `claude/website-030`. Parallel tracks: QA-301..305 can run in parallel with each other; DEVOPS-301 and PM-301 depend on nothing and run alongside QA. DEV tasks start only after their QA task. Test titles start with the AC id they prove.
 
-- [ ] **QA-301** (QA, S): Update existing specs so they stay deterministic and cover the new pages
+**Status 2026-12-23:** 0.3.0 is live as v0.3.0 (`8804f1f`, PRs 65 and 67, Deploy Production run 47420115995, 2026-12-04). Staging run 46069134012: 262 passed, 2 skipped. Verifier PASS: `.project/verification/67.md`. Only DEV-305 is still open.
+
+- [x] **QA-301** (QA, S): Update existing specs so they stay deterministic and cover the new pages
   - `e2e/homepage.spec.js`: load `/?hero=a`, scope hero locators to `.hero-copy[data-variant="a"]`; no assertion weakened
   - `e2e/navigation.spec.js`: add `/links`, `/privacy` to the page lists (nav order and no active link, broken-link sweep, favicon, unique titles/descriptions, em dash and White Glove hygiene, 375/390px overflow); footer `links`/`privacy` links on all six pages; build list; sitemap; deploy loops; no new dependency or external script src; `analytics.js` and head-script size limits; no-JS pass over the six pages
   - AC: WS3-AC-04, 06, 07, 08, 09, 10, 36, 37, 38; NFR-05, NFR-08
   - Journeys: J1, J7, J9
   - Depends On: —
 
-- [ ] **QA-302** (QA, S): Write `e2e/links.spec.js`
+- [x] **QA-302** (QA, S): Write `e2e/links.spec.js`
   - AC: WS3-AC-01, 02, 03, 04, 05
   - Journeys: J1, J9
   - Depends On: —
 
-- [ ] **QA-303** (QA, M): Write `e2e/hero-experiment.spec.js` (assignment, persistence, old-id re-assignment, `?hero` forcing, no flash, storage blocked, no JS, crawler UA, `active:false`, variant B copy rules)
+- [x] **QA-303** (QA, M): Write `e2e/hero-experiment.spec.js` (assignment, persistence, old-id re-assignment, `?hero` forcing, no flash, storage blocked, no JS, crawler UA, `active:false`, variant B copy rules)
   - AC: WS3-AC-11, 12, 13, 14, 15, 16, 17, 18, 19, 20; NFR-01
   - Journeys: J2, J3, J4
   - Depends On: —
 
-- [ ] **QA-304** (QA, M): Write `e2e/analytics.spec.js` (routed `site-config.js`, stubbed Google hosts, routed contact API; never a real id or real API)
+- [x] **QA-304** (QA, M): Write `e2e/analytics.spec.js` (routed `site-config.js`, stubbed Google hosts, routed contact API; never a real id or real API)
   - AC: WS3-AC-10 (banner at 375/390px), 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33; NFR-02, NFR-07, NFR-09
   - Journeys: J5, J6, J7
   - Depends On: —
 
-- [ ] **QA-305** (QA, S): Write `e2e/privacy.spec.js`
+- [x] **QA-305** (QA, S): Write `e2e/privacy.spec.js`
   - AC: WS3-AC-34, 35
   - Journeys: J8
   - Depends On: —
 
-- [ ] **DEVOPS-301** (DEVOPS, XS): Add `links privacy` to the extensionless loop in `.github/workflows/deploy-staging.yml` and `deploy-prod.yml` (`for page in about projects contact links privacy; do`)
+- [x] **DEVOPS-301** (DEVOPS, XS): Add `links privacy` to the extensionless loop in `.github/workflows/deploy-staging.yml` and `deploy-prod.yml` (`for page in about projects contact links privacy; do`)
   - AC: WS3-AC-09, WS3-AC-01 and 34 (live)
   - Depends On: — (parallel with QA)
 
-- [ ] **PM-301** (PM, XS): Send one owner decision card with the five open questions in spec section 12 (consent approach, GA property settings and custom dimensions, measurement id, Instagram/TikTok URLs, which hero B; recommend candidate 1). Log the spec defaults D1..D16 in `.project/decisions.md` as spec-default lines.
+- [x] **PM-301** (PM, XS): Send one owner decision card with the five open questions in spec section 12 (consent approach, GA property settings and custom dimensions, measurement id, Instagram/TikTok URLs, which hero B; recommend candidate 1). Log the spec defaults D1..D16 in `.project/decisions.md` as spec-default lines.
   - Depends On: — (parallel with QA; does not block DEV-301..304)
+  - Done, but not as one card: consent went out as WS-15, the GA property and measurement id as WS-16, and hero B was available on staging (no record that the owner looked at it); defaults logged in `.project/decisions.md` 2026-11-27. The Instagram and TikTok addresses and the GA reporting settings have no recorded answer and stay with DEV-305.
 
 - [x] **DEV-301** (FRONTEND-DEV, S): `/links` page and shared footer
   - New `public/links.html` (WS3-FR-01..05, Instagram/TikTok as the exact comment block); footer change on `index.html`, `about.html`, `projects.html`, `contact.html`, `links.html` (WS3-FR-06); `.link-list`/`.link-card` and footer-button styles in `public/shared.css`; `package.json` build list adds `links.html`, `privacy.html`, `site-config.js`, `analytics.js`; `public/sitemap.xml` adds `/links` and `/privacy` (lastmod = commit date)
@@ -243,7 +248,7 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
   - AC: WS3-AC-34, 35
   - Depends On: QA-305, DEV-301
 
-- [ ] **QA-306** (QA, M): Live validation on staging (Deploy Staging run on the merge commit)
+- [x] **QA-306** (QA, M): Live validation on staging (Deploy Staging run on the merge commit)
   - Full suite green against staging with the shipped config (WS3-AC-36); `/links` and `/privacy` 200 extensionless; zero Google requests on all six pages (WS3-AC-21); `/?hero=b` screenshot at 1280px and 375px in both themes for the owner's hero B review
   - AC: WS3-AC-01, 09, 21, 34, 36
   - Depends On: DEV-301, DEV-302, DEV-303, DEV-304, DEVOPS-301, staging deploy
@@ -251,3 +256,5 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [ ] **DEV-305** (FRONTEND-DEV, XS): Apply the owner's answers: measurement id into `public/site-config.js`; `consent` value (and the Appendix B "none" wording if `none`); Instagram/TikTok entries switched on if URLs are given; hero B copy if the owner picks another candidate
   - AC: WS3-AC-03 (updated for any enabled network), 12, 30 or 22, 34
   - Depends On: PM-301 answered, QA-306. Release of 0.3.0 does not wait for this task: 0.3.0 can ship with an empty id (nothing is sent).
+  - Done: measurement id set (PR 67), consent stays `banner` (WS-15), hero B is candidate 1 (no other pick recorded).
+  - Open: the Instagram and TikTok entries are still commented out in `public/links.html`; no addresses recorded. Also no record that the GA custom dimensions (`experiment`, `variant`, `location`, spec section 12) are registered, which the A/B readout needs, or that data retention, data sharing and Google signals are set as section 12 asks. `/privacy` tells visitors that event data is kept for 2 months, which depends on the retention setting.

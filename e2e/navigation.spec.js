@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
+const { expectShippedPrivacyChoices } = require('./support/site-harness');
 
 const ROOT = path.join(__dirname, '..');
 // 0.3.0 (WS3-FR-26): /links and /privacy join every page-list check.
@@ -172,26 +173,39 @@ test.describe('Q-25 site-wide hygiene', () => {
     expect(descs.size).toBe(PAGES.length);
   });
 
-  test('WS3-AC-08 sitemap lists /, /about, /projects, /contact with lastmod 2026-10-18, plus /links and /privacy', async ({ request }) => {
+  test('WS3-AC-08 sitemap lists the six pages, each with a valid lastmod no older than its last known content change', async ({ request }) => {
     const res = await request.get('/sitemap.xml');
     expect(res.status()).toBe(200);
     const xml = await res.text();
-    for (const loc of ['https://ericreilly.com/', 'https://ericreilly.com/about', 'https://ericreilly.com/projects', 'https://ericreilly.com/contact']) {
-      expect(xml).toContain(`<loc>${loc}</loc>`);
-    }
-    expect((xml.match(/<lastmod>2026-10-18<\/lastmod>/g) || []).length).toBe(4);
-    // WS3-FR-05, WS3-FR-24, D14: new entries carry their own lastmod (the implementing commit date).
     const entry = (loc) => xml.split('</url>').find((chunk) => chunk.includes(`<loc>${loc}</loc>`)) || '';
+    // lastmod is the date the page's own content last changed (site-wide footer or script edits do
+    // not count). These are the known dates as floors: a later content change only needs the
+    // sitemap edited, while a date that is missing, malformed, rolled back or in the future fails.
+    const notBefore = {
+      '/': '2026-11-27',
+      '/about': '2026-10-18',
+      '/projects': '2026-11-27',
+      '/contact': '2026-10-18',
+      '/links': '2026-11-27',
+      '/privacy': '2026-11-27',
+      '/services': '2026-12-23',
+    };
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10); // timezone slack
+    for (const [p, floor] of Object.entries(notBefore)) {
+      const [, lastmod] = entry(`https://ericreilly.com${p}`).match(/<lastmod>([^<]*)<\/lastmod>/) || [];
+      expect(lastmod, `${p} lastmod`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(new Date(`${lastmod}T00:00:00Z`).toISOString().slice(0, 10), `${p} lastmod is a real date`).toBe(lastmod);
+      expect(lastmod >= floor, `${p} lastmod ${lastmod} is not before ${floor}`).toBe(true);
+      expect(lastmod <= tomorrow, `${p} lastmod ${lastmod} is not in the future`).toBe(true);
+    }
     const links = entry('https://ericreilly.com/links');
     const privacy = entry('https://ericreilly.com/privacy');
     expect(links).toContain('<loc>https://ericreilly.com/links</loc>');
     expect(privacy).toContain('<loc>https://ericreilly.com/privacy</loc>');
     expect(links).toMatch(/<priority>0\.5<\/priority>/);
     expect(links).toMatch(/<changefreq>monthly<\/changefreq>/);
-    expect(links).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
     expect(privacy).toMatch(/<priority>0\.3<\/priority>/);
     expect(privacy).toMatch(/<changefreq>yearly<\/changefreq>/);
-    expect(privacy).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
     expect((xml.match(/<url>/g) || []).length).toBe(7);
   });
 
@@ -278,15 +292,15 @@ test.describe('Q-25 site-wide hygiene', () => {
 
 // ---------------------------------------------------------------------------
 // website 0.3.0 (spec/website-0.3.0.md): footer, build, hygiene, dependency
-// and size checks across the six main-site pages. Shipped config only (empty
-// measurement id); nothing here talks to Google.
+// and size checks across the six main-site pages. Shipped config only, and
+// consent is never accepted, so nothing here talks to Google.
 // ---------------------------------------------------------------------------
 test.describe('website 0.3.0 site-wide', () => {
   const LINKEDIN = 'https://www.linkedin.com/in/eric-reilly-sre/';
   const GITHUB = 'https://github.com/ericreilly999';
 
   for (const p of PAGES) {
-    test(`WS3-AC-06 footer on ${p}: linkedin, github, contact, links, privacy in order; links and privacy open 200 pages`, async ({ page }) => {
+    test(`WS3-AC-06 footer on ${p}: linkedin, github, contact, links, privacy in order; links and privacy open 200 pages`, async ({ page, baseURL }) => {
       const res = await page.goto(p);
       expect(res.status()).toBe(200);
       const row = page.locator('footer > div:nth-child(2)');
@@ -297,12 +311,12 @@ test.describe('website 0.3.0 site-wide', () => {
       if (p === '/links' || p === '/privacy') await expect(page.locator('footer a[href="/contact"]')).toHaveText('say hi');
       await expect(page.locator('footer a[href="/links"]')).toHaveText('links');
       await expect(page.locator('footer a[href="/privacy"]')).toHaveText('privacy');
-      // WS3-FR-06: the privacy choices button is present but hidden with the shipped config, and
-      // its separator hides with it, so no dangling "·" shows.
+      // WS3-FR-06, WS3-FR-17: with the shipped config the privacy choices button shows only on the
+      // Analytics hostnames. Its separator hides with it, so no dangling "·" shows.
       const choices = row.locator('button[data-privacy-choices]');
       await expect(choices).toHaveCount(1);
       await expect(choices).toHaveAttribute('type', 'button');
-      await expect(choices).toBeHidden();
+      await expectShippedPrivacyChoices(choices, baseURL);
       expect((await row.innerText()).trim()).not.toMatch(/·\s*$/);
       await page.locator('footer a[href="/links"]').click();
       await expect(page).toHaveURL(/\/links$/);
