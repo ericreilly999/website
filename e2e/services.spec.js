@@ -1,5 +1,5 @@
 // @ts-check
-// /services page (spec/services-page.md, SVC-AC-01..07). No first-party mocks:
+// /services page (spec/services-page.md, SVC-AC-01..08). No first-party mocks:
 // every test drives the served page.
 const fs = require('fs');
 const path = require('path');

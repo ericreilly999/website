@@ -80,7 +80,7 @@ Eric asked (~11:30 ET) whether the ops & maintenance backlog was running — it 
 - Run a test mail to both addresses and record the mail forwarder's apply (T-05, T-06).
 - The owner looks at staging. After a go-ahead: verifier sign-off, then the production release.
 - After that release, with the owner's go-ahead: the CloudFront change that makes unknown addresses return a real 404 (B-REL-02).
-- Small follow-ups in `backlog.md`: what is left of B-REL-01 and B-REL-02, B-UI-01 (canonical tags, footer wording) and B-CI-01 (Node 20 actions). B-QA-01 is done (PR 95).
+- Small follow-ups in `backlog.md`: what is left of B-REL-01 and B-REL-02, and B-CI-01 (Node 20 actions: merged in PR 101, closes after the next green Deploy Staging run). B-QA-01 is done (PR 95). B-UI-01 (canonical tags, footer wording) is done in code (PR 102), not deployed.
 - Owner items with no recorded result: GA4 enhanced measurement off, no Google request before Accept on the live site, and the Instagram and TikTok addresses for /links, and the Analytics property settings (DEV-305).
 - The prod SES mail identities for the contact form (WS-11) will probably need verifying again: the decision was reported as done, but no identities in the `website-prod` account are on record.
 - Non-blocking follow-up from CLD-13: `contact.html` hardcodes the same production API endpoint in every environment, forcing 3 live-E2E tests in the theme-toggle spec to mock a network abort rather than exercise a real staging endpoint (pre-existing constraint, not new risk — see `lessons-learned.md` 2026-09-20). Provision a staging-only contact endpoint, or formally document the deviation in `test-signoff.md`'s conventions.

@@ -3,7 +3,7 @@
 **Status:** Draft, ready for QA test-writing
 **Author:** Requirement Analyst
 **Date:** 2026-11-27
-**Revision:** 1.1 (2026-12-09, run website-2026-12-09-2000): WS3-AC-37 amended for owner decision WS-19 / queue Q-128 (the footer may name "White Glove Integrated Solutions LLC"). See the revision history at the end of this file.
+**Revision:** 1.3 (2026-12-23). Rev 1.1 (2026-12-09, run website-2026-12-09-2000): WS3-AC-37 amended for owner decision WS-19 / queue Q-128 (the footer may name "White Glove Integrated Solutions LLC"). See the revision history at the end of this file.
 **Run:** website-2026-11-27-1921
 **Backlog rows:** B-030-01 (/links), B-030-02 (hero A/B test), B-030-03 (Google Analytics)
 **Repo:** `ericreilly999/website`, live at https://ericreilly.com
@@ -319,7 +319,7 @@ Platform: Web (desktop and mobile browsers, one surface).
 
 The first footer `<div>` (the `©` line) also names the LLC as copyright holder since rev 1.1; that requirement lives in `spec/footer-llc.md` (LLC-AC-01..04).
 
-- **WS3-FR-06** The second footer `<div>` on `/`, `/about`, `/projects`, `/contact`, `/links`, `/privacy` shall read, in order: `linkedin`, `github`, the page's existing contact link (`say hi` or `contact`; `say hi` on the new pages), `links` (`href="/links"`), `privacy` (`href="/privacy"`), and the `privacy choices` button (hidden unless WS3-FR-17 applies), separated by the existing `&nbsp;·&nbsp;` pattern. The separator before the hidden button is inside the button's wrapper so no dangling `·` shows when it is hidden. The button is styled to look like the footer links (same font, color, hover) and has a visible focus ring.
+- **WS3-FR-06** The second footer `<div>` on `/`, `/about`, `/projects`, `/contact`, `/links`, `/privacy` shall read, in order: `linkedin`, `github`, the contact link (`say hi`, `href="/contact"`, on every page since rev 1.3), `links` (`href="/links"`), `privacy` (`href="/privacy"`), and the `privacy choices` button (hidden unless WS3-FR-17 applies), separated by the existing `&nbsp;·&nbsp;` pattern. The separator before the hidden button is inside the button's wrapper so no dangling `·` shows when it is hidden. The button is styled to look like the footer links (same font, color, hover) and has a visible focus ring.
 
 ### 7.3 Home hero A/B test (B-030-02)
 
@@ -501,3 +501,4 @@ Footer line above the standard footer: `Last updated <date of the implementing c
 | 1.0 | 2026-11-27 | First version (run website-2026-11-27-1921); shipped as v0.3.0 on 2026-12-04. | Q-118 |
 | 1.1 | 2026-12-09 | WS3-AC-37 amended: `white glove` may appear only as the exact name `White Glove Integrated Solutions LLC`, once, inside the single `<footer>`; it stays banned everywhere else. Section 7.2 points to the new `spec/footer-llc.md` (LLC-AC-01..04). Tasks T-07, T-08; PR 75. | Owner decision WS-19 (option A), queue Q-128; `.project/decisions.md` entry of 2026-12-09 |
 | 1.2 | 2026-12-23 | WS3-FR-15: with `consent: 'none'`, a stored Decline is respected. Appendix B section 5: fonts are self-hosted. | `.project/backlog.md` B-REL-02 (c), (d) |
+| 1.3 | 2026-12-23 | WS3-FR-06: the footer contact link reads `say hi` on every page (`/projects` and `/contact` said `contact`). The footer is the same on every main-site page, `/services`, the case studies and the 404 page included. | `.project/backlog.md` B-UI-01 |
