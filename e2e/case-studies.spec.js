@@ -84,6 +84,17 @@ for (const { slug, project } of STUDIES) {
       for (const r of repos) expect(r).toBe('https://github.com/ericreilly999/website');
     });
 
+    test('CS-AC-10 fonts come from this site, not from Google', async ({ page, baseURL }) => {
+      const fonts = [];
+      page.on('request', (r) => {
+        if (r.resourceType() === 'font' || /fonts\.(googleapis|gstatic)\.com/.test(r.url())) fonts.push(r.url());
+      });
+      await page.goto(url);
+      await settle(page);
+      expect(fonts.length).toBeGreaterThan(0);
+      for (const f of fonts) expect(new URL(f).origin, f).toBe(new URL(String(baseURL)).origin);
+    });
+
     for (const width of [375, 390, 1280]) {
       test(`CS-AC-06 no sideways overflow at ${width}px and the theme toggle works`, async ({ page }) => {
         await page.setViewportSize({ width, height: 812 });

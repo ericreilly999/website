@@ -139,6 +139,11 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Values that Terraform code and scripts hold are unchanged, and git history is not rewritten.
 - Follow-up, same day: the owner also approved removing the odds-analysis and drinkup-staging account ids from the records, docs and Terraform comments. Comment and text changes only; no Terraform value changed.
 
+## 2026-12-23 — B-REL-02: 404 page, Search Console file, stored Decline, self-hosted fonts
+- [auto] The shared `static_site` module now returns 404 with `/404.html` for every site that uses it, with no per-site switch, so both sites carry a `404.html`. Nothing was applied. The staging E2E check of the status is off until `EXPECT_REAL_404=1` is set, because it would otherwise fail every staging run before the CloudFront change is live.
+- [auto] Fonts are the same files Google Fonts served (latin subset), stored in each site's `fonts/` folder with their OFL licenses. The deploy workflows give them a one-year cache, unlike the pages, so a changed font needs a new file name.
+- [auto] The privacy notice's font section and date changed with it, because the old text would have been wrong.
+
 ## 2026-12-23 — Test fixes: B-REL-01 (a), (d), (e) and hostname-aware privacy choices checks
 - The owner asked for small backlog fixes to start in parallel. This entry covers the test-fixes PR; B-REL-01 (c) and (f) stay open.
 - [auto] Privacy choices checks (WS3-AC-06, WS3-AC-34) expect the button visible on `ericreilly.com` and `www.ericreilly.com` and hidden on any other host, per WS3-FR-17. This closes the QA follow-up from the v0.3.1 production validation. The site did not change.

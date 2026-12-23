@@ -35,5 +35,6 @@ Out of scope: a new nav item, changes to the home page tiles, screenshots, custo
 - **CS-AC-07** Given each page in the dark and light themes at phone and desktop size, Then axe reports no WCAG A or AA violation.
 - **CS-AC-08** Given the build script, both deploy workflows and the sitemap, Then all three pages are in each.
 - **CS-AC-09** Given JavaScript is off, Then every section of each page is still visible with its text.
+- **CS-AC-10** Given each page, Then its fonts load from the site itself and nothing is requested from Google Fonts.
 
 Tests: `e2e/case-studies.spec.js`, plus the sitemap count in `e2e/navigation.spec.js`.

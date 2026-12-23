@@ -256,7 +256,7 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 
 ## Case studies (spec: `spec/case-studies.md`)
 
-- [x] **CS-QA-01** (QA, S): `e2e/case-studies.spec.js` and the sitemap count, written before the pages. AC: CS-AC-01 to 09
-- [x] **CS-DEV-01** (FRONTEND-DEV, M): three pages, links from `/projects`, build list, deploy loops, sitemap. AC: CS-AC-01 to 09. Depends On: CS-QA-01
+- [x] **CS-QA-01** (QA, S): `e2e/case-studies.spec.js` and the sitemap count, written before the pages. AC: CS-AC-01 to 10
+- [x] **CS-DEV-01** (FRONTEND-DEV, M): three pages, links from `/projects`, build list, deploy loops, sitemap. AC: CS-AC-01 to 10. Depends On: CS-QA-01
 - [ ] **CS-QA-02** (QA, S): Deploy Staging run green on the merge commit and verifier sign-off. Depends On: merge
 - [ ] **CS-PM-01** (PM, XS): owner looks at staging and says whether it goes to production. Depends On: CS-QA-02
