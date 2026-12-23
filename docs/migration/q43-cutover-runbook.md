@@ -70,7 +70,16 @@ www (non-apex) could use the wildcard method, but it shares a certificate and di
 
 1. Watch CloudWatch and the Playwright smoke for the agreed soak (staging 24 hours, prod 3 days) with the old stack untouched.
 2. Disable (do not delete) the old distributions and keep the old buckets.
-3. After the rollback window, destroy the old stack with owner approval (Tier 3, B-Q43-06).
+3. After the rollback window, destroy the old stack with owner approval (Tier 3, B-Q43-06). Read the warning below first.
+
+**WARNING: never apply a full destroy of a website root (`terraform plan -destroy`, `terraform destroy`) while it manages the GitHub sign-in (OIDC) provider.**
+
+- An AWS account can hold only one provider for GitHub Actions, and every project that deploys to that account from GitHub Actions signs in through it. Deleting it breaks sign-in for all of them, not just the website.
+- `terraform/legacy` manages that provider for the management account (`module.github_deploy.aws_iam_openid_connect_provider.github_actions[0]`). `terraform/envs/staging` and `terraform/envs/prod` each declare one for their own account (`module.site_deploy...`).
+- `prevent_destroy` covers the site buckets, the distributions and the DNS zone, but not the provider. Today those guards should make a full destroy plan fail. Once they are lifted for a teardown, nothing in this repository stops the provider from going with the rest. Removing the `github_deploy` module, or setting `create_oidc_provider = false` on a root that already manages the provider, plans the same deletion.
+- Do not apply any plan that lists `aws_iam_openid_connect_provider` as destroyed or replaced.
+- Before a teardown or an account move, agree with Platform who owns the provider, and take it out of the website state without deleting it. Platform reported on 2026-12-23 that its PR 1057 adds a check that refuses such a plan and that the README there describes the safe way. Check that it has merged and follow it.
+- That other projects share the provider is Platform's report. It cannot be confirmed from this repository.
 
 ## 3. DNS: move the zone to the platform account
 

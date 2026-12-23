@@ -250,7 +250,7 @@
 
 - **ID**: B-CI-01
 - **Type**: Tech debt
-- **Status**: Backlog
+- **Status**: In review (2026-12-23: all six pinned actions moved to releases that run on Node 24). The deploy and Terraform workflows have not run with the new pins yet: close this after the next Deploy Staging run is green without Node 20 warnings
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: warnings in Deploy Staging run 51251119340
