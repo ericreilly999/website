@@ -40,6 +40,10 @@ for (const { slug, project } of STUDIES) {
       const status = (await row.locator('.status').innerText()).trim();
       await page.goto(url);
       await expect(page.locator('[data-case-status]')).toHaveText(status);
+      for (const other of STUDIES.filter((s) => s.slug !== slug)) {
+        await page.goto(`/${other.slug}`);
+        await expect(page.locator(`a.tile[href="${url}"] .tile-status`), `tile on /${other.slug}`).toHaveText(status);
+      }
     });
 
     test('CS-AC-03 the /projects row links here', async ({ page }) => {
@@ -125,6 +129,15 @@ for (const { slug, project } of STUDIES) {
       await expect(page.locator('h1')).toBeVisible();
       await expect(page.locator('[data-case-status]')).toBeVisible();
       await expect(page.locator('.cta-btn')).toBeVisible();
+      await expect(page.locator('section')).toHaveCount(6);
+      for (const sel of ['.lede', '.prose p', '.steps li', '.grid-2 .cell', '.highlights li', 'a.tile']) {
+        const items = await page.locator(sel).all();
+        expect(items.length, sel).toBeGreaterThan(0);
+        for (const item of items) {
+          await expect(item, sel).toBeVisible();
+          expect((await item.innerText()).trim().length, sel).toBeGreaterThan(10);
+        }
+      }
     });
   });
 }
