@@ -3,7 +3,7 @@
 **Status:** Draft, ready for QA test-writing
 **Author:** Requirement Analyst
 **Date:** 2026-11-27
-**Revision:** 1.1 (2026-12-09, run website-2026-12-09-2000): WS3-AC-37 amended for owner decision WS-19 / queue Q-128 (the footer may name "White Glove Integrated Solutions LLC"). See the revision history at the end of this file.
+**Revision:** 1.3 (2026-12-23). Rev 1.1 (2026-12-09, run website-2026-12-09-2000): WS3-AC-37 amended for owner decision WS-19 / queue Q-128 (the footer may name "White Glove Integrated Solutions LLC"). See the revision history at the end of this file.
 **Run:** website-2026-11-27-1921
 **Backlog rows:** B-030-01 (/links), B-030-02 (hero A/B test), B-030-03 (Google Analytics)
 **Repo:** `ericreilly999/website`, live at https://ericreilly.com
