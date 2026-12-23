@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Loopworks case study · Eric Reilly</title>
+<meta name="description" content="Loopworks case study: how my internal console and AI agent tooling are becoming a product that takes a software request from idea to merged change." />
+<script>
+(function () {
+  try {
+    if (localStorage.getItem('theme') === 'light') {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
+  } catch (e) {}
+})();
+</script>
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="canonical" href="https://ericreilly.com/case-study-loopworks" />
+<link rel="stylesheet" href="shared.css" />
+<script src="site-config.js" defer></script>
+<script src="analytics.js" defer></script>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="wrap">
+
+  <nav class="top">
+    <a class="brand" href="/">
+      <span class="dot" aria-hidden="true"></span>
+      <span><b>eric reilly</b><span class="path">&nbsp;·&nbsp;tampa, fl</span></span>
+    </a>
+    <div class="nav-links">
+      <a href="/services">services</a>
+      <a href="/about">about</a>
+      <a href="/projects" class="active">projects</a>
+      <a href="/contact">contact</a>
+      <a href="https://www.linkedin.com/in/eric-reilly-sre/" target="_blank" rel="noopener noreferrer">linkedin ↗</a>
+      <a href="https://github.com/ericreilly999" target="_blank" rel="noopener noreferrer">github ↗</a>
+      <button type="button" class="theme-toggle" aria-label="Toggle color theme" aria-pressed="false">
+        <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="4"></line><line x1="12" y1="20" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="4" y2="12"></line><line x1="20" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"></line><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"></line></svg>
+        <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+      </button>
+    </div>
+  </nav>
+
+  <header class="hero reveal">
+    <p class="kicker">~/projects · case study</p>
+    <h1 class="headline">
+      Loopworks <span class="token">case study</span>
+    </h1>
+    <p class="sub">
+      A product I am building to take a software request from first idea to merged change, with AI agents doing much of the work and people approving at set points.
+    </p>
+  </header>
+
+  <section class="reveal">
+    <h2 class="section-label">the problem <span class="num">01 / 06</span></h2>
+    <div class="split">
+      <div>
+        <p class="lede">Agents can do the work. Who can see where it is?</p>
+        <div class="prose">
+          <p>Software work is spread over trackers, document tools, build pipelines, cloud consoles, and on-call tools. AI agents now do a lot of that work, but few tools show the path an agent follows: the stages, what each one has to produce, and where a person has to say yes.</p>
+          <p>Loopworks calls that path a loop. A loop is a series of stages, and the approval points between them are called gates. The aim is one page that shows where a request is, who or what it is waiting for, and what has been produced so far.</p>
+        </div>
+      </div>
+      <aside class="side" aria-label="Project facts">
+        <dl>
+          <div><dt>Status</dt><dd data-case-status>In early development, not released yet</dd></div>
+          <div><dt>Started</dt><dd>December 2026</dd></div>
+          <div><dt>Kind of work</dt><dd>Product, from internal tool to something others can adopt</dd></div>
+          <div><dt>Grew out of</dt><dd><a href="/case-study-fleet">My fleet tooling</a></dd></div>
+          <div><dt>Built with</dt><dd>TypeScript, React, serverless AWS, Terraform, and models through Amazon Bedrock</dd></div>
+        </dl>
+      </aside>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <h2 class="section-label">where it came from <span class="num">02 / 06</span></h2>
+    <p class="lede">Two internal tools, one product.</p>
+    <div class="prose">
+      <p>Loopworks comes from two things I built for myself. I use both every day to run my own projects, and the <a href="/case-study-fleet">fleet tooling case study</a> says more about them.</p>
+    </div>
+    <div class="grid-2">
+      <div class="cell">
+        <h3>The fleet console</h3>
+        <p>A private page I made to track work. It is where agents bring me decisions, and it grew to show the status of every project and anything waiting on me. It gave me visibility.</p>
+      </div>
+      <div class="cell">
+        <h3>The fleet tooling</h3>
+        <p>A shared setup for Claude: agents that each take one role, skills for work that repeats, standards to follow, and hooks that check the rules automatically. It gave the agents a way of working.</p>
+      </div>
+      <div class="cell">
+        <h3>What Loopworks brings together</h3>
+        <p>The visibility of the console and the way of working from the tooling, in one place. Its first loop is modeled on the path my own projects follow: specification, build, tests, human approval, merge.</p>
+      </div>
+      <div class="cell">
+        <h3>What changes for a product</h3>
+        <p>My setup is shaped around how I work. Loopworks is meant to be customizable, so other people can adopt it into the workflow they already have.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <h2 class="section-label">the intended path <span class="num">03 / 06</span></h2>
+    <ol class="steps">
+      <li><b>Ask.</b> A request starts from a form or a chat, or from another tool through the API or MCP.</li>
+      <li><b>Agree.</b> It becomes a written specification with acceptance criteria that can be tested. A person approves it, or rejects it with a reason.</li>
+      <li><b>Build.</b> Agents do the work and open a pull request, and the checks run against it.</li>
+      <li><b>Approve and merge.</b> A person approves one exact version of the code, and that version is merged.</li>
+    </ol>
+  </section>
+
+  <section class="reveal">
+    <h2 class="section-label">built, not yet in use <span class="num">04 / 06</span></h2>
+    <p class="lede">The first pieces exist. No request has gone all the way through yet.</p>
+    <div class="prose">
+      <p>These parts are written, but none of them is in use, and some are waiting on other parts. The build step is still a placeholder that writes no code.</p>
+    </div>
+    <div class="grid-2">
+      <div class="cell">
+        <h3>A page for each request</h3>
+        <p>Shows the stage a request has reached, the approval it needs, and who has it now.</p>
+      </div>
+      <div class="cell">
+        <h3>Specifications with a history</h3>
+        <p>A chat drafts the specification. You can edit it, every version is kept, and an approval belongs to the exact version that was read.</p>
+      </div>
+      <div class="cell">
+        <h3>An inbox for approvers</h3>
+        <p>A list of requests, an inbox for what is waiting on you, and a daily reminder.</p>
+      </div>
+      <div class="cell">
+        <h3>A record of what happened</h3>
+        <p>Actions and decisions are recorded, whether a person or an agent made them.</p>
+      </div>
+      <div class="cell">
+        <h3>Spending you can see</h3>
+        <p>Model use and cost are metered. Work is designed to stop at a cap you set, and to continue when you raise it.</p>
+      </div>
+      <div class="cell">
+        <h3>Pull requests in view</h3>
+        <p>A linked repository, with the pull request and its checks on the same page as the request. This part cannot run yet, because the piece it depends on is not finished.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <h2 class="section-label">fitting it to your team <span class="num">05 / 06</span></h2>
+    <ul class="highlights">
+      <li><b>Your tools stay.</b> Everything a person can do on the website should also be possible through the API and MCP, so a team can work from the tools it already uses.</li>
+      <li><b>Your people decide.</b> You choose who can view, build, approve, and administer. The rule I am building to is that a gate is never approved automatically.</li>
+      <li><b>Your AI account.</b> Each customer is meant to connect their own AI model account.</li>
+    </ul>
+    <h3 class="achievements-label">planned, not built yet</h3>
+    <ul class="achievements" data-planned>
+      <li>Loops a team can change to match how it works.</li>
+      <li>Different loops for features, bugs, and hotfixes.</li>
+      <li>A different AI model for each stage.</li>
+      <li>Approvals from Slack, Teams, or email.</li>
+    </ul>
+  </section>
+
+  <section class="reveal">
+    <h2 class="section-label">where it stands <span class="num">06 / 06</span></h2>
+    <ul class="highlights">
+      <li>It is in early development. There is no public release, no sign-up, and nobody outside is using it.</li>
+      <li>The next milestone is the first complete run of a request, from idea to merged change.</li>
+      <li>My own projects are meant to be its first user.</li>
+      <li>The code is private.</li>
+    </ul>
+  </section>
+
+  <section class="reveal">
+    <h2 class="section-label">keep reading</h2>
+    <div class="grid-2 tiles">
+      <a class="cell tile" href="/case-study-gencast">
+        <span class="tile-title">GenCast</span>
+        <span class="tile-status">In production, waitlist open</span>
+        <span class="tile-desc">From my own podcast pipeline to something anyone can use.</span>
+      </a>
+      <a class="cell tile" href="/case-study-fleet">
+        <span class="tile-title">Fleet tooling</span>
+        <span class="tile-status">Internal tooling, in daily use</span>
+        <span class="tile-desc">Running several projects with AI agents, and staying in charge.</span>
+      </a>
+      <a class="cell tile" href="/case-study-drinkup">
+        <span class="tile-title">DrinkUp</span>
+        <span class="tile-status">Paused, built through final hardening</span>
+        <span class="tile-desc">Order, pay, and pick up a drink at a bar with a code.</span>
+      </a>
+      <a class="cell tile" href="/projects">
+        <span class="tile-title">All projects</span>
+        <span class="tile-status">The full list</span>
+        <span class="tile-desc">Everything I am building, with the current state of each one.</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="reveal cta">
+    <div class="cta-inner">
+      <h2 class="cta-title">
+        got a <span class="token">project?</span>
+      </h2>
+      <p class="cta-sub">
+        Tell me what you need and I will come back with a fixed quote.
+      </p>
+      <a class="cta-btn" href="/contact">
+        work with me <span aria-hidden="true">→</span>
+      </a>
+    </div>
+  </section>
+
+  <footer>
+    <div>© <span id="year"></span> White Glove Integrated Solutions LLC <span class="accent">·</span> eric reilly <span class="accent">·</span> made in tampa, fl</div>
+    <div>
+      <a href="https://www.linkedin.com/in/eric-reilly-sre/" target="_blank" rel="noopener noreferrer">linkedin</a>&nbsp;&nbsp;·&nbsp;
+      <a href="https://github.com/ericreilly999" target="_blank" rel="noopener noreferrer">github</a>&nbsp;&nbsp;·&nbsp;
+      <a href="/contact">say hi</a>&nbsp;&nbsp;·&nbsp;
+      <a href="/links">links</a>&nbsp;&nbsp;·&nbsp;
+      <a href="/privacy">privacy</a><span class="footer-choices" hidden>&nbsp;&nbsp;·&nbsp; <button type="button" class="footer-link" data-privacy-choices hidden>privacy choices</button></span>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+  document.getElementById('year').textContent = new Date().getFullYear();
+  document.querySelectorAll('section, header.hero').forEach(el => el.classList.add('reveal'));
+
+  var themeToggle = document.querySelector('.theme-toggle');
+  if (themeToggle) {
+    var syncThemeToggleState = function () {
+      var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      themeToggle.setAttribute('aria-pressed', String(isLight));
+    };
+    syncThemeToggleState();
+    themeToggle.addEventListener('click', function () {
+      var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      if (isLight) {
+        document.documentElement.removeAttribute('data-theme');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+      try { localStorage.setItem('theme', isLight ? 'dark' : 'light'); } catch (e) {}
+      syncThemeToggleState();
+    });
+  }
+</script>
+</body>
+</html>

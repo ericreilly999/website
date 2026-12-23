@@ -12,10 +12,11 @@ const STUDIES = [
   { slug: 'case-study-gencast', project: 'GenCast' },
   { slug: 'case-study-drinkup', project: 'DrinkUp' },
   { slug: 'case-study-fleet', project: 'Fleet tooling' },
+  { slug: 'case-study-loopworks', project: 'Loopworks', sections: 8 },
 ];
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
 
-for (const { slug, project } of STUDIES) {
+for (const { slug, project, sections = 6 } of STUDIES) {
   const url = `/${slug}`;
 
   test.describe(`Case study: ${project}`, () => {
@@ -59,7 +60,7 @@ for (const { slug, project } of STUDIES) {
       await page.goto(url);
       const main = page.locator('section');
       for (const other of STUDIES.filter((s) => s.slug !== slug)) {
-        await expect(main.locator(`a[href="/${other.slug}"]`)).toHaveCount(1);
+        await expect(main.locator(`a.tile[href="/${other.slug}"]`)).toHaveCount(1);
       }
       await expect(main.locator('a[href="/projects"]')).toHaveCount(1);
       await expect(main.locator('a.cta-btn[href="/contact"]')).toHaveCount(1);
@@ -140,7 +141,7 @@ for (const { slug, project } of STUDIES) {
       await expect(page.locator('h1')).toBeVisible();
       await expect(page.locator('[data-case-status]')).toBeVisible();
       await expect(page.locator('.cta-btn')).toBeVisible();
-      await expect(page.locator('section')).toHaveCount(6);
+      await expect(page.locator('section')).toHaveCount(sections);
       for (const sel of ['.lede', '.prose p', '.steps li', '.grid-2 .cell', '.highlights li', 'a.tile']) {
         const items = await page.locator(sel).all();
         expect(items.length, sel).toBeGreaterThan(0);
@@ -163,10 +164,30 @@ test('CS-AC-01 titles and descriptions are unique across the case studies and /p
   expect(seen.size).toBe((STUDIES.length + 1) * 2);
 });
 
-test('CS-AC-03 only the three case study projects link to one', async ({ page }) => {
+test('CS-AC-03 only the four case study projects link to one', async ({ page }) => {
   await page.goto('/projects');
   const hrefs = await page.locator('.row a[href^="/case-study"]').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
   expect(hrefs.sort()).toEqual(STUDIES.map((s) => `/${s.slug}`).sort());
+});
+
+test('CS-AC-11 Loopworks is shown as unreleased, with its origins, and makes no customer or result claims', async ({ page }) => {
+  for (const url of ['/projects', '/case-study-loopworks']) {
+    await page.goto(url);
+    const scope = url === '/projects'
+      ? page.locator('.row', { has: page.locator('.title', { hasText: 'Loopworks' }) })
+      : page.locator('.wrap');
+    await expect(scope).toContainText('In early development, not released yet');
+    await expect(scope).toContainText(/fleet console/i);
+    await expect(scope).toContainText(/fleet tooling/i);
+    await expect(scope).toContainText(/customizable/i);
+    await expect(scope).toContainText(/no sign-up/i);
+    await expect(scope).not.toContainText(/[™®]|generally available|our customers|join the waitlist|cannot be bypassed/i);
+  }
+  await expect(page.locator('.section-label', { hasText: 'built, not yet in use' })).toBeVisible();
+  await expect(page.locator('section a[target="_blank"]')).toHaveCount(0);
+  // The owner approved naming these four planned features, without dates, and no others.
+  await expect(page.locator('.achievements-label')).toHaveText(/planned, not built yet/i);
+  await expect(page.locator('[data-planned] li')).toHaveText([/loops a team can change/i, /features, bugs, and hotfixes/i, /AI model for each stage/i, /Slack, Teams, or email/i]);
 });
 
 test('CS-AC-08 build script, deploy workflows and sitemap include every case study', async ({ request }) => {

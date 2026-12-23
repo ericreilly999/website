@@ -169,3 +169,10 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 ## 2026-12-23 — B-CI-01: pinned GitHub actions moved to Node 24 releases
 - [auto] Each action goes to its latest major release, still pinned by commit with the major version in the comment: checkout v7, setup-node v7, upload-artifact v7, download-artifact v8, configure-aws-credentials v6, setup-terraform v4. The backlog row did not name download-artifact and setup-terraform; they targeted Node 20 too.
 - [auto] The Node version the site builds and tests with stays at 20 (`NODE_VERSION`). That is a separate choice from the version the actions run on.
+
+## 2026-12-23 — Loopworks on /projects, with its own case study (owner request)
+- [approval] Owner: "let's also add loopworks to the projects, and note that it grew out of a combination of an internal fleet-console artifact that i was using to track work, and my fleet-tooling setup". The owner also confirmed that the name can go on the public site now, described as in early development. Staging only; production waits for the owner's go.
+- [auto] It is P02, after GenCast, because it is the newest active product. The other rows move down one. No home page tile.
+- [auto] The page labels the built parts "built, not yet in use".
+- [approval] Owner, 2026-12-23: the page names a short list of four planned features, without dates: loops a team can change, different loops for features, bugs and hotfixes, a different AI model per stage, and approvals from Slack, Teams or email. No other planned feature is named.
+- [auto] With four case studies the "keep reading" tiles are a two by two grid.

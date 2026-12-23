@@ -37,18 +37,18 @@ test.describe('Projects page', () => {
     await expect(page.locator('.nav-links a.active')).toContainText('projects');
   });
 
-  test('renders 8 project rows', async ({ page }) => {
-    await expect(page.locator('.rows .row')).toHaveCount(8);
+  test('renders 9 project rows', async ({ page }) => {
+    await expect(page.locator('.rows .row')).toHaveCount(9);
   });
 
-  test('hero sub line says eight projects and two public repos', async ({ page }) => {
+  test('hero sub line says nine projects and two public repos', async ({ page }) => {
     const sub = page.locator('header.hero .sub');
-    await expect(sub).toContainText(/eight projects/i);
+    await expect(sub).toContainText(/nine projects/i);
     await expect(sub).toContainText(/two of them with public repos/i);
   });
 
-  test('shows all eight titles in order, numbered P01 to P08', async ({ page }) => {
-    const titles = ['GenCast', 'Football Odds Analysis Engine', 'Stock Analysis Engine', 'Fleet tooling', 'Prompted: Tech Talks', 'Personal Website', 'DrinkUp', 'Pokemon Tuxedo'];
+  test('shows all nine titles in order, numbered P01 to P09', async ({ page }) => {
+    const titles = ['GenCast', 'Loopworks', 'Football Odds Analysis Engine', 'Stock Analysis Engine', 'Fleet tooling', 'Prompted: Tech Talks', 'Personal Website', 'DrinkUp', 'Pokemon Tuxedo'];
     const rows = page.locator('.rows .row');
     for (let i = 0; i < titles.length; i++) {
       await expect(rows.nth(i).locator('.title')).toHaveText(titles[i]);
@@ -57,7 +57,7 @@ test.describe('Projects page', () => {
   });
 
   test('each project row has a "Why I built this" section with text', async ({ page }) => {
-    await expect(page.locator('.why')).toHaveCount(8);
+    await expect(page.locator('.why')).toHaveCount(9);
     for (const why of await page.locator('.why p').all()) {
       expect((await why.innerText()).trim().length).toBeGreaterThan(40);
     }
@@ -79,7 +79,7 @@ test.describe('Projects page', () => {
   });
 
   test('private-repo rows have no github.com link', async ({ page }) => {
-    for (const title of ['GenCast', 'Fleet tooling', 'DrinkUp', 'Prompted: Tech Talks', 'Stock Analysis Engine', 'Football Odds Analysis Engine']) {
+    for (const title of ['GenCast', 'Loopworks', 'Fleet tooling', 'DrinkUp', 'Prompted: Tech Talks', 'Stock Analysis Engine', 'Football Odds Analysis Engine']) {
       await expect(rowFor(page, title).locator('a[href*="github.com"]')).toHaveCount(0);
     }
   });
