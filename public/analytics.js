@@ -112,7 +112,8 @@
 
   w.siteAnalytics = { track: track };
 
-  if (cfg.consent === 'none') { activate(); return; }
+  // Mode "none" asks nobody, but a Decline stored earlier still counts.
+  if (cfg.consent === 'none') { if (read() !== 'denied') activate(); return; }
 
   // Banner mode: show the privacy choices controls (and the wrapper that holds their separator).
   Array.prototype.forEach.call(d.querySelectorAll('[data-privacy-choices]'), function (b) {
