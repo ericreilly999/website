@@ -630,6 +630,13 @@ const normEnv = (e) => JSON.stringify(Object.entries(isObj(e) ? e : {}).map(([k,
 // whole and every other job is v1.22.0's (each still `runs-on: ubuntu-24.04`, compared whole), so `jobsFromTag` lists nothing new for it
 // and a release-path job moved to the variable or any other runner still fails. CI-01 and CI-04 judge the plan job as at v1.22.0.
 // Its `release_gate.py` (f0e2af81), `migrate.py` (da55fdab) and `verify_release.py` are v1.22.0's: neither hash list changes.
+// v1.27.0 (platform T-4772; tag object 2b9e60a9 -> commit be948812, cut 2026-12-23) is the
+// `v1270` variant: `terraform-pipeline.v1.27.0.yml` (blob 1e20d75b, sha256 227bd3b8), byte for byte; v1.26.1's text with the management
+// dispatch's `mode` (plan or apply), its card input renamed `release_card`, the environment read, the management module fetch, the read-only
+// lock file on that path, the counts of a management plan, and `mgmt` roots left to their release in the pull-request `plan` job. The caller,
+// suite, release-tag, image-build and scheduler are v1.26.1's; `terraform-release-mgmt.v1.27.0.yml` (blob a1cbbd61) joins
+// MGMT_CALLER_TEMPLATES. Its `migrate.py` (77429470) is on MIGRATE_REFUSAL_SHA256 and its `release_gate.py` (aba1cd24) on
+// WINDOW_PREREQ_9_10_GATE_SHA256.
 // v1.26.0 (platform T-4675, FL-52, FA-FR-207..215, PR 935; tag object 87200716 -> commit 386f1f9f, cut 2026-12-18) and v1.26.1 (platform
 // T-4780, FA-FR-228, PR 943; tag object 9215a40f -> commit 90f4b2dc, cut 2026-12-18) are the one `v1260` variant: both tags' `terraform-pipeline.yml`
 // is `terraform-pipeline.v1.26.0.yml` (blob 683f29ea, sha256 43ec56f9), byte for byte; v1.25.0's text with the `settings` job no longer skipped
@@ -709,13 +716,13 @@ const normEnv = (e) => JSON.stringify(Object.entries(isObj(e) ? e : {}).map(([k,
 // `dev-integration-suite.yml` is byte-identical at v1.1.2 to v1.2.2, so `v122` and `v112` share the one `.v1.2.2` suite text.
 // A workflow must equal ONE variant throughout; they are never mixed. The pipeline and the suite are separate files, each
 // checked on its own, so a repo may hold a v1.3.0 pipeline with a v1.2.3 suite while it moves.
-const TEMPLATE_VARIANTS = { current: 'terraform-pipeline.yml', v1260: 'terraform-pipeline.v1.26.0.yml', v1250: 'terraform-pipeline.v1.23.0.yml', v1240: 'terraform-pipeline.v1.23.0.yml', v1230: 'terraform-pipeline.v1.23.0.yml', v1220: 'terraform-pipeline.v1.22.0.yml', v1210: 'terraform-pipeline.v1.21.1.yml', v1180: 'terraform-pipeline.v1.18.0.yml', v1170: 'terraform-pipeline.v1.17.0.yml', v1160: 'terraform-pipeline.v1.16.0.yml', v1150: 'terraform-pipeline.v1.15.0.yml', v1140: 'terraform-pipeline.v1.14.0.yml', v1130: 'terraform-pipeline.v1.13.0.yml', v1120: 'terraform-pipeline.v1.12.0.yml', v1110: 'terraform-pipeline.v1.11.0.yml', v1100: 'terraform-pipeline.v1.10.0.yml', v170: 'terraform-pipeline.v1.7.0.yml', v161: 'terraform-pipeline.v1.6.1.yml', v123: 'terraform-pipeline.v1.2.3.yml', v122: 'terraform-pipeline.v1.2.2.yml', v112: 'terraform-pipeline.v1.1.2.yml' };
-const SUITE_VARIANTS = { current: 'dev-integration-suite.yml', v1260: 'dev-integration-suite.v1.24.0.yml', v1250: 'dev-integration-suite.v1.24.0.yml', v1240: 'dev-integration-suite.v1.24.0.yml', v1230: 'dev-integration-suite.v1.11.0.yml', v1220: 'dev-integration-suite.v1.11.0.yml', v1210: 'dev-integration-suite.v1.11.0.yml', v1180: 'dev-integration-suite.v1.11.0.yml', v1170: 'dev-integration-suite.v1.11.0.yml', v1160: 'dev-integration-suite.v1.11.0.yml', v1150: 'dev-integration-suite.v1.11.0.yml', v1140: 'dev-integration-suite.v1.11.0.yml', v1130: 'dev-integration-suite.v1.11.0.yml', v1120: 'dev-integration-suite.v1.11.0.yml', v1110: 'dev-integration-suite.v1.11.0.yml', v1100: 'dev-integration-suite.yml', v170: 'dev-integration-suite.yml', v161: 'dev-integration-suite.yml', v123: 'dev-integration-suite.v1.2.3.yml', v122: 'dev-integration-suite.v1.2.2.yml', v112: 'dev-integration-suite.v1.2.2.yml' };
+const TEMPLATE_VARIANTS = { current: 'terraform-pipeline.yml', v1270: 'terraform-pipeline.v1.27.0.yml', v1260: 'terraform-pipeline.v1.26.0.yml', v1250: 'terraform-pipeline.v1.23.0.yml', v1240: 'terraform-pipeline.v1.23.0.yml', v1230: 'terraform-pipeline.v1.23.0.yml', v1220: 'terraform-pipeline.v1.22.0.yml', v1210: 'terraform-pipeline.v1.21.1.yml', v1180: 'terraform-pipeline.v1.18.0.yml', v1170: 'terraform-pipeline.v1.17.0.yml', v1160: 'terraform-pipeline.v1.16.0.yml', v1150: 'terraform-pipeline.v1.15.0.yml', v1140: 'terraform-pipeline.v1.14.0.yml', v1130: 'terraform-pipeline.v1.13.0.yml', v1120: 'terraform-pipeline.v1.12.0.yml', v1110: 'terraform-pipeline.v1.11.0.yml', v1100: 'terraform-pipeline.v1.10.0.yml', v170: 'terraform-pipeline.v1.7.0.yml', v161: 'terraform-pipeline.v1.6.1.yml', v123: 'terraform-pipeline.v1.2.3.yml', v122: 'terraform-pipeline.v1.2.2.yml', v112: 'terraform-pipeline.v1.1.2.yml' };
+const SUITE_VARIANTS = { current: 'dev-integration-suite.yml', v1270: 'dev-integration-suite.v1.24.0.yml', v1260: 'dev-integration-suite.v1.24.0.yml', v1250: 'dev-integration-suite.v1.24.0.yml', v1240: 'dev-integration-suite.v1.24.0.yml', v1230: 'dev-integration-suite.v1.11.0.yml', v1220: 'dev-integration-suite.v1.11.0.yml', v1210: 'dev-integration-suite.v1.11.0.yml', v1180: 'dev-integration-suite.v1.11.0.yml', v1170: 'dev-integration-suite.v1.11.0.yml', v1160: 'dev-integration-suite.v1.11.0.yml', v1150: 'dev-integration-suite.v1.11.0.yml', v1140: 'dev-integration-suite.v1.11.0.yml', v1130: 'dev-integration-suite.v1.11.0.yml', v1120: 'dev-integration-suite.v1.11.0.yml', v1110: 'dev-integration-suite.v1.11.0.yml', v1100: 'dev-integration-suite.yml', v170: 'dev-integration-suite.yml', v161: 'dev-integration-suite.yml', v123: 'dev-integration-suite.v1.2.3.yml', v122: 'dev-integration-suite.v1.2.2.yml', v112: 'dev-integration-suite.v1.2.2.yml' };
 // The release caller (`terraform-release.yml`) is byte-identical at v1.1.2 to v1.7.0; v1.8.0 and v1.9.0 changed it and v1.10.0
-// to v1.23.0 keep the v1.9.0 text; v1.24.0 and v1.25.0 each have their own (T-4628, T-4634: the `cleanup` job fails closed); v1.26.0 and v1.26.1 keep v1.25.0's. A
+// to v1.23.0 keep the v1.9.0 text; v1.24.0 and v1.25.0 each have their own (T-4628, T-4634: the `cleanup` job fails closed); v1.26.0 to v1.27.0 keep v1.25.0's. A
 // variant not listed here uses the one `terraform-release.yml`.
-const CALLER_VARIANTS = { v1260: 'terraform-release.v1.25.0.yml', v1250: 'terraform-release.v1.25.0.yml', v1240: 'terraform-release.v1.24.0.yml', v1230: 'terraform-release.v1.10.0.yml', v1220: 'terraform-release.v1.10.0.yml', v1210: 'terraform-release.v1.10.0.yml', v1180: 'terraform-release.v1.10.0.yml', v1170: 'terraform-release.v1.10.0.yml', v1160: 'terraform-release.v1.10.0.yml', v1150: 'terraform-release.v1.10.0.yml', v1140: 'terraform-release.v1.10.0.yml', v1130: 'terraform-release.v1.10.0.yml', v1120: 'terraform-release.v1.10.0.yml', v1110: 'terraform-release.v1.10.0.yml', v1100: 'terraform-release.v1.10.0.yml' };
-const ACCEPTED_TEMPLATE_TAGS = { 'v1.26.1': 'v1260', 'v1.26.0': 'v1260', 'v1.25.0': 'v1250', 'v1.24.0': 'v1240', 'v1.23.0': 'v1230', 'v1.22.0': 'v1220', 'v1.21.1': 'v1210', 'v1.20.0': 'v1180', 'v1.19.0': 'v1180', 'v1.18.0': 'v1180', 'v1.17.0': 'v1170', 'v1.16.0': 'v1160', 'v1.15.0': 'v1150', 'v1.14.0': 'v1140', 'v1.13.0': 'v1130', 'v1.12.0': 'v1120', 'v1.11.0': 'v1110', 'v1.10.0': 'v1100', 'v1.7.0': 'v170', 'v1.6.1': 'v161', 'v1.6.0': 'v161', 'v1.3.1': 'current', 'v1.3.0': 'current', 'v1.2.3': 'v123', 'v1.2.2': 'v122', 'v1.2.1': 'v122', 'v1.2.0': 'v122', 'v1.1.2': 'v112' };
+const CALLER_VARIANTS = { v1270: 'terraform-release.v1.25.0.yml', v1260: 'terraform-release.v1.25.0.yml', v1250: 'terraform-release.v1.25.0.yml', v1240: 'terraform-release.v1.24.0.yml', v1230: 'terraform-release.v1.10.0.yml', v1220: 'terraform-release.v1.10.0.yml', v1210: 'terraform-release.v1.10.0.yml', v1180: 'terraform-release.v1.10.0.yml', v1170: 'terraform-release.v1.10.0.yml', v1160: 'terraform-release.v1.10.0.yml', v1150: 'terraform-release.v1.10.0.yml', v1140: 'terraform-release.v1.10.0.yml', v1130: 'terraform-release.v1.10.0.yml', v1120: 'terraform-release.v1.10.0.yml', v1110: 'terraform-release.v1.10.0.yml', v1100: 'terraform-release.v1.10.0.yml' };
+const ACCEPTED_TEMPLATE_TAGS = { 'v1.27.0': 'v1270', 'v1.26.1': 'v1260', 'v1.26.0': 'v1260', 'v1.25.0': 'v1250', 'v1.24.0': 'v1240', 'v1.23.0': 'v1230', 'v1.22.0': 'v1220', 'v1.21.1': 'v1210', 'v1.20.0': 'v1180', 'v1.19.0': 'v1180', 'v1.18.0': 'v1180', 'v1.17.0': 'v1170', 'v1.16.0': 'v1160', 'v1.15.0': 'v1150', 'v1.14.0': 'v1140', 'v1.13.0': 'v1130', 'v1.12.0': 'v1120', 'v1.11.0': 'v1110', 'v1.10.0': 'v1100', 'v1.7.0': 'v170', 'v1.6.1': 'v161', 'v1.6.0': 'v161', 'v1.3.1': 'current', 'v1.3.0': 'current', 'v1.2.3': 'v123', 'v1.2.2': 'v122', 'v1.2.1': 'v122', 'v1.2.0': 'v122', 'v1.1.2': 'v112' };
 // The release window before platform T-3720 (coordinator, P-8, 2026-12-13). Platform confirms that the tools/pipeline
 // v1.11.0 `settings` opens the window with no working verification (B-157: `verify_release: true` is only read as a flag)
 // and no rollback (B-158: every rollback ends `rollback-failed`). So a repo whose `.github/pipeline-config.json` sets
@@ -732,9 +739,10 @@ const ACCEPTED_TEMPLATE_TAGS = { 'v1.26.1': 'v1260', 'v1.26.0': 'v1260', 'v1.25.
 // v1.12.0's `BUILT` still has `rollback: False`, so its own gate keeps the window shut where CI-01 lifts (v1.13.0 ships the same
 // gate). v1.14.0's `BUILT` has `rollback: True` (B-158), so its `window_prerequisite` no longer refuses `rollback`: with its gate
 // a config with `release_window.enabled: true` and no `images` opens a window, and one with `images` stays held by `image_digests: False`.
-// v1.15.0's to v1.26.1's gates keep v1.14.0's BUILT. CI-01 does not decide whether a project may switch: production-releases.md
+// v1.15.0's to v1.27.0's gates keep v1.14.0's BUILT. CI-01 does not decide whether a project may switch: production-releases.md
 // REL-01 (Accepted pipeline tags) and code-reviewer gate 9 do.
 const WINDOW_PREREQ_9_10_GATE_SHA256 = [
+  'aba1cd24a6a4d0791f0b77ac35d550b93df7f5bc5ad8217ae6557682ace0cb7f', // v1.27.0 (tag object 2b9e60a9 -> be948812; T-4803, T-4815, T-4766, T-4768, T-4883, T-4865: the management path only, its plan mode and stricter refusals; BUILT unchanged)
   'c7ebf2cb447ba196dfb16f39333452fb85e30c4737addcdb0759e9f31b505889', // v1.26.1 (tag object 9215a40f -> 90f4b2dc; platform T-4780: release_gate.py accepts role/pipeline/platform-plan-read as a spoke in platform mode only; BUILT unchanged)
   'bc235c15c38afbb1e78eb306ba0343bb424dfe29e6680a7f631a39b2bab2809e', // v1.26.0 (tag object 87200716 -> 386f1f9f; platform T-4675, FL-52: platform self-pipeline stage 1, `settings` takes --head/--workflow-ref/--input-*; BUILT unchanged)
   'f0e2af8130c4b47800504933e9bc5bfc0740316fd840b2a33ee08e132ce0dd45', // v1.21.1 (tag object ada8ee26 -> 833d0906; v1.22.0, tag object 0a02d1bf -> aa9789ac, v1.23.0, tag object 28d34840 -> a44c9946, v1.24.0, tag object 24be36ad -> f049c806, and v1.25.0, tag object af0e7999 -> 8815b1a8, ship it too; the same file as v1.21.0, tag object 307102bb, not accepted; BUILT rollback True; D-814; T-4556: `kd1-summary`, and block 1 readers accept the three 12.91.2 forms)
@@ -771,6 +779,7 @@ const WINDOW_GATE_V1120 = 'c65d63e19d6a8721a401171ff1ddf4e6cbb3a7bbec8b89c6636e1
 // not a listed tag's file, until the tag's value is listed (expected, not exempted).
 const MIGRATE_REFUSAL_AFTER = 'v1.12.0';
 const MIGRATE_REFUSAL_SHA256 = [
+  '774294704e4dea1a26972e15381bb458f4fc00878d0fdff080329f6cabb6dc55', // v1.27.0 (tag object 2b9e60a9 -> be948812; VENDOR-MANIFEST; line 39 `REFUSE_UNPARSED_ADDED = True`; B-683: optional public IP for the migration task, off by default)
   'da55fdab90eb8796228f97b2866fd421f920bee056eb0683d1a9e51b0d68101b', // v1.18.0 (tag object e45e051d -> 284db638; VENDOR-MANIFEST; T-3765: list and check refuse a path with a space, `migration-unparseable`)
   '839f2cfef40b3c439902399ef7ef0bb1feb00418802ad495a97c5802269a5ef2', // v1.17.0 (tag object 7f151ab7 -> 56a43166; VENDOR-MANIFEST; line 38 `REFUSE_UNPARSED_ADDED = True`; GIT_SAFE on every git call, so `migrate.py check` and `list` no longer start core.fsmonitor)
   '9d0518246ffe8cc88bbafcacf1daaad36b226126361627a5760c96ca6d014db5', // v1.16.0 (tag object c4a7f0ca -> a5c1a7be; VENDOR-MANIFEST; line 38 `REFUSE_UNPARSED_ADDED = True`; `list --to` needs a full sha)
@@ -821,10 +830,16 @@ const SCHEDULER_FILE = '.github/workflows/release-window.yml';
 const SCHEDULER_TEMPLATE = 'release-window.yml';
 // The management-root caller (tools/pipeline v1.26.0, platform FA-FR-208 (c), FA-FR-213): platform's own `workflow_dispatch` caller of the
 // central pipeline, never copied by an adopter. It is accepted only as `.github/workflows/terraform-release-mgmt.yml`, byte-equal to the
-// template (blob at v1.26.0 and v1.26.1) with `__REPOSITORY__` replaced by this repo, and only then may a caller of the pipeline start on
+// template (one text at v1.26.0 and v1.26.1, another at v1.27.0: MGMT_CALLER_TEMPLATES) with `__REPOSITORY__` replaced by this repo, and only then may a caller of the pipeline start on
 // `workflow_dispatch` with no release-request push (a management release is never a pushed request branch). Any other text fails.
+// `pipeline`: the text the repo's own terraform-pipeline.yml must then equal byte for byte. v1.27.0's caller offers `mode: plan` and
+// names its card input `release_card`; an older pipeline reads neither, and platform requires the two files and the gate to move together (T-4883,
+// D-1522), so that caller passes with v1.27.0's pipeline only (claude PR 244's review).
 const MGMT_CALLER_FILE = '.github/workflows/terraform-release-mgmt.yml';
-const MGMT_CALLER_TEMPLATE = 'terraform-release-mgmt.v1.26.0.yml';
+const MGMT_CALLER_TEMPLATES = [
+  { template: 'terraform-release-mgmt.v1.27.0.yml', tags: 'v1.27.0', pipeline: 'terraform-pipeline.v1.27.0.yml' },
+  { template: 'terraform-release-mgmt.v1.26.0.yml', tags: 'v1.26.0 and v1.26.1' },
+];
 const templateCaches = {};
 /** null when `text` is `templateFile`'s text for this repo (`__REPOSITORY__` replaced by one <owner>/<repo>), else why not. */
 function schedulerDiff(text, slug, templateFile = SCHEDULER_TEMPLATE) {
@@ -862,8 +877,8 @@ function schedulerDiff(text, slug, templateFile = SCHEDULER_TEMPLATE) {
 // `-c core.fsmonitor= -c core.hooksPath=/dev/null`), and v1.11.0's text stays accepted while v1.11.0 is; it changed again at v1.15.0 (the same
 // options on its `ls-tree`, platform T-3752, INFO S-T3749-4; v1.16.0 to v1.25.0 keep it), and v1.12.0's text stays accepted with any pipeline.
 const TEXT_WORKFLOWS = {
-  '.github/workflows/image-build.yml': { name: 'image-build', texts: [{ template: 'image-build.v1.15.0.yml', tags: 'v1.15.0 to v1.26.1' }, { template: 'image-build.v1.12.0.yml', tags: 'v1.12.0' }, { template: 'image-build.yml', tags: 'v1.11.0', untilPipeline: 'v1.12.0' }] },
-  '.github/workflows/release-tag.yml': { name: 'release-tag', texts: [{ template: 'release-tag.v1.24.0.yml', tags: 'v1.24.0 to v1.26.1' }, { template: 'release-tag.yml', tags: 'v1.11.0 to v1.23.0' }] },
+  '.github/workflows/image-build.yml': { name: 'image-build', texts: [{ template: 'image-build.v1.15.0.yml', tags: 'v1.15.0 to v1.27.0' }, { template: 'image-build.v1.12.0.yml', tags: 'v1.12.0' }, { template: 'image-build.yml', tags: 'v1.11.0', untilPipeline: 'v1.12.0' }] },
+  '.github/workflows/release-tag.yml': { name: 'release-tag', texts: [{ template: 'release-tag.v1.24.0.yml', tags: 'v1.24.0 to v1.27.0' }, { template: 'release-tag.yml', tags: 'v1.11.0 to v1.23.0' }] },
 };
 // `untilPipeline` (coordinator decision after claude PR 194's review): v1.11.0's image-build text is accepted only while the
 // repo's pipeline is older than that tag. v1.12.0's image-build fixes platform T-3736 (MEDIUM: at v1.11.0 a tag named
@@ -2175,9 +2190,11 @@ function checkWorkflows(source, { slug = null } = {}) {
         && asArray(trig.push.branches).map(String).every((br) => /^(run|test)\//.test(br));
       const starts = events.filter((e) => e !== 'workflow_call' && !(e === 'pull_request' && holdsPipelineSteps(wf)) && !requestPush(e));
       // The one exception: platform's management caller, a `workflow_dispatch` at its template text and path (MGMT_CALLER_FILE).
-      const mgmtOk = file === MGMT_CALLER_FILE && starts.length === 1 && starts[0] === 'workflow_dispatch'
-        && schedulerDiff(source.readRaw ? source.readRaw(file) : text, slug, MGMT_CALLER_TEMPLATE) === null;
-      if (mgmtOk) F['CI-01'].ok.push(`${file}: the platform management caller at the template text (workflow_dispatch; tools/pipeline v1.26.0 and v1.26.1)`);
+      const mgmt = file === MGMT_CALLER_FILE && starts.length === 1 && starts[0] === 'workflow_dispatch'
+        ? MGMT_CALLER_TEMPLATES.find((t) => schedulerDiff(source.readRaw ? source.readRaw(file) : text, slug, t.template) === null) : undefined;
+      const calledPipeline = mgmt && mgmt.pipeline && source.files.includes(WINDOW_PIPELINE) ? (source.readRaw ? source.readRaw(WINDOW_PIPELINE) : source.read(WINDOW_PIPELINE)) : null;
+      if (mgmt && mgmt.pipeline && String(calledPipeline) !== textWorkflowText(mgmt.pipeline)) add('CI-01', 'fail', `${file}: is the management caller of tools/pipeline ${mgmt.tags}, but ${WINDOW_PIPELINE} is not that version's text byte for byte. The two must come from the same tag: an older pipeline does not read this caller's \`mode\` or \`release_card\`. Copy both files from the same tag; no waiver covers it`, { noWaive: true });
+      else if (mgmt) F['CI-01'].ok.push(`${file}: the platform management caller at the template text (workflow_dispatch; tools/pipeline ${mgmt.tags})`);
       else if (starts.length) add('CI-01', 'fail', `${file}: ${carries}, but starts on ${starts.join(', ')} with no release-request \`push\` (\`release/<env>/*\`), so CI-01 cannot check what it runs; a caller of the pipeline has the template caller's \`on:\` (from v1.10.0 the push and the \`window_run\` dispatch; a window run is a dispatch, platform T-3457)`, { noWaive: true });
     }
     let gating;
