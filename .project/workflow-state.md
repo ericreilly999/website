@@ -356,5 +356,5 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - B-UI-01 and B-CI-01 are closed. The production deploy and Terraform workflows have not run with the new action pins yet.
 - `/links` and `/privacy` are now in the accessibility tests.
 - Hold: unchanged. No production release until the owner has looked at staging and says so (T-10, CS-PM-01, CS-PM-02, DC-PM-01).
-- Open question to the owner: one wording point on the home and about pages.
+- 2026-12-25: the owner settled the current job title as "Senior Cloud Architect". The home page now says so, as the About page already did (PR 106, not deployed). This is not a yes to production.
 - Next: the owner's changes from staging, if any; then verifier sign-off and the production release.

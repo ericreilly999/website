@@ -182,7 +182,7 @@ test.describe('Q-25 site-wide hygiene', () => {
     // not count). These are the known dates as floors: a later content change only needs the
     // sitemap edited, while a date that is missing, malformed, rolled back or in the future fails.
     const notBefore = {
-      '/': '2026-11-27',
+      '/': '2026-12-25',
       '/about': '2026-10-18',
       '/projects': '2026-11-27',
       '/contact': '2026-10-18',

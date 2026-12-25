@@ -187,3 +187,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Impeccable was run from a temporary folder without network access. It is not a dependency and none of its files are in this repository.
 - [auto] Its remaining findings are not acted on: the two main fonts, which the owner kept, and the size of the headline boxes, which it misreads (it measures 0.62em against 16px, not against the headline).
 - [auto] Wording is unchanged except: headings start with a capital, the About label moved below the headline, and four About fact labels start with a capital, and the About "fixed quote, no obligation" tag is now part of the sentence below it. Sitemap dates stay, as for other site-wide markup edits.
+
+## 2026-12-25 — Current job title on the site (owner decision)
+- [approval] The home page said "Principal SRE" and the About page said "Senior Cloud Architect". The owner chose "Senior Cloud Architect" for the site. This settles the title only; production still waits for the owner's look at staging.
+- [auto] Only the first role on the home page changes. The About page, including its description for search engines, already had the title. The earlier roles stay as they were. The home page's sitemap date moves to 2026-12-25, because its own content changed.

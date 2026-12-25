@@ -26,7 +26,7 @@ test.describe('Homepage work-experience summary', () => {
 
   test('role list is exactly the two owner-approved roles, verbatim', async ({ page }) => {
     await expect(page.locator('#experience .roles li')).toHaveText([
-      'Principal SRE for a $250M ARR PE-backed SaaS. Own reliability and observability strategy.',
+      'Senior Cloud Architect for a $250M ARR PE-backed SaaS. Own reliability and observability strategy.',
       'SRE Manager for a cloud-native core-banking platform with serious uptime and regulatory requirements.',
     ]);
   });
