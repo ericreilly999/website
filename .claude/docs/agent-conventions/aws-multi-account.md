@@ -64,7 +64,7 @@ python .claude/scripts/lib/aws_accounts.py assume-check --account-id <id> --prof
 - Secrets Manager secrets are created in each member account separately — no cross-account secret sharing
 - Root credentials are never used for workloads; IAM user or assumed role only
 
-The engineering standards for accounts, OIDC, cloud users and the root-key lane are in `docs/standards/aws-access.md` (AWS-01 to AWS-11).
+The engineering standards for accounts, OIDC, cloud users and the root-key lane are in `docs/standards/aws-access.md` (AWS-01 to AWS-12).
 
 ## What to Tell DevOps When Invoking
 

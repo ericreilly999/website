@@ -16,7 +16,7 @@ Each environment's state bucket and lock table MUST live in that environment's o
 
 - **Why:** a central bucket gives one principal every environment's state; the management account is billing-only (gencast ADR-015 §2.2; owner 2026-10-24, Q-39/PL-63; this replaces the central-bucket line formerly in aws-multi-account.md).
 - **Reference:** GenCast `backend/terraform/modules/state-bootstrap`, `envs/staging/bootstrap/backend.tf`.
-- **Enforced by:** review. Known gaps: odds-analysis and website keep state in the management account (see the audit report).
+- **Enforced by:** review. Known gaps: odds-analysis and website keep state in the management account (see the audit report); platform keeps the state of its management roots (`roots/mgmt-*`) in the management account, bucket `platform-org-tfstate-290993374431`, keys `platform/org/*.tfstate`.
 
 ### IAC-03 · No state or plan files in git
 

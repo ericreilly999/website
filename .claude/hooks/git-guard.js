@@ -11,6 +11,7 @@
 // A committing git command (`commit`, or `merge`/`cherry-pick`/`revert`/`rebase`/`am --continue`) is refused while the index
 // holds unmerged paths or when the lines it would add hold merge-conflict markers; and after a git command that can leave
 // conflicts in the same Bash call, since the check sees the repo before the call runs (coordinator P-8, 2026-12-13).
+// AWS CodePipeline calls that answer an approval or get round one are refused in every account (checkPipelineApproval, standard AWS-12).
 // PreToolUse on `mcp__*__merge_pull_request`: always blocks, pointing to the `gh api` merge.
 // PreToolUse on `mcp__*__push_files` / `mcp__*__create_or_update_file`: blocks a write to the default branch.
 // Rules and what to do instead: docs/agent-conventions/hooks.md. Kill switch: FLEET_HOOKS=off.
@@ -1882,6 +1883,57 @@ function checkTerraform(tokens, cwd) {
   return null;
 }
 
+// ---- AWS pipeline approvals (standard AWS-12) ------------------------------------------------------
+// The CodePipeline calls that answer an approval, retry a stage or roll one back, and those that get round an approval
+// (override a condition, change, replace or delete the pipeline, open or close a stage, report a job's success), in every account and with every profile:
+// the AWS CLI (also behind a wrapper such as `aws-vault exec x --`), the PowerShell cmdlets, inline code and raw requests.
+const PIPELINE_OPS = ['put-approval-result', 'retry-stage-execution', 'rollback-stage', 'override-stage-condition', 'update-pipeline',
+  'create-pipeline', 'delete-pipeline', 'enable-stage-transition', 'disable-stage-transition', 'put-job-success-result', 'put-third-party-job-success-result'];
+const anyOp = (join) => `(?:${PIPELINE_OPS.map((op) => op.replace(/-/g, join)).join('|')})`;
+const PIPELINE_CMDLET = /^(?:.*[=\\]|AWS[\w.]*)?(?:Write-CP(?:Approval|(?:ThirdParty)?JobSuccess)Result|(?:Redo|Undo)-CPStageExecution|Skip-CPStageCondition|(?:Update|New|Remove)-CPPipeline|(?:Enable|Disable)-CPStageTransition)$/i; // also `$x=Write-...` and `Module\Write-...`, whose backslash segments() drops
+const PIPELINE_HINT = new RegExp(`codepipeline|${anyOp('-')}|-CP(?:ApprovalResult|(?:ThirdParty)?JobSuccessResult|Stage\\w+|Pipeline)\\b`, 'i');
+const PIPELINE_CODE = new RegExp([
+  `\\b${anyOp('_?')}(?:Command|Request|Input)?['"]?\\)?\\s*\\(`, // SDK call
+  `CodePipeline_\\d+\\.${anyOp('')}\\b`, // X-Amz-Target of a raw request
+  `codepipeline['"\\s,](?:[^;|&]{0,200}?['"\\s,])?${anyOp('-')}\\b`, // the CLI, as text or an argument list
+].join('|'), 'i');
+const pipelineCode = (text) => /codepipeline/i.test(text) && PIPELINE_CODE.test(text);
+const AWS_CLI = /^(?:aws2?|awscli|aws-cli(?:[:@].*)?)(?:\.cmd)?$/;
+const AWS_VALUE = /^--(?:profile|region|output|endpoint-url|query|color|ca-bundle|cli-(?:read-timeout|connect-timeout|binary-format|error-format))$/;
+// Commands whose words are text or a search, not a call.
+const TEXT_COMMANDS = new Set(['echo', 'printf', 'cat', 'tee', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'awk', 'jq', 'head', 'tail', 'less', 'git', 'gh',
+  'write-host', 'write-output', 'get-help', 'get-command', 'select-string', 'set-content', 'add-content', 'out-file']);
+
+const unreadWord = (x) => !x || /[$`]/.test(x);
+/** The words of an `aws` command that are not options or the values of its global options: service, operation, then the rest. */
+function awsWords(words) {
+  const out = [];
+  for (let i = 0; i < words.length; i++) { if (AWS_VALUE.test(words[i])) i += 1; else if (!words[i].startsWith('--')) out.push(words[i]); }
+  return out;
+}
+
+/** `isQuoted(i)`: word i was written with quotes, so a `#` that opens it starts no comment. */
+function checkPipelineApproval(b, tokens, isQuoted = () => true) {
+  if (TEXT_COMMANDS.has(b)) return null;
+  const comment = tokens.findIndex((x, i) => x.startsWith('#') && !isQuoted(i));
+  const t = comment < 0 ? tokens : tokens.slice(0, comment);
+  const refuse = (what) => `Pipeline approvals: ${what}. An agent never approves, retries or rolls back an AWS pipeline stage, or gets round its approval, in any account or with any profile (standard AWS-12). `
+    + 'Give the owner the pipeline name and execution id, and carry on with other work. Reading the pipeline (`get-pipeline-state`, `list-pipeline-executions`) is fine.';
+  if (t.some((x) => PIPELINE_CMDLET.test(x) || pipelineCode(x))) return refuse('this command makes a CodePipeline call that answers or gets round an approval');
+  const cli = t.findIndex((x) => AWS_CLI.test(baseName(x)));
+  const isAws = cli >= 0 || /^(?:\$\{?\w*\}?)?$/.test(t[0]); // `$AWS codepipeline ...`, not `"$ROOT/deploy.sh" codepipeline`
+  const w = awsWords(isAws ? t.slice(Math.max(cli, 0) + 1) : t);
+  // The operation right after its service, whatever the program is called (a wrapper, an alias).
+  const op = w.findIndex((x, i) => i > 0 && PIPELINE_OPS.includes(x) && (w[i - 1] === 'codepipeline' || (cli >= 0 && w.slice(0, i).every(unreadWord))));
+  if (op > 0) return refuse(`\`aws codepipeline ${w[op]}\` is refused`);
+  const service = w.findIndex((x) => !unreadWord(x));
+  // Every operation is a plain lowercase name, so `$OP`, `{}` (xargs), `:::` (parallel) and `@args` are not read. With none at all,
+  // only a command that starts with the CLI counts (`cp -r modules/aws codepipeline` does not).
+  const next = w[service + 1];
+  if (isAws && w[service] === 'codepipeline' && (next === undefined ? cli <= 0 : !/^[a-z][a-z-]*$/.test(next))) return refuse('the hook cannot read which `aws codepipeline` operation this runs, so write it out');
+  return null;
+}
+
 // ---- Merge gate (owner decision FC-14, 2026-10-21) ------------------------------------------------
 // A PR merges only after the code-reviewer posted a review whose first non-empty line is
 // `Verdict: APPROVE` on the current head commit, or when every changed file is under `.project/`.
@@ -2152,6 +2204,7 @@ function checkHttpWrite(b, tokens) {
 const GIT_REASONS = { reset: 'git_reset_hard', checkout: 'git_discard_all', restore: 'git_discard_all', clean: 'git_clean_force' };
 function blockReason(tool, sub, msg) {
   if (tool === 'terraform') return 'terraform_prod';
+  if (tool === 'aws') return 'pipeline_approval';
   if (tool === 'gh') {
     if (msg.startsWith('Direct writes')) return 'push_main';
     if (msg.startsWith('Prod release requests')) return 'prod_release_unapproved';
@@ -2176,7 +2229,7 @@ function scan(cmd, cwd0, ps, ctx, depth) {
   if (depth > 4) return null;
   let cwd = cwd0;
   const segs = segments(cmd, { ps });
-  for (const raw of segs) {
+  for (const [n, raw] of segs.entries()) {
     let t = stripPrefix(raw);
     if (!t.length) continue;
     const b = baseName(t[0]);
@@ -2189,7 +2242,8 @@ function scan(cmd, cwd0, ps, ctx, depth) {
       tool = 'gh'; msg = "FC-14: can't verify this merge: xargs supplies its arguments (the PR number), which the hook cannot read. Write the merge out (`gh api -X PUT repos/O/R/pulls/<n>/merge -f merge_method=squash`).";
     } else if (b === 'gh') { tool = 'gh'; msg = checkGhRefWrite(t, cwd, ctx) || checkGhRelease(t, cwd, ctx) || checkGh(t, cwd, ctx) || checkGhMainWrite(t, cwd, ctx); }
     else if (HTTP_PROGRAMS.has(b)) { tool = 'gh'; msg = checkHttpWrite(b, t); }
-    else { const inner = innerCommand(b, t); if (inner) { const r = scan(inner.cmd, cwd, inner.ps, ctx, depth + 1); if (r) return r; } }
+    else { const inner = innerCommand(b, t); if (inner) { const r = scan(inner.cmd, cwd, inner.ps, ctx, depth + 1); if (r) return r; continue; } }
+    if (!msg) { msg = checkPipelineApproval(b, t, (i) => segs.quoted[n].has(i + raw.length - t.length)); if (msg) tool = 'aws'; }
     if (msg) {
       let reason = null;
       try { reason = blockReason(tool, sub, msg); } catch { /* the reason code is telemetry; the block stands */ }
@@ -2197,6 +2251,11 @@ function scan(cmd, cwd0, ps, ctx, depth) {
     }
   }
   for (const sub of segs.subs) { const r = scan(sub, cwd, ps, ctx, depth + 1); if (r) return r; }
+  for (const h of segs.heredocs) { // a program given on stdin (`python3 - <<EOF`); a shell's body is read as commands below
+    const b = baseName(stripPrefix(segs[h.seg] || [])[0]);
+    const msg = b && !SHELLS.includes(b) ? checkPipelineApproval(b, [h.body]) : null;
+    if (msg) return { block: `Blocked: ${b} <<...\n${msg}`, gate: { reason: 'pipeline_approval' } };
+  }
   for (const h of shellBodies(segs)) { const r = scan(h.body, cwd, false, ctx, depth + 1); if (r) return r; }
   return null;
 }
@@ -2286,7 +2345,7 @@ function decide(payload, ctx = {}) {
   if (MCP_FILE_WRITE.test(String(payload.tool_name || ''))) return checkMcpFileWrite(payload, ctx);
   if (!['Bash', 'PowerShell'].includes(payload.tool_name)) return null;
   let cmd = String((payload.tool_input || {}).command || '');
-  if (!cmd || !/\b(git|terraform|tofu|gh)\b|\$\S*\s[^;&|\n]*\bpush\b|`[^`]*`\s*push\b|api\.github\.com|\$\{?\w+\}?\/+repos(?:itories)?\//.test(cmd)) return null;
+  if (!cmd || (!PIPELINE_HINT.test(cmd) && !/\b(git|terraform|tofu|gh)\b|\$\S*\s[^;&|\n]*\bpush\b|`[^`]*`\s*push\b|api\.github\.com|\$\{?\w+\}?\/+repos(?:itories)?\//.test(cmd))) return null;
   const ps = payload.tool_name === 'PowerShell'; const cwd = shellPath(null, payload.cwd || process.cwd());
   const call = ps ? null : plainCall(cmd);
   if (call) cmd = call.text;
