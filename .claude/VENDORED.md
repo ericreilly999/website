@@ -126,6 +126,7 @@ Paths such as `.claude/docs/...` in these files are relative to the repo root.
 - `scripts/checks/lib/platform-templates/terraform-pipeline.v1.23.0.yml`
 - `scripts/checks/lib/platform-templates/terraform-pipeline.v1.26.0.yml`
 - `scripts/checks/lib/platform-templates/terraform-pipeline.v1.27.0.yml`
+- `scripts/checks/lib/platform-templates/terraform-pipeline.v1.28.0.yml`
 - `scripts/checks/lib/platform-templates/terraform-pipeline.v1.6.1.yml`
 - `scripts/checks/lib/platform-templates/terraform-pipeline.v1.7.0.yml`
 - `scripts/checks/lib/platform-templates/terraform-pipeline.yml`
