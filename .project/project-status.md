@@ -9,7 +9,7 @@
 ## Where Things Stand (2026-12-23)
 
 - **Production:** v0.3.1, released 2026-12-09: v0.3.0 (/links, /privacy, the home page A/B test, Google Analytics behind a consent banner) plus the LLC name in the footer.
-- **Staging:** `197c2b1`, deployed 2026-12-23 (run 51251119340, no test failures, 3 skipped). New since production: `/services`, three case studies, a 404 page, self-hosted fonts, the Search Console file, and larger tap targets on the contact page (PRs 81, 94 to 97).
+- **Staging:** `76de287`, deployed 2026-12-23 (run 51428683472, no test failures, 3 skipped). New since production: `/services` with a "get started" button, Loopworks on `/projects`, four case studies, the design clean-up, a 404 page, self-hosted fonts, the Search Console file, and larger tap targets on the contact page (PRs 81, 94 to 97 and 105).
 - **On hold:** production waits until the owner has looked at staging and says so. A verifier sign-off is also still needed.
 - **Releases since the entries below:** v0.2.0 and v0.2.1 (2026-11-27), v0.3.0 (2026-12-04), v0.3.1 (2026-12-09). Details in `deployment-log.md`.
 
@@ -80,7 +80,7 @@ Eric asked (~11:30 ET) whether the ops & maintenance backlog was running — it 
 - Run a test mail to both addresses and record the mail forwarder's apply (T-05, T-06).
 - The owner looks at staging. After a go-ahead: verifier sign-off, then the production release.
 - After that release, with the owner's go-ahead: the CloudFront change that makes unknown addresses return a real 404 (B-REL-02).
-- Small follow-ups in `backlog.md`: what is left of B-REL-01 and B-REL-02, and B-CI-01 (Node 20 actions: merged in PR 101, closes after the next green Deploy Staging run). B-QA-01 is done (PR 95). B-UI-01 (canonical tags, footer wording) is done in code (PR 102), not deployed.
+- Small follow-ups in `backlog.md`: what is left of B-REL-01 and B-REL-02. B-QA-01 (PR 95), B-CI-01 (Node 24 actions, PR 101) and B-UI-01 (canonical tags, footer wording, PR 105) are done.
 - Owner items with no recorded result: GA4 enhanced measurement off, no Google request before Accept on the live site, and the Instagram and TikTok addresses for /links, and the Analytics property settings (DEV-305).
 - The prod SES mail identities for the contact form (WS-11) will probably need verifying again: the decision was reported as done, but no identities in the `website-prod` account are on record.
 - Non-blocking follow-up from CLD-13: `contact.html` hardcodes the same production API endpoint in every environment, forcing 3 live-E2E tests in the theme-toggle spec to mock a network abort rather than exercise a real staging endpoint (pre-existing constraint, not new risk — see `lessons-learned.md` 2026-09-20). Provision a staging-only contact endpoint, or formally document the deviation in `test-signoff.md`'s conventions.

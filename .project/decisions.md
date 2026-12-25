@@ -177,7 +177,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 
 ## 2026-12-23 — Loopworks on /projects, with its own case study (owner request)
 - [approval] Owner: "let's also add loopworks to the projects, and note that it grew out of a combination of an internal fleet-console artifact that i was using to track work, and my fleet-tooling setup". The owner also confirmed that the name can go on the public site now, described as in early development. Staging only; production waits for the owner's go.
-- [auto] It is P02, after GenCast, because it is the newest active product. The other rows move down one. No home page tile.
+- [auto] It is second in the list, after GenCast, because it is the newest active product. The other rows move down one. No home page tile.
 - [auto] The page labels the built parts "built, not yet in use".
 - [approval] Owner, 2026-12-23: the page names a short list of four planned features, without dates: loops a team can change, different loops for features, bugs and hotfixes, a different AI model per stage, and approvals from Slack, Teams or email. No other planned feature is named.
 - [auto] With four case studies the "keep reading" tiles are a two by two grid.
@@ -187,3 +187,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Impeccable was run from a temporary folder without network access. It is not a dependency and none of its files are in this repository.
 - [auto] Its remaining findings are not acted on: the two main fonts, which the owner kept, and the size of the headline boxes, which it misreads (it measures 0.62em against 16px, not against the headline).
 - [auto] Wording is unchanged except: headings start with a capital, the About label moved below the headline, and four About fact labels start with a capital, and the About "fixed quote, no obligation" tag is now part of the sentence below it. Sitemap dates stay, as for other site-wide markup edits.
+
+## 2026-12-25 — Current job title on the site (owner decision)
+- [approval] The home page said "Principal SRE" and the About page said "Senior Cloud Architect". The owner chose "Senior Cloud Architect" for the site. This settles the title only; production still waits for the owner's look at staging.
+- [auto] Only the first role on the home page changes. The About page, including its description for search engines, already had the title. The earlier roles stay as they were. The home page's sitemap date moves to 2026-12-25, because its own content changed.
