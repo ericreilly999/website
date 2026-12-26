@@ -240,7 +240,7 @@
 
 - **ID**: B-UI-01
 - **Type**: Fix
-- **Status**: Done in code (PR 102, 2026-12-23; not deployed)
+- **Status**: Done (PR 105, merge `76de287`; on staging 2026-12-23, run 51428683472). Not on production yet
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: page check after Deploy Staging run 51251119340
@@ -250,7 +250,7 @@
 
 - **ID**: B-CI-01
 - **Type**: Tech debt
-- **Status**: In review (2026-12-23: all six pinned actions moved to releases that run on Node 24). The deploy and Terraform workflows have not run with the new pins yet: close this after the next Deploy Staging run is green without Node 20 warnings
+- **Status**: Done (PR 101, merge `995a543`; Deploy Staging run 51428683472 was green with no annotations, 2026-12-23). The production deploy and Terraform workflows have not run with the new pins yet
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: warnings in Deploy Staging run 51251119340

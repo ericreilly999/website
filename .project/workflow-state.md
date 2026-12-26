@@ -7,7 +7,7 @@
 Nothing deploys on a push or a merge. `Deploy Staging` is started by hand, deploys `main` to `staging.ericreilly.com` and `staging.prompted.ericreilly.com`, and runs the Playwright E2E gate. `Deploy Production` is started by hand with a semver tag and a verifier sign-off, and waits for the owner's review of the `production` environment. Older entries below describe the earlier automatic staging deploy.
 
 ## Current Stage
-**Live / Ongoing Maintenance. Production is v0.3.1 (`b4a2301`). Staging is `197c2b1` (2026-12-23). Production is on hold until the owner has looked at staging.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
+**Live / Ongoing Maintenance. Production is v0.3.1 (`b4a2301`). Staging is `76de287` (2026-12-23). Production is on hold until the owner has looked at staging.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
 
 ## CLD-13 — Production Promotion (2026-09-21)
 
@@ -349,3 +349,12 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Hold: owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". No production release until the owner has looked and says so (T-10, CS-PM-01).
 - Next: owner looks at staging; then verifier sign-off and the production release. After it, with the owner's go-ahead, the CloudFront 404 change (B-REL-02).
 - Later the same day: B-UI-01 (canonical tags, footer wording) is done in code (PR 102), not deployed. B-CI-01 (Node 20 actions) is merged (PR 101) and closes after the next green Deploy Staging run.
+
+## Session - 2026-12-23 (cloud thread, design clean-up and second staging deploy)
+### RESUME (latest - on staging, production on hold)
+- Done: PR 105 merged as `76de287`. It includes PRs 102 (shared footer, canonical tags), 103 ("get started" button) and 104 (Loopworks), which were closed without their own merge, and the design clean-up (`spec/design-cleanup.md`). Deploy Staging run 51428683472 succeeded: 33 unit tests and 421 browser tests passed, 0 failed, 3 skipped.
+- B-UI-01 and B-CI-01 are closed. The production deploy and Terraform workflows have not run with the new action pins yet.
+- `/links` and `/privacy` are now in the accessibility tests.
+- Hold: unchanged. No production release until the owner has looked at staging and says so (T-10, CS-PM-01, CS-PM-02, DC-PM-01).
+- 2026-12-25: the owner settled the current job title as "Senior Cloud Architect". The home page now says so, as the About page already did (PR 106, not deployed). This is not a yes to production.
+- Next: the owner's changes from staging, if any; then verifier sign-off and the production release.

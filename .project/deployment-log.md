@@ -4,6 +4,18 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2026-12-23 - `76de287` - Staging only
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [51428683472](https://github.com/ericreilly999/website/actions/runs/51428683472) (dispatch, 20:16:58Z to 20:27:36Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded. First run with the action versions from PR 101.
+**Commit:** 76de2879a6bdc4d00e8e326e4956c2d1a8c2ccaf
+**Approval:** owner, 2026-12-23: "gencast and website features can go to staging. hold website until i look". Staging only.
+**Tests:** 33 unit tests passed. E2E: 421 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
+**Contents:** PRs 101 and 105. PR 105 includes 102, 103 and 104: design clean-up, Loopworks with a case study, "get started" button on `/services`, shared footer, canonical tags.
+**Page check:** at phone and desktop widths, dark and light, nothing broken (reported by the project coordinator; no separate QA or verifier record).
+**Status:** On staging. No verifier sign-off yet. Production stays on v0.3.1 until the owner has looked at staging and says so.
+
+---
+
 ## 2026-12-23 - `197c2b1` - Staging only
 
 **Deployed by:** GitHub Actions `Deploy Staging` run [51251119340](https://github.com/ericreilly999/website/actions/runs/51251119340) (dispatch, 04:54:04Z to 04:58:49Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
