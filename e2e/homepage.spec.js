@@ -13,7 +13,7 @@ test.describe('Homepage (consulting pitch)', () => {
   });
 
   test('page title leads with the name and describes the offer', async ({ page }) => {
-    await expect(page).toHaveTitle('Eric Reilly · Websites and apps for small businesses');
+    await expect(page).toHaveTitle('Eric Reilly · The tech person for your small business');
   });
 
   test('meta description is on-pitch and has no White Glove or availability wording', async ({ page }) => {
@@ -29,9 +29,9 @@ test.describe('Homepage (consulting pitch)', () => {
     await expect(name).toHaveText('Eric Reilly');
     const heroA = page.locator('header.hero .hero-copy[data-variant="a"]');
     const headline = heroA.locator('h1.headline');
-    await expect(headline).toHaveText('I build websites and apps for small businesses.');
+    await expect(headline).toHaveText('The tech person for your small business.');
     await expect(headline.locator('.token')).not.toHaveCount(0);
-    await expect(heroA.locator('.sub')).toHaveText('One senior engineer designs it, launches it, and can keep it running. You get a fixed quote before work starts.');
+    await expect(heroA.locator('.sub')).toHaveText("Websites, apps, and the systems behind them. I build it, fix it, and keep it running, so you don't have to.");
     const nameBox = await name.boundingBox();
     const headlineBox = await headline.boundingBox();
     expect(nameBox.y).toBeLessThan(headlineBox.y);
@@ -46,21 +46,27 @@ test.describe('Homepage (consulting pitch)', () => {
     await expect(links.nth(1)).toHaveAttribute('href', '/projects');
   });
 
-  test('SB-AC-02 the offer is two cards, a website and an app, each one short description and a typical time', async ({ page }) => {
-    await expect(page.locator('.section-label').first()).toHaveText('What I build');
+  test('SB-AC-02 the offer is four short cards, who it is for, and what is not covered', async ({ page }) => {
+    await expect(page.locator('.section-label').first()).toHaveText('What I handle');
+    await expect(page.locator('#tiers .prose')).toHaveText('For owner-run businesses with no technical staff, in Tampa or remote.');
     const cards = page.locator('#tiers .tier');
-    await expect(cards.locator('h3')).toHaveText(['A website', 'An app']);
+    await expect(cards.locator('h3')).toHaveText(['Websites', 'Apps', 'Automations', 'Hosting and cloud']);
+    await expect(cards.locator('.tier-desc')).toHaveText([
+      'A site that says what you do, where customers can book or get in touch.',
+      'A web or mobile app for your customers or your team.',
+      'I connect the tools you already use and let software do the tasks you repeat by hand.',
+      'The place it all runs. I set it up, keep it running, and check what you are paying for.',
+    ]);
     await expect(cards.locator('.tier-term')).toHaveText(['Typical time: 1 month', 'Typical time: 2-3 months']);
-    await expect(cards.nth(0).locator('.tier-desc')).toHaveText('It says what you do, and customers can book or get in touch right from the page. I can host it for you or hand it over.');
-    await expect(cards.nth(1).locator('.tier-desc')).toHaveText('A web or mobile app for your customers or your team. It can connect to the tools you already use and take over work you do by hand.');
+    await expect(page.locator('#tiers .tier-note')).toHaveText("I don't cover everyday IT, such as laptops, printers, Wi-Fi, and email problems.");
     await expect(page.locator('#tiers li')).toHaveCount(0);
   });
 
   test('SB-AC-03 no enterprise, cloud or reliability service is offered on the home, about or contact page', async ({ page }) => {
     await expect(page.locator('body')).not.toContainText(/enterprise|cloud reliability|fractional|cost optimization/i);
     await page.goto('/about');
-    await expect(page.locator('section.cta')).toContainText('websites and apps for small businesses');
-    await expect(page.locator('section.cta')).not.toContainText(/cloud/i);
+    await expect(page.locator('section.cta')).toContainText('I handle the tech for small businesses');
+    await expect(page.locator('section.cta')).not.toContainText(/reliability/i);
     await page.goto('/contact');
     await expect(page.locator('main, .wrap').first()).not.toContainText(/reliability/i);
   });

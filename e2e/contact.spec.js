@@ -80,12 +80,12 @@ test.describe('Contact page', () => {
     await expect(side.locator('dt', { hasText: 'Availability' })).toHaveCount(0);
   });
 
-  test('"What do you need?" select sits before the message with the three options', async ({ page }) => {
+  test('"What do you need?" select sits before the message with the five options', async ({ page }) => {
     await expect(page.locator('label[for="need"]')).toContainText('What do you need?');
     const need = page.locator('select#need');
     await expect(need).toBeVisible();
     const labels = await need.locator('option:not([value=""])').allInnerTexts();
-    expect(labels).toEqual(['Website', 'App', 'Not sure']);
+    expect(labels).toEqual(['Website', 'App', 'Automation', 'Hosting or cloud', 'Not sure']);
     const needBox = await need.boundingBox();
     const projectBox = await page.locator('#project').boundingBox();
     expect(needBox.y).toBeLessThan(projectBox.y);

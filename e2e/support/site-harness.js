@@ -41,14 +41,14 @@ const ANALYTICS_HOSTNAMES = ['ericreilly.com', 'www.ericreilly.com'];
 const CONTACT_API = '**/prod/contact';
 
 const HERO_A = {
-  headline: 'I build websites and apps for small businesses.',
-  token: 'small businesses.',
-  sub: 'One senior engineer designs it, launches it, and can keep it running. You get a fixed quote before work starts.',
+  headline: 'The tech person for your small business.',
+  token: 'small business.',
+  sub: "Websites, apps, and the systems behind them. I build it, fix it, and keep it running, so you don't have to.",
 };
 const HERO_B = {
-  headline: 'One engineer for your website or app.',
-  token: 'website or app.',
-  sub: 'I design it, launch it, and can keep it running for your small business. Fixed quote before work starts.',
+  headline: 'I handle the tech. You run the business.',
+  token: 'You run the business.',
+  sub: 'Websites, apps, and automations for small businesses, built and kept running by one senior engineer.',
 };
 
 /**
