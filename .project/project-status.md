@@ -1,15 +1,16 @@
 ---
 # Project Status
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-28
 **Current stage:** Live / maintenance. Production is v0.3.1 (`b4a2301`). Milestones M1-M5 are done, M6 (mail forwarding) and M7 (own AWS accounts) are open (`.project/milestones.md`). M5 `picks.ericreilly.com` DNS handoff is done: the alias is live (PR #23) and the live sign-off (T-03, AC-18) passed on 2026-12-22.
 **Route-to-live:** `main` → staging → prod, both started by hand (`Deploy Staging`, then `Deploy Production` with a semver tag, a verifier sign-off and the owner's review). Nothing deploys on a merge.
 **Linear project:** [website](https://linear.app/drinkupapp/project/website-b1cbb4812a78) (team Claude's Projects)
 
-## Where Things Stand (2026-12-23)
+## Where Things Stand (2026-12-28)
 
 - **Production:** v0.3.1, released 2026-12-09: v0.3.0 (/links, /privacy, the home page A/B test, Google Analytics behind a consent banner) plus the LLC name in the footer.
-- **Staging:** `76de287`, deployed 2026-12-23 (run 51428683472, no test failures, 3 skipped). New since production: `/services` with a "get started" button, Loopworks on `/projects`, four case studies, the design clean-up, a 404 page, self-hosted fonts, the Search Console file, and larger tap targets on the contact page (PRs 81, 94 to 97 and 105).
+- **Staging:** `d721d6b`, deployed 2026-12-26 (run 51990601428, green). New since production: `/services` with a "get started" button, Loopworks on `/projects`, four case studies, the design clean-up, a 404 page, self-hosted fonts, the Search Console file, and larger tap targets on the contact page (PRs 81, 94 to 97, 105 and 106).
+- **In a pull request, not deployed:** one offer for small businesses on the home page (PR 111, `spec/small-business-home.md`). It removes `/services`. Waits for the owner to look at it (SB-PM-01).
 - **On hold:** production waits until the owner has looked at staging and says so. A verifier sign-off is also still needed.
 - **Releases since the entries below:** v0.2.0 and v0.2.1 (2026-11-27), v0.3.0 (2026-12-04), v0.3.1 (2026-12-09). Details in `deployment-log.md`.
 

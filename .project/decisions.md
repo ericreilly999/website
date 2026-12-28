@@ -194,6 +194,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 
 ## 2026-12-28 — One offer: the tech person for small businesses (owner decision)
 - [approval] Owner: "I received some feedback on my website that the value proposition is unclear. I somewhat agree, i think we need to slim down and simplify the offering and the language". Shown three directions, the owner chose "Small businesses", then set the framing: "I'm a technical guy with strong tech expertise that can handle all things technical for your business". The owner said yes to the proposed limits (no everyday IT; one fixed-quote project first, support optional; owner-run businesses, Tampa or remote) and left availability open to agreement with each client. This covers a draft to look at, not a release. Spec: `spec/small-business-home.md`.
+- [auto] This replaces the owner's home page copy of October 2026 (service cards, roles, key achievements and section order).
 - [auto] Scale and the `/services` page are removed; the home page now carries the whole offer. The page never reached production, so it needs no redirect.
 - [auto] The A/B test stays, because the owner asked for a constant one. Both headlines speak to the same reader, under a new id (`hero-02`).
 - [auto] "This website" replaces the football odds tile on the home page, because it is the closest example of the offer. The project stays on `/projects`.
