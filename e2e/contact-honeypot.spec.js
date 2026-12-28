@@ -35,7 +35,8 @@
 //      with the normal success and the page shows it.
 const { test, expect } = require('@playwright/test');
 
-const SUCCESS_MESSAGE = 'Message sent. I will get back to you soon.';
+const SUCCESS_MESSAGE = 'Message sent. I will get back to you soon.'; // the API reply
+const PAGE_SUCCESS = "Message sent. We'll get back to you soon."; // what /contact shows (SB-AC-08)
 const BOT_VALUE = 'http://spam.example';
 const VIEWPORTS = [
   { label: 'phone', width: 390, height: 844 },
@@ -273,7 +274,7 @@ for (const p of PAGES) {
       await botFill(hp, BOT_VALUE);
       await page.locator(`${p.form} #submitBtn`).click();
       await expect(p.successLocator(page)).toBeVisible();
-      if (p.key === 'contact') await expect(p.successLocator(page)).toHaveText(SUCCESS_MESSAGE);
+      if (p.key === 'contact') await expect(p.successLocator(page)).toHaveText(PAGE_SUCCESS);
       expect(captured.count).toBe(1);
       expect(captured.body.website).toBe(BOT_VALUE);
     });
@@ -316,7 +317,7 @@ for (const p of PAGES) {
       expect(res.status()).toBe(200);
       expect(await res.json()).toEqual({ message: SUCCESS_MESSAGE });
       await expect(p.successLocator(page)).toBeVisible();
-      if (p.key === 'contact') await expect(p.successLocator(page)).toHaveText(SUCCESS_MESSAGE);
+      if (p.key === 'contact') await expect(p.successLocator(page)).toHaveText(PAGE_SUCCESS);
     });
   });
 }

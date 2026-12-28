@@ -114,7 +114,7 @@ test.describe('Contact page', () => {
     await page.locator('#project').fill('A booking page');
     await page.locator('#term').selectOption('1 month');
     await page.locator('#submitBtn').click();
-    await expect(page.locator('.form-message.success')).toContainText('ok-from-mock');
+    await expect(page.locator('.form-message.success')).toHaveText("Message sent. We'll get back to you soon."); // SB-AC-08: the page's own words, not the API reply
     expect(method).toBe('POST');
     expect(body.name).toBe('Test User');
     expect(body.email).toBe('test@example.com');
