@@ -16,7 +16,7 @@ Each environment's state bucket and lock table MUST live in that environment's o
 
 - **Why:** a central bucket gives one principal every environment's state; the management account is billing-only (gencast ADR-015 §2.2; owner 2026-10-24, Q-39/PL-63; this replaces the central-bucket line formerly in aws-multi-account.md).
 - **Reference:** GenCast `backend/terraform/modules/state-bootstrap`, `envs/staging/bootstrap/backend.tf`.
-- **Enforced by:** review. Known gaps: odds-analysis and website keep state in the management account (see the audit report).
+- **Enforced by:** review. Known gaps: odds-analysis and website keep state in the management account (see the audit report); platform keeps the state of its management roots (`roots/mgmt-*`) in the management account (details in platform's own documents).
 
 ### IAC-03 · No state or plan files in git
 
@@ -60,7 +60,7 @@ A change that renames a resource or converts it to `count`/`for_each` MUST ship 
 
 ### IAC-08 · Every environment has a billing tripwire
 
-Every environment MUST get an AWS Budget (alerts at 80% actual and 100% forecast) in its first pipeline run, and every alert target MUST be `ericreillyconsulting@gmail.com`.
+Every environment MUST get an AWS Budget (alerts at 80% actual and 100% forecast) in its first pipeline run, and every alert target MUST be the owner's alert address (platform `.project/decisions.md`, D-080; not written here, because these standards are copied into a public repository). An agent that cannot read it asks the PM and never guesses.
 
 - **Why:** a CloudWatch EstimatedCharges alarm has no data in member accounts (FL-6 item 2; gencast ADR-015 §5, B-138; alert address owner 2026-10-16, Q-7).
 - **Reference:** GenCast `backend/terraform/modules/ops` (`aws_budgets_budget`); odds-analysis `modules/billing`.

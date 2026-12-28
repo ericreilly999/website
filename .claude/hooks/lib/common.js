@@ -230,6 +230,7 @@ const GATE_REASONS = {
   commit_chained: 'git-guard', // a committing git command after a git command that can leave conflicts, in the same Bash call
   shell_input_unread: 'git-guard', // a shell reading its commands from a pipe, a here-string or a redirect, which git-guard cannot check
   terraform_prod: 'git-guard', // terraform/tofu apply or destroy against a prod path or in a mgmt-* or platform-* folder
+  pipeline_approval: 'git-guard', // an AWS CodePipeline call that answers an approval or gets round one (git-guard.js PIPELINE_OPS)
   merge_no_approve: 'git-guard', // FC-14: no `Verdict: APPROVE` on the head commit
   merge_changes_requested: 'git-guard', // FC-14: the latest verdict on the head is not an approval
   merge_unverified: 'git-guard', // FC-14: the lookup failed or the PR could not be named
