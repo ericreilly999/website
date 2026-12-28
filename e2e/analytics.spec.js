@@ -261,7 +261,7 @@ test.describe('Experiment events', () => {
     expect(ex[0]).toMatchObject({ experiment: 'hero-02', variant: 'b' });
   });
 
-  test('WS3-AC-25 hero "Work with me" and bottom CTA send cta_click with experiment, variant and location before navigating', async ({ page, context, baseURL }) => {
+  test('WS3-AC-25 hero "Work with us" and bottom CTA send cta_click with experiment, variant and location before navigating', async ({ page, context, baseURL }) => {
     const g = await guardGoogle(context);
     await seedStorage(page, { analyticsConsent: 'granted', heroExperiment: ASSIGN('b') });
     await routeSiteConfig(page, baseURL);

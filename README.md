@@ -16,6 +16,7 @@ public/
   fonts/           # Self-hosted fonts and their licenses (file names carry a version: cached for a year)
   404.html         # Shown for unknown paths, with a 404 status
   favicon.svg      # Favicon
+  eric-reilly.jpg  # Headshot on the home and About pages
   robots.txt
 terraform/         # AWS infrastructure (Terraform): envs/staging, envs/prod, legacy
 .github/workflows/

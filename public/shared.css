@@ -666,6 +666,10 @@ header.hero-pitch .sub { font-size: 19px; }
   color: var(--fg-dim);
 }
 .tier-note { margin: 16px 0 0; font-size: 15px; color: var(--fg-dim); }
+.headshot { display: block; width: 100%; max-width: 160px; height: auto; border-radius: 8px; }
+.side .headshot { max-width: 220px; margin: 0 0 24px; }
+.person { display: grid; grid-template-columns: 160px 1fr; gap: 32px; align-items: center; }
+@media (max-width: 600px) { .person { grid-template-columns: 1fr; gap: 20px; } }
 .achievements-label {
   margin: 28px 0 14px;
   font-size: 17px;
