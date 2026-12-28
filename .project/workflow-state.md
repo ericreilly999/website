@@ -361,7 +361,7 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 
 ## Session - 2026-12-28 (cloud thread, one offer for small businesses)
 ### RESUME (latest - draft in a pull request, not deployed)
-- Done: home page rewritten around one promise, the remote tech department for small businesses, `/services` removed (`spec/small-business-home.md`).
+- Done: home page rewritten around one promise, the tech department for small businesses, `/services` removed (`spec/small-business-home.md`).
 - Staging is `d721d6b` (PR 106, run 51990601428, 2026-12-26). It still has the old offer.
 - Hold: unchanged. No production release until the owner says so.
 - Next: owner looks at the draft (SB-PM-01), then merge and Deploy Staging.

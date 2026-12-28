@@ -36,7 +36,8 @@ test.describe('Homepage: who leads the work', () => {
       const text = await page.locator('body').innerText();
       expect(text, p).not.toMatch(/\b(I|I'm|I'll|me|my)\b/);
       expect(text, p).not.toMatch(/\bour (team|engineers|staff)|team of|\d+ (people|engineers)/i);
-      expect(text, p).toMatch(/remote/i);
+      expect(text, p).toMatch(/remote-first, with onsite work in Tampa/i);
+      expect(await page.locator('header.hero').innerText(), p).not.toMatch(/remote/i);
     }
   });
 

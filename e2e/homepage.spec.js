@@ -13,7 +13,7 @@ test.describe('Homepage (consulting pitch)', () => {
   });
 
   test('page title leads with the name and describes the offer', async ({ page }) => {
-    await expect(page).toHaveTitle('Eric Reilly · The remote tech department for your small business');
+    await expect(page).toHaveTitle('Eric Reilly · The tech department for your small business');
   });
 
   test('meta description is on-pitch and has no White Glove or availability wording', async ({ page }) => {
@@ -29,7 +29,7 @@ test.describe('Homepage (consulting pitch)', () => {
     await expect(name).toHaveText('Eric Reilly');
     const heroA = page.locator('header.hero .hero-copy[data-variant="a"]');
     const headline = heroA.locator('h1.headline');
-    await expect(headline).toHaveText('The remote tech department for your small business.');
+    await expect(headline).toHaveText('The tech department for your small business.');
     await expect(headline.locator('.token')).not.toHaveCount(0);
     await expect(heroA.locator('.sub')).toHaveText("Websites, apps, and the systems behind them. We build it, fix it, and keep it running, so you don't have to.");
     const nameBox = await name.boundingBox();
@@ -48,7 +48,7 @@ test.describe('Homepage (consulting pitch)', () => {
 
   test('SB-AC-02 the offer is four short cards, who it is for, and what is not covered', async ({ page }) => {
     await expect(page.locator('.section-label').first()).toHaveText('What we handle');
-    await expect(page.locator('#tiers .prose')).toHaveText('Remote-first, for owner-run businesses with no technical staff.');
+    await expect(page.locator('#tiers .prose')).toHaveText('For owner-run businesses with no technical staff. Engagements are remote-first, with onsite work in Tampa available as needed.');
     const cards = page.locator('#tiers .tier');
     await expect(cards.locator('h3')).toHaveText(['Websites', 'Apps', 'Automations', 'Hosting and cloud']);
     await expect(cards.locator('.tier-desc')).toHaveText([
@@ -65,7 +65,7 @@ test.describe('Homepage (consulting pitch)', () => {
   test('SB-AC-03 no enterprise, cloud or reliability service is offered on the home, about or contact page', async ({ page }) => {
     await expect(page.locator('body')).not.toContainText(/enterprise|cloud reliability|fractional|cost optimization/i);
     await page.goto('/about');
-    await expect(page.locator('section.cta')).toContainText('a remote-first tech department for small businesses');
+    await expect(page.locator('section.cta')).toContainText('a tech department for small businesses');
     await expect(page.locator('section.cta')).not.toContainText(/reliability/i);
     await page.goto('/contact');
     await expect(page.locator('main, .wrap').first()).not.toContainText(/reliability/i);
