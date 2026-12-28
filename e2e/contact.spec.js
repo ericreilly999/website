@@ -80,12 +80,12 @@ test.describe('Contact page', () => {
     await expect(side.locator('dt', { hasText: 'Availability' })).toHaveCount(0);
   });
 
-  test('"What do you need?" select sits before the message with the four options', async ({ page }) => {
+  test('"What do you need?" select sits before the message with the three options', async ({ page }) => {
     await expect(page.locator('label[for="need"]')).toContainText('What do you need?');
     const need = page.locator('select#need');
     await expect(need).toBeVisible();
     const labels = await need.locator('option:not([value=""])').allInnerTexts();
-    expect(labels).toEqual(['Website', 'App', 'Cloud & reliability', 'Not sure']);
+    expect(labels).toEqual(['Website', 'App', 'Not sure']);
     const needBox = await need.boundingBox();
     const projectBox = await page.locator('#project').boundingBox();
     expect(needBox.y).toBeLessThan(projectBox.y);
@@ -110,8 +110,8 @@ test.describe('Contact page', () => {
     await page.locator('#name').fill('Test User');
     await page.locator('#email').fill('test@example.com');
     await page.locator('#company').fill('Acme');
-    await page.locator('#need').selectOption({ label: 'Cloud & reliability' });
-    await page.locator('#project').fill('Cut our cloud bill');
+    await page.locator('#need').selectOption({ label: 'Website' });
+    await page.locator('#project').fill('A booking page');
     await page.locator('#term').selectOption('1 month');
     await page.locator('#submitBtn').click();
     await expect(page.locator('.form-message.success')).toContainText('ok-from-mock');
@@ -120,11 +120,11 @@ test.describe('Contact page', () => {
     expect(body.email).toBe('test@example.com');
     expect(body.company).toBe('Acme');
     expect(body.term).toBe('1 month');
-    expect(body.need).toBe('Cloud & reliability');
+    expect(body.need).toBe('Website');
     // The existing mail path only knows the original five keys, so the need is
     // also carried inside the message text to be sure it reaches the inbox.
-    expect(body.project).toContain('Cut our cloud bill');
-    expect(body.project).toContain('Cloud & reliability');
+    expect(body.project).toContain('A booking page');
+    expect(body.project).toContain('Website');
     // B-Q43-04: the hidden honeypot travels with every submit, empty for real users.
     expect(body.website).toBe('');
     expect(Object.keys(body).sort()).toEqual(['company', 'email', 'name', 'need', 'project', 'term', 'website']);

@@ -13,7 +13,7 @@ test.describe('Homepage (consulting pitch)', () => {
   });
 
   test('page title leads with the name and describes the offer', async ({ page }) => {
-    await expect(page).toHaveTitle('Eric Reilly · Websites, apps, and cloud reliability');
+    await expect(page).toHaveTitle('Eric Reilly · Websites and apps for small businesses');
   });
 
   test('meta description is on-pitch and has no White Glove or availability wording', async ({ page }) => {
@@ -29,9 +29,9 @@ test.describe('Homepage (consulting pitch)', () => {
     await expect(name).toHaveText('Eric Reilly');
     const heroA = page.locator('header.hero .hero-copy[data-variant="a"]');
     const headline = heroA.locator('h1.headline');
-    await expect(headline).toHaveText('Launch it. Build it. Scale it.');
+    await expect(headline).toHaveText('I build websites and apps for small businesses.');
     await expect(headline.locator('.token')).not.toHaveCount(0);
-    await expect(heroA.locator('.sub')).toHaveText('Websites, custom apps, and reliable platforms, plus the leadership to keep them running.');
+    await expect(heroA.locator('.sub')).toHaveText('One senior engineer designs it, launches it, and can keep it running. You get a fixed quote before work starts.');
     const nameBox = await name.boundingBox();
     const headlineBox = await headline.boundingBox();
     expect(nameBox.y).toBeLessThan(headlineBox.y);
@@ -46,66 +46,34 @@ test.describe('Homepage (consulting pitch)', () => {
     await expect(links.nth(1)).toHaveAttribute('href', '/projects');
   });
 
-  test('three tier cards: Launch, Build, Scale, each with items and a one-line outcome', async ({ page }) => {
-    const tiers = page.locator('#tiers .tier');
-    await expect(tiers).toHaveCount(3);
-    const names = ['Launch', 'Build', 'Scale'];
-    for (let i = 0; i < 3; i++) {
-      const tier = tiers.nth(i);
-      await expect(tier.locator('h3')).toHaveText(names[i]);
-      expect(await tier.locator('li').count()).toBeGreaterThanOrEqual(3);
-      const outcome = tier.locator('.outcome');
-      await expect(outcome).toHaveCount(1);
-      expect((await outcome.innerText()).trim().length).toBeGreaterThan(10);
+  test('SB-AC-02 the offer is two cards, a website and an app, each one short description and a typical time', async ({ page }) => {
+    await expect(page.locator('.section-label').first()).toHaveText('What I build');
+    const cards = page.locator('#tiers .tier');
+    await expect(cards.locator('h3')).toHaveText(['A website', 'An app']);
+    await expect(cards.locator('.tier-term')).toHaveText(['Typical time: 1 month', 'Typical time: 2-3 months']);
+    await expect(cards.nth(0).locator('.tier-desc')).toHaveText('It says what you do, and customers can book or get in touch right from the page. I can host it for you or hand it over.');
+    await expect(cards.nth(1).locator('.tier-desc')).toHaveText('A web or mobile app for your customers or your team. It can connect to the tools you already use and take over work you do by hand.');
+    await expect(page.locator('#tiers li')).toHaveCount(0);
+  });
+
+  test('SB-AC-03 no enterprise, cloud or reliability service is offered on the home, about or contact page', async ({ page }) => {
+    await expect(page.locator('body')).not.toContainText(/enterprise|cloud reliability|fractional|cost optimization/i);
+    await page.goto('/about');
+    await expect(page.locator('section.cta')).toContainText('websites and apps for small businesses');
+    await expect(page.locator('section.cta')).not.toContainText(/cloud/i);
+    await page.goto('/contact');
+    await expect(page.locator('main, .wrap').first()).not.toContainText(/reliability/i);
+  });
+
+  test('SB-AC-04 nothing links to the removed services page', async ({ page }) => {
+    for (const p of ['/', '/about', '/projects', '/contact', '/links', '/privacy', '/case-study-gencast']) {
+      await page.goto(p);
+      await expect(page.locator('a[href^="/services"]'), p).toHaveCount(0);
     }
-    await expect(tiers.nth(0)).toContainText(/websites/i);
-    await expect(tiers.nth(0)).toContainText(/landing pages/i);
-    await expect(tiers.nth(0)).toContainText(/booking/i);
-    await expect(tiers.nth(0)).toContainText(/hosting/i);
-    await expect(tiers.nth(0).locator('li')).toHaveText([
-      'Websites and landing pages',
-      'Booking and forms',
-      'Hosting done right',
-      'SEO optimization',
-    ]);
-    // Owner copy 2026-10-19: a supporting line on every card, plus a typical term.
-    // Owner copy 2026-11-27: Launch has its own supporting line.
-    const LAUNCH_SUPPORT = 'A public profile for your business, hosted by me or handed over to you.';
-    const SUPPORT = 'A production-ready app your customers and employees can use.';
-    const SCALE_SUPPORT = 'From requirements gathering to deliverables to results. A multi-month engagement that can run open-ended.';
-    const supports = [LAUNCH_SUPPORT, SUPPORT, SCALE_SUPPORT];
-    const terms = ['Typical term: 1 month', 'Typical term: 2-3 months', 'Typical term: 3+ months'];
-    for (let i = 0; i < 3; i++) {
-      await expect(tiers.nth(i).locator('.outcome')).toHaveText(supports[i]);
-      await expect(tiers.nth(i).locator('.tier-term')).toHaveText(terms[i]);
-    }
-    await expect(tiers.nth(1)).toContainText(/web and mobile apps/i);
-    await expect(tiers.nth(1)).toContainText(/AI features/i);
-    await expect(tiers.nth(1)).toContainText(/automations/i);
-    await expect(tiers.nth(1)).toContainText(/integrations/i);
-    await expect(tiers.nth(2)).toContainText(/cloud architecture/i);
-    await expect(tiers.nth(2)).toContainText(/reliability/i);
-    await expect(tiers.nth(2)).toContainText(/cost/i);
-    const scale = tiers.nth(2);
-    await expect(scale.locator('.tier-sub')).toHaveText('Mature your Enterprise');
-    await expect(page.locator('.section-label').first()).toHaveText('What I offer');
-    await expect(page.locator('body')).not.toContainText(/what i build/i);
-    await expect(scale.locator('li')).toHaveText([
-      'Cloud architecture and cost optimization',
-      'Reliability, Observability, and incident response',
-      'Fractional technical leadership',
-    ]);
-    expect(await scale.innerText()).not.toMatch(/—|–/);
   });
 
   test('no prices, no White Glove, no availability line', async ({ page }) => {
-    // #experience (owner copy 2026-10-19) cites "$250M ARR" for the employer; that is not a service price.
-    // The exemption is scoped to #experience only.
-    const text = await page.locator('body').evaluate((b) => {
-      const c = b.cloneNode(true);
-      c.querySelectorAll('#experience').forEach((n) => n.remove());
-      return c.innerText;
-    });
+    const text = await page.locator('body').innerText();
     // T-07 / WS-19: the footer names the legal entity "White Glove Integrated Solutions LLC";
     // the White Glove check excludes the footer only (e2e/footer-llc.spec.js pins the footer).
     const outsideFooter = await page.locator('body').evaluate((b) => {
@@ -119,13 +87,13 @@ test.describe('Homepage (consulting pitch)', () => {
     expect(text).not.toMatch(/open for selective/i);
   });
 
-  test('proof strip: GenCast, Football Odds Analysis Engine, DrinkUp tiles link to /projects', async ({ page }) => {
+  test('proof strip: GenCast, This website, DrinkUp tiles link to /projects', async ({ page }) => {
     const tiles = page.locator('#proof a.tile');
     await expect(tiles).toHaveCount(3);
     const expected = [
       ['GenCast', 'In production, waitlist open'],
-      ['Football Odds Analysis Engine', 'Live paper-trading season in progress'],
-      ['DrinkUp', 'Paused, built through final hardening'],
+      ['This website', 'Live'],
+      ['DrinkUp', 'Paused before launch'],
     ];
     for (let i = 0; i < 3; i++) {
       await expect(tiles.nth(i)).toHaveAttribute('href', '/projects');
@@ -147,9 +115,9 @@ test.describe('Homepage (consulting pitch)', () => {
     await expect(steps.nth(3)).toContainText(/ongoing support/i);
   });
 
-  test('sections appear in order: hero, tiers, proof, how it works, CTA', async ({ page }) => {
+  test('sections appear in order: hero, offer, how it works, proof, experience, CTA', async ({ page }) => {
     const ys = [];
-    for (const sel of ['header.hero', '#tiers', '#proof', '#how', 'section.cta']) {
+    for (const sel of ['header.hero', '#tiers', '#how', '#proof', '#experience', 'section.cta']) {
       const box = await page.locator(sel).boundingBox();
       ys.push(box.y);
     }
@@ -164,8 +132,7 @@ test.describe('Homepage (consulting pitch)', () => {
   });
 
   test('full work history is not on the landing page (only the #experience summary)', async ({ page }) => {
-    await expect(page.locator('.highlights')).toHaveCount(1);
-    await expect(page.locator('#experience .highlights')).toHaveCount(1);
+    await expect(page.locator('.highlights, .roles, .achievements')).toHaveCount(0);
     await expect(page.locator('.rows .row')).toHaveCount(0);
     await expect(page.getByText('FIS Global')).toHaveCount(0);
     await expect(page.getByText('Togetherwork')).toHaveCount(0);

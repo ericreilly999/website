@@ -1,6 +1,6 @@
 # Spec: services page
 
-**Status:** Built for staging. Production waits until the owner has looked at staging.
+**Status:** Replaced on 2026-12-28 by `spec/small-business-home.md`. The page was on staging only and is removed.
 **Date:** 2026-12-23
 **Source:** owner chat, 2026-12-23: "gencast and website features can go to staging. hold website until i look"
 

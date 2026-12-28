@@ -44,7 +44,7 @@ const {
 } = require('./support/site-harness');
 
 const BANNER_COPY = 'I use Google Analytics to see which pages people read. Nothing loads unless you accept.';
-const ASSIGN = (v) => JSON.stringify({ id: 'hero-01', variant: v });
+const ASSIGN = (v) => JSON.stringify({ id: 'hero-02', variant: v });
 
 function bannerParts(page) {
   const banner = page.locator('.consent-banner');
@@ -224,7 +224,7 @@ test.describe('Banner mode, first visit (J5)', () => {
 });
 
 test.describe('Experiment events', () => {
-  test('WS3-AC-24 granted + stored "b": exactly one ab_exposure {hero-01, b}; no banner', async ({ page, context, baseURL }) => {
+  test('WS3-AC-24 granted + stored "b": exactly one ab_exposure {hero-02, b}; no banner', async ({ page, context, baseURL }) => {
     const g = await guardGoogle(context);
     await seedStorage(page, { analyticsConsent: 'granted', heroExperiment: ASSIGN('b') });
     await routeSiteConfig(page, baseURL);
@@ -233,7 +233,7 @@ test.describe('Experiment events', () => {
     await expectGaActive(page, g);
     const ex = await events(page, 'ab_exposure');
     expect(ex.length).toBe(1);
-    expect(ex[0]).toMatchObject({ experiment: 'hero-01', variant: 'b', transport_type: 'beacon' });
+    expect(ex[0]).toMatchObject({ experiment: 'hero-02', variant: 'b', transport_type: 'beacon' });
   });
 
   test('WS3-AC-24 granted + stored "b" viewed as /?hero=a: no ab_exposure', async ({ page, context, baseURL }) => {
@@ -258,7 +258,7 @@ test.describe('Experiment events', () => {
     await expectGaActive(page, g);
     const ex = await events(page, 'ab_exposure');
     expect(ex.length).toBe(1);
-    expect(ex[0]).toMatchObject({ experiment: 'hero-01', variant: 'b' });
+    expect(ex[0]).toMatchObject({ experiment: 'hero-02', variant: 'b' });
   });
 
   test('WS3-AC-25 hero "Work with me" and bottom CTA send cta_click with experiment, variant and location before navigating', async ({ page, context, baseURL }) => {
@@ -273,8 +273,8 @@ test.describe('Experiment events', () => {
     await page.locator('.cta-btn').click();
     await expect.poll(async () => (await events(page, 'cta_click')).length).toBe(2);
     const clicks = await events(page, 'cta_click');
-    expect(clicks[0]).toMatchObject({ experiment: 'hero-01', variant: 'b', location: 'hero', transport_type: 'beacon' });
-    expect(clicks[1]).toMatchObject({ experiment: 'hero-01', variant: 'b', location: 'cta', transport_type: 'beacon' });
+    expect(clicks[0]).toMatchObject({ experiment: 'hero-02', variant: 'b', location: 'hero', transport_type: 'beacon' });
+    expect(clicks[1]).toMatchObject({ experiment: 'hero-02', variant: 'b', location: 'cta', transport_type: 'beacon' });
     expect(new URL(page.url()).pathname).toBe('/');
     // The secondary hero button is not a conversion.
     await page.locator('.hero-links li:nth-child(2) a').click();
@@ -309,7 +309,7 @@ test.describe('Contact conversion', () => {
     await page.locator('#submitBtn').click();
   }
 
-  test('WS3-AC-26 2xx submit pushes contact_submit {hero-01, a} with no form data in any event', async ({ page, context, baseURL }) => {
+  test('WS3-AC-26 2xx submit pushes contact_submit {hero-02, a} with no form data in any event', async ({ page, context, baseURL }) => {
     const g = await guardGoogle(context);
     await seedStorage(page, { analyticsConsent: 'granted', heroExperiment: ASSIGN('a') });
     await routeSiteConfig(page, baseURL);
@@ -320,7 +320,7 @@ test.describe('Contact conversion', () => {
     await expect(page.locator('.form-message.success')).toBeVisible();
     await expect.poll(async () => (await events(page, 'contact_submit')).length).toBe(1);
     const [ev] = await events(page, 'contact_submit');
-    expect(ev).toMatchObject({ experiment: 'hero-01', variant: 'a', transport_type: 'beacon' });
+    expect(ev).toMatchObject({ experiment: 'hero-02', variant: 'a', transport_type: 'beacon' });
     const all = JSON.stringify(await dataLayer(page));
     for (const v of [NAME, 'Uniquename7731', EMAIL, MESSAGE]) expect(all).not.toContain(v);
     expect(calls.length).toBe(1);
