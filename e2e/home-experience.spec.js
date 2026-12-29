@@ -7,13 +7,14 @@ test.describe('Homepage: who leads the work', () => {
     await page.goto('/');
   });
 
-  test('SB-AC-05 names the lead, the current title and the published result, and links to /about', async ({ page }) => {
+  test('SB-AC-05 names the lead, the current title and the track record, and links to /about', async ({ page }) => {
     const exp = page.locator('section#experience');
     await expect(exp.locator('h2')).toHaveText('Who leads the work');
     await expect(exp.locator('p')).toHaveCount(1);
     await expect(exp).toContainText('led by Eric Reilly, with more people brought in when needed');
     await expect(exp).toContainText('Senior Cloud Architect');
-    await expect(exp).toContainText('over 70% in one year');
+    await expect(exp).toContainText('with a proven track record of completing complex technical projects on time and on budget');
+    await expect(exp).not.toContainText(/%|incident/);
     await expect(exp.locator('a')).toHaveAttribute('href', '/about');
     await page.goto('/about');
     await expect(page.locator('body')).toContainText('Senior Cloud Architect');
