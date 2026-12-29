@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 'use strict';
-// PreToolUse on ArtifactData: decision-card writing checks (docs/agent-conventions/decision-card.md)
+// PreToolUse on every tool that writes page documents: the artifacts server's db_write, db_write_files and db_str_replace,
+// and ArtifactData, the tool they replaced (gone from sessions by 2026-12-29). settings.fragment.json registers both names;
+// writesOf() turns either shape into one list. Decision-card writing checks (docs/agent-conventions/decision-card.md)
 // plus contract C2, for set/update/batch/str_replace writes into the `decisions` collection.
 // FL-26 A (2026-11-06): a `kind: "release"` card carries the release-notes object, and a NEW decide card whose
 // title is a version-tag or copy approval (P-11) is refused unless it carries `tier3_reason`.
@@ -21,10 +23,12 @@
 //   local_task   local: a `set` that creates a task with a required field missing or badly typed (local-tasks.md)
 //   delete       decisions: any delete
 //   thread       decisions, local, queue, relays: a `thread` that is not an array of {at, by|from, text|msg}
+//   unreadable   decisions, local, queue, relays: a write whose document or target this hook cannot read, so cannot check
 // The hook never reads the stored document, so it cannot tell that a `thread` got shorter or that a card already exists.
 // A block carries gate reason card_format or answer_write, logged by runHook as a gate-event line.
 
 const fs = require('node:fs');
+const path = require('node:path');
 const C = require('./lib/common');
 
 const ASKS = ['decide', 'do', 'fyi'];
@@ -522,9 +526,9 @@ function answerViolation(data, payload, env = process.env) {
 }
 
 function loadData(entry) {
-  if (entry.data && typeof entry.data === 'object') return entry.data;
-  if (entry.file_path) { try { return JSON.parse(fs.readFileSync(C.nativePath(entry.file_path), 'utf8')); } catch { return null; } }
-  return null;
+  let data = entry.data;
+  if (!data && entry.file_path) { try { data = JSON.parse(fs.readFileSync(C.nativePath(entry.file_path), 'utf8')); } catch { return null; } }
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
 }
 
 function collectionOf(collection) { return String(collection || '').replace(/^\/+|\/+$/g, ''); }
@@ -546,7 +550,7 @@ const LOCAL_KINDS = ['network', 'gh-dispatch', 'aws-account', 'local-tool', 'rel
 const LOCAL_STATUSES = ['open', 'claimed', 'done', 'failed', 'dropped', 'closed'];
 const CARD_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const QUEUE_ID_RE = /^Q-\d+$/;
-const RULES = { CODES: ['id_mismatch', 'doc_id_field', 'nested_data', 'clock', 'local_task', 'delete', 'thread'], PAGE_COLLECTIONS, NESTED_DATA_COLLECTIONS, CLOCK_FIELDS, CLOCK_AHEAD_MIN, LOCAL_KINDS, LOCAL_STATUSES };
+const RULES = { CODES: ['id_mismatch', 'doc_id_field', 'nested_data', 'clock', 'local_task', 'delete', 'thread', 'unreadable'], PAGE_COLLECTIONS, NESTED_DATA_COLLECTIONS, CLOCK_FIELDS, CLOCK_AHEAD_MIN, LOCAL_KINDS, LOCAL_STATUSES };
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const plainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -651,6 +655,8 @@ function localTaskProblems(d, docId) {
 const DELETE_MSG = 'delete: an agent never deletes a decision card: the card, its thread and its answer are the record of what the owner was asked and approved. '
   + 'Close it instead: `update` it, pinned, with status "superseded" (or "closed") and a one-sentence `outcome`; a card that really must go is removed by the owner';
 
+const UNREADABLE_MSG = 'unreadable: this hook cannot read the document, so it cannot check it and the write is blocked. Send `data` as an object, or `file_path` as the absolute path of an existing file that holds one JSON object';
+
 /** The page-write checks for one set or update (rule codes in RULES.CODES). */
 function pageWriteProblems(op, coll, entry, data, now, skipClock = []) {
   const out = [];
@@ -669,7 +675,7 @@ function checkWrite(op, entry, payload, now, env = process.env) {
   if (coll !== 'decisions') {
     if (op === 'str_replace') return []; // the hook cannot see the field's resulting text
     const d = loadData(entry);
-    return d ? pageWriteProblems(op, coll, entry, d, now) : [];
+    return d ? pageWriteProblems(op, coll, entry, d, now) : [UNREADABLE_MSG];
   }
   if (op === 'str_replace') {
     if (entry.field === 'answer') return [answerViolation({ answer: null }, payload, env)];
@@ -682,7 +688,7 @@ function checkWrite(op, entry, payload, now, env = process.env) {
     return [];
   }
   const data = loadData(entry);
-  if (!data) return [];
+  if (!data) return [UNREADABLE_MSG];
   const out = [];
   const av = answerViolation(data, payload, env); if (av) out.push(av);
   const creating = op === 'set' && !entry.if_version;
@@ -702,9 +708,41 @@ function checkWrite(op, entry, payload, now, env = process.env) {
   return out;
 }
 
-function decide(payload, ctx = {}) {
-  if (payload.tool_name !== 'ArtifactData') return null;
+// Any server name, as in the registered matcher: it was the tool's rename that switched these checks off.
+const DB_TOOL_RE = /^mcp__.*__(db_write|db_write_files|db_str_replace)$/;
+
+/** One op of the db_* tools as the {op, entry} checkWrite() takes: `path` is "<collection>/<id>" and `ifVersion` is the pin.
+ * `merge` creates the document when there is none, and only a write to a document that does not exist may leave
+ * `ifVersion` out, so an unpinned merge is checked as the create it is (`set`) and a pinned one as an `update`. */
+function dbWrite(op, w) {
+  if (!plainObject(w) || typeof w.path !== 'string') return null;
+  // A path the server might resolve or decode to another document than the one read here.
+  if (/(^|\/)\s*\.\.?\s*(\/|$)|[%\\]/.test(w.path)) return null;
+  const parts = w.path.split('/').map((x) => x.trim()).filter(Boolean);
+  const doc_id = parts.length > 1 ? parts.pop() : '';
+  const kind = op === 'merge' ? (w.ifVersion ? 'update' : 'set') : op;
+  // db_write_files takes absolute paths only; a relative one could name another file here than in the client.
+  const file_path = typeof w.file_path === 'string' && path.isAbsolute(C.nativePath(w.file_path)) ? w.file_path : undefined;
+  return { op: kind, entry: { collection: parts.join('/'), doc_id, if_version: w.ifVersion, data: w.data, file_path, field: w.field, new_str: w.new_str } };
+}
+
+/** Every write in the call as [{op, entry}]; [] for a read or another tool; an entry is null when it cannot be read. */
+function writesOf(payload) {
   const input = payload.tool_input || {};
+  if (payload.tool_name === 'ArtifactData') {
+    if (input.action === 'batch') return (input.writes || []).map((w) => ({ op: w.op, entry: w }));
+    return ['set', 'update', 'str_replace', 'delete'].includes(input.action) ? [{ op: input.action, entry: input }] : [];
+  }
+  const m = DB_TOOL_RE.exec(payload.tool_name || '');
+  if (!m) return [];
+  if (m[1] === 'db_str_replace') return [dbWrite('str_replace', input)];
+  const list = m[1] === 'db_write' ? input.ops : input.files;
+  return Array.isArray(list) ? list.map((w) => dbWrite(w && w.op, m[1] === 'db_write_files' && plainObject(w) ? { ...w, data: undefined } : w)) : [null];
+}
+
+function decide(payload, ctx = {}) {
+  const writes = writesOf(payload);
+  if (!writes.length) return null;
   const now = ctx.now || Date.now();
   const env = ctx.env || process.env;
   const problems = [];
@@ -712,17 +750,17 @@ function decide(payload, ctx = {}) {
   const run = (op, w) => {
     for (const p of checkWrite(op, w, payload, now, env)) { colls.add(collectionOf(w.collection)); problems.push(`${collectionOf(w.collection)}/${w.doc_id}: ${p}`); }
   };
-  if (input.action === 'batch') {
-    for (const w of input.writes || []) run(w.op, w);
-  } else if (['set', 'update', 'str_replace', 'delete'].includes(input.action)) {
-    run(input.action, input);
+  for (const w of writes) {
+    if (w) run(w.op, w.entry);
+    else problems.push('unreadable: this hook cannot tell which document the call writes, so it is blocked. Send `ops` (db_write) or `files` (db_write_files) as an array of objects, each with a string `path` "<collection>/<id>" written plainly (no `.`, `..`, `%` or backslash)');
   }
   if (!problems.length) return null;
   const reason = problems.some((p) => p.includes(ANSWER_RULE)) ? 'answer_write' : 'card_format';
   const head = colls.size === 1 && colls.has('decisions')
     ? 'Decision card check failed (docs/agent-conventions/decision-card.md, contract C2)'
     : 'Page write check failed (docs/agent-conventions/hooks.md, Page-write checks; local-tasks.md; queue-and-relays.md)';
-  return { block: `${head}. Fix and re-send:\n- ${problems.join('\n- ')}`, gate: { reason } };
+  const names = payload.tool_name === 'ArtifactData' ? '' : '\n(In this tool, `if_version` is `ifVersion`, `get` is db_get, and `set`, `update` and `delete` are ops of db_write.)';
+  return { block: `${head}. Fix and re-send:\n- ${problems.join('\n- ')}${names}`, gate: { reason } };
 }
 
 module.exports = { decide, validateCard, sentenceCount, internalId, answerViolation, RULES, V2 };

@@ -32,7 +32,7 @@ A PR MUST merge only by `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f m
 
 - **Why:** the merge gate can only check what it can see, and the MCP merge bypassed it (FC-14, owner chat 2026-10-21; protected paths owner 2026-10-24; protected-path PRs merge like any other after review, owner chat 2026-11-01; hooks and allowed actions back with the owner, owner chat 2026-12-22).
 - **Reference:** [code-reviewer](../../agents/code-reviewer.md) step 9; [hooks](../agent-conventions/hooks.md) merge gate.
-- **Enforced by:** `git-guard.js` (merge gate and the MCP merge block); review for the owner-merged exception, which no hook checks.
+- **Enforced by:** `git-guard.js` (merge gate, which also refuses an owner-merged PR in the claude repo, and the MCP merge block); review for a Tier 3 card due before the merge, and for an owner-merged change in a project repo.
 
 ### CLOUD-05 · Every run leaves an audit trail
 

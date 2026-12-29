@@ -234,6 +234,7 @@ const GATE_REASONS = {
   merge_no_approve: 'git-guard', // FC-14: no `Verdict: APPROVE` on the head commit
   merge_changes_requested: 'git-guard', // FC-14: the latest verdict on the head is not an approval
   merge_unverified: 'git-guard', // FC-14: the lookup failed or the PR could not be named
+  merge_owner_only: 'git-guard', // an approved claude-repo PR that changes hooks or allowed actions: the owner merges it
   merge_mcp: 'git-guard', // a merge through an MCP merge tool (mcp__*__merge_pull_request), which FC-14 cannot check
   uncommitted_project: 'stop-checks', // per-project session Stop: .project/ uncommitted
   uncommitted_fleet_state: 'stop-checks', // fleet session Stop: fleet-state uncommitted
