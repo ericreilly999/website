@@ -32,7 +32,7 @@ The experiment id changed because both texts changed, so results do not mix with
 - **SB-AC-02** The offer is four cards (Websites, Apps, Automations, Hosting and cloud), each with one short description and no item list. Websites and Apps give a typical time. A line above says who it is for, and a line below says what is not covered.
 - **SB-AC-03** The home page, the About closing box and the contact page offer no enterprise or reliability consulting. The contact form asks for Website, App, Automation, Hosting or cloud, or Not sure.
 - **SB-AC-04** `/services` is gone: no page, nav link, sitemap entry, build entry or deploy step.
-- **SB-AC-05** "Who leads the work" is one paragraph that names the owner as lead, with the current title, the banking and software platform background and a general track record in the owner's words, and links to `/about`. Specific results, such as fewer incidents, appear on `/about` only.
+- **SB-AC-05** "Who leads the work" is one paragraph that names the owner as lead, followed by the owner's own two sentences: role, years, background and a general track record, and links to `/about`. Specific results, such as fewer incidents, appear on `/about` only.
 - **SB-AC-06** Home page order: hero, offer, how it works, recent work, who leads the work, closing box.
 - **SB-AC-07** The headshot shows on the home and About pages with the alt text "Eric Reilly".
 - **SB-AC-08** The home and contact pages never say "I" or "me" (the message after a contact form is sent included), claim no team or headcount, and say outside the hero that work is remote-first, with onsite work in Tampa as needed.
