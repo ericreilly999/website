@@ -158,7 +158,8 @@ test.describe('About page content', () => {
   });
 
   test('experience rows show correct job titles', async ({ page }) => {
-    await expect(page.getByText('Senior Cloud Architect').first()).toBeVisible();
+    await expect(page.getByText('Cloud Architect').first()).toBeVisible();
+    expect(await page.content()).not.toMatch(/senior cloud architect/i); // owner, 2026-12-30
     await expect(page.getByText('Senior SRE Manager')).toBeVisible();
     await expect(page.getByText('Programmer Analyst')).toBeVisible();
   });
@@ -186,7 +187,7 @@ test.describe('About page (moved from homepage)', () => {
   test('page title is "About · Eric Reilly" and meta description has no White Glove', async ({ page }) => {
     await expect(page).toHaveTitle('About · Eric Reilly');
     const content = (await page.locator('meta[name="description"]').getAttribute('content')) || '';
-    expect(content).toMatch(/Eric Reilly|Senior Cloud Architect/);
+    expect(content).toMatch(/Eric Reilly|Cloud Architect/);
     expect(content).not.toMatch(/white glove/i);
   });
 
@@ -205,7 +206,7 @@ test.describe('About page (moved from homepage)', () => {
 
   test('side panel lists role, company, base, school', async ({ page }) => {
     const side = page.locator('.side');
-    await expect(side).toContainText('Senior Cloud Architect');
+    await expect(side).toContainText('Cloud Architect');
     await expect(side).toContainText('Togetherwork');
     await expect(side).toContainText('Tampa, FL');
     await expect(side).toContainText('B.S. IT Management');

@@ -364,4 +364,5 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Done: home page rewritten around one promise, the tech department for small businesses, `/services` removed (`spec/small-business-home.md`).
 - Staging is `d721d6b` (PR 106, run 51990601428, 2026-12-26). It still has the old offer.
 - Hold: unchanged. No production release until the owner says so.
+- 2026-12-30: the owner changed the current job title to "Cloud Architect" on every page (replaces the 2026-12-25 entry above).
 - Next: owner looks at the draft (SB-PM-01), then merge and Deploy Staging.

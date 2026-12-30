@@ -16,7 +16,7 @@ test.describe('Homepage: who leads the work', () => {
     await expect(exp).not.toContainText(/%|incident/);
     await expect(exp.locator('a')).toHaveAttribute('href', '/about');
     await page.goto('/about');
-    await expect(page.locator('body')).toContainText('Senior Cloud Architect');
+    await expect(page.locator('body')).toContainText('Cloud Architect');
     await expect(page.locator('body')).toContainText('over 70% in one year');
   });
 
