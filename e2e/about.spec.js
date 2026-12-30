@@ -173,8 +173,8 @@ test.describe('About page content', () => {
     await expect(page.getByText(/observability/i).first()).toBeVisible();
   });
 
-  test('shows 7+ years in the summary text', async ({ page }) => {
-    await expect(page.getByText(/7\+ years/)).toBeVisible();
+  test('shows 8 years in the summary text', async ({ page }) => {
+    await expect(page.getByText(/8 years/)).toBeVisible();
   });
 });
 

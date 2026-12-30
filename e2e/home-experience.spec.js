@@ -12,12 +12,13 @@ test.describe('Homepage: who leads the work', () => {
     await expect(exp.locator('h2')).toHaveText('Who leads the work');
     await expect(exp.locator('p')).toHaveCount(1);
     await expect(exp).toContainText('led by Eric Reilly, with more people brought in when needed');
-    await expect(exp).toContainText('Eric is a Cloud Architect with 9 years of experience in financial technology and PE-backed software platforms. He has a strong track record in completing complex technical projects on time and on budget.');
+    await expect(exp).toContainText('Eric is a Cloud Architect with 8 years of experience in financial technology and PE-backed software platforms. He has a strong track record in completing complex technical projects on time and on budget.');
     await expect(exp).not.toContainText(/%|incident/);
     await expect(exp.locator('a')).toHaveAttribute('href', '/about');
     await page.goto('/about');
     await expect(page.locator('body')).toContainText('Cloud Architect');
     await expect(page.locator('body')).toContainText('over 70% in one year');
+    await expect(page.locator('header.hero')).toContainText('8 years'); // same number as the home page
   });
 
   for (const p of ['/', '/about']) {
