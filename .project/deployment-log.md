@@ -4,6 +4,15 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2026-12-26 - `d721d6b` - Staging only
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [51990601428](https://github.com/ericreilly999/website/actions/runs/51990601428) (dispatch, 18:34:03Z to 18:38:33Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
+**Commit:** d721d6be32c9f39ec7961ec7c0b435c1223129cf
+**Contents:** PR 106 (current job title, records, wider accessibility tests).
+**Status:** On staging. Production stays on v0.3.1.
+
+---
+
 ## 2026-12-23 - `76de287` - Staging only
 
 **Deployed by:** GitHub Actions `Deploy Staging` run [51428683472](https://github.com/ericreilly999/website/actions/runs/51428683472) (dispatch, 20:16:58Z to 20:27:36Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded. First run with the action versions from PR 101.

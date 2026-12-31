@@ -30,25 +30,25 @@ const { expect } = require('@playwright/test');
 
 const TEST_ID = 'G-TEST123456';
 const GA_HOST_RE = /^https?:\/\/([^/]*\.)?(googletagmanager\.com|google-analytics\.com|analytics\.google\.com|doubleclick\.net)(\/|$|\?|:)/i;
-// Every main-site page. The name (and "six pages" in test titles) predates /services.
-const SIX_PAGES = ['/', '/about', '/projects', '/contact', '/links', '/privacy', '/services'];
+// Every main-site page. The name says how many there are.
+const SIX_PAGES = ['/', '/about', '/projects', '/contact', '/links', '/privacy'];
 const LINKEDIN_URL = 'https://www.linkedin.com/in/eric-reilly-sre/';
 const GITHUB_URL = 'https://github.com/ericreilly999';
-const NAV_HREFS = ['/services', '/about', '/projects', '/contact', LINKEDIN_URL, GITHUB_URL];
+const NAV_HREFS = ['/about', '/projects', '/contact', LINKEDIN_URL, GITHUB_URL];
 // The hostnames the shipped site-config.js allowlists (gaHostnames). Written out here rather
 // than read from the page, so a wrong allowlist fails the tests instead of steering them.
 const ANALYTICS_HOSTNAMES = ['ericreilly.com', 'www.ericreilly.com'];
 const CONTACT_API = '**/prod/contact';
 
 const HERO_A = {
-  headline: 'Launch it. Build it. Scale it.',
-  token: 'Scale it.',
-  sub: 'Websites, custom apps, and reliable platforms, plus the leadership to keep them running.',
+  headline: 'The tech department for your small business.',
+  token: 'small business.',
+  sub: "Websites, apps, and the systems behind them. We build it, fix it, and keep it running, so you don't have to.",
 };
 const HERO_B = {
-  headline: 'One engineer. Start to finish.',
-  token: 'Start to finish.',
-  sub: 'I plan, build, and run your website, app, or cloud platform, with one fixed quote and no agency overhead.',
+  headline: 'We run the tech. You run the business.',
+  token: 'You run the business.',
+  sub: 'Your small business gets a tech department: websites, apps, and automations, built and kept running.',
 };
 
 /**

@@ -1,6 +1,6 @@
 # Eric Reilly Website
 
-Personal website for [ericreilly.com](https://ericreilly.com) — static HTML with a shared design system supporting light and dark themes (dark by default, user-toggleable, persisted per-browser via `localStorage`). Pages: home, services, about, projects, contact, links, privacy. Deployed to S3 + CloudFront via GitHub Actions with OIDC.
+Personal website for [ericreilly.com](https://ericreilly.com) — static HTML with a shared design system supporting light and dark themes (dark by default, user-toggleable, persisted per-browser via `localStorage`). Pages: home, about, projects, contact, links, privacy. Deployed to S3 + CloudFront via GitHub Actions with OIDC.
 
 ---
 
@@ -9,7 +9,6 @@ Personal website for [ericreilly.com](https://ericreilly.com) — static HTML wi
 ```
 public/
   index.html       # Landing page (consulting pitch)
-  services.html    # What Launch, Build and Scale include
   about.html       # About / work history
   projects.html    # Projects listing
   contact.html     # Contact form
@@ -17,6 +16,7 @@ public/
   fonts/           # Self-hosted fonts and their licenses (file names carry a version: cached for a year)
   404.html         # Shown for unknown paths, with a 404 status
   favicon.svg      # Favicon
+  eric-reilly.jpg  # Headshot on the home and About pages
   robots.txt
 terraform/         # AWS infrastructure (Terraform): envs/staging, envs/prod, legacy
 .github/workflows/
