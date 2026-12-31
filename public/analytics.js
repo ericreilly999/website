@@ -96,7 +96,7 @@
       banner.setAttribute('role', 'region');
       banner.setAttribute('aria-label', 'Analytics choice');
       var p = d.createElement('p'), a = d.createElement('a'), row = d.createElement('div');
-      p.textContent = 'I use Google Analytics to see which pages people read. Nothing loads unless you accept. ';
+      p.textContent = 'This site uses Google Analytics to see which pages people read. Nothing loads unless you accept. ';
       a.setAttribute('href', '/privacy');
       a.textContent = 'privacy';
       p.appendChild(a);

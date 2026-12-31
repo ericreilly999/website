@@ -167,7 +167,7 @@ Assignment lookup for D6: on the home page use `window.heroExperiment` (assigned
 
 **Banner.** Inserted by `analytics.js` as the last child of `<body>`: `<div class="consent-banner" role="region" aria-label="Analytics choice">` with text, an `Accept` button, a `Decline` button and a `privacy` link to `/privacy`. `position: fixed`, bottom of the viewport, max width the content column, both buttons the same size and visual weight, styled from the design tokens (correct in both themes). Copy:
 
-> I use Google Analytics to see which pages people read. Nothing loads unless you accept. [privacy]  [Decline] [Accept]
+> This site uses Google Analytics to see which pages people read. Nothing loads unless you accept. [privacy]  [Decline] [Accept]
 
 Accept: store `granted`, remove the banner, activate GA. Decline: store `denied`, remove the banner, and if GA is active on this page apply D10. Neither choice reloads the page. The banner does not trap focus and does not block interaction with the page.
 
