@@ -266,8 +266,7 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 
 - [x] **CS-QA-01** (QA, S): `e2e/case-studies.spec.js` and the sitemap count, written before the pages. AC: CS-AC-01 to 10
 - [x] **CS-DEV-01** (FRONTEND-DEV, M): three pages, links from `/projects`, build list, deploy loops, sitemap. AC: CS-AC-01 to 10. Depends On: CS-QA-01
-- [ ] **CS-QA-02** (QA, S): Deploy Staging run green on the merge commit and verifier sign-off. Depends On: merge
-  - Staging run green on the merge commit `197c2b1` (PR 97, run 51251119340, 2026-12-23). Still open: verifier sign-off.
+- [x] **CS-QA-02** (QA, S): Deploy Staging run green on the merge commit and verifier sign-off. Depends On: merge. Signed off with the release, `.project/verification/113.md`
 - [x] **CS-PM-01** (PM, XS): owner looks at staging and says whether it goes to production. Depends On: CS-QA-02
 - [x] **CS-DEV-02** (FRONTEND-DEV, S): Loopworks row on `/projects` and `/case-study-loopworks`, with tests (owner request, 2026-12-23). AC: CS-AC-01 to 11
 - [x] **CS-PM-02** (PM, XS): owner checks the Loopworks page on staging; its status facts are checked again before production. Depends On: CS-DEV-02. Facts rechecked 2026-12-31: nothing on the site claims more than is true; some lines now say too little (`.project/decisions.md`)
@@ -280,5 +279,6 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [x] **SB-PM-01** (PM, XS): owner looks at the draft and gives changes or a yes for staging. Depends On: SB-DEV-01. Merged as `278acbe` (PR 111), on staging 2026-12-31 (run 52897265539)
 - [x] **SB-PM-02** (PM, XS): owner looks at staging and says whether it goes to production. 2026-12-31, owner: "This looks good. Let's ship to prod"
 - [x] **SB-DEV-02** (FRONTEND-DEV, XS): the analytics banner no longer says "I" on the home and contact pages (SB-AC-08, found by the verifier, `.project/verification/111.md`), with a test that shows the banner
-- [ ] **SB-QA-01** (QA, S): Deploy Staging green on the commit with SB-DEV-02, and verifier PASS for the release. Depends On: SB-DEV-02
+- [x] **SB-QA-01** (QA, S): Deploy Staging green on the commit with SB-DEV-02, and verifier PASS for the release. Depends On: SB-DEV-02. `ae6b1f8`, run 52995976076, `.project/verification/113.md`
+- [ ] **SB-OPS-02** (DEVOPS, XS): add `readBacks.servedCommit.staging` to `.project/checks.json` (asked for by the verifier, `113.md`)
 - [ ] **SB-OPS-01** (DEVOPS, S): tag and Deploy Production, then check the live site. Depends On: SB-QA-01
