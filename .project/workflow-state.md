@@ -366,3 +366,9 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Hold: unchanged. No production release until the owner says so.
 - 2026-12-30: the owner changed the current job title to "Cloud Architect" on every page (replaces the 2026-12-25 entry above).
 - Next: owner looks at the draft (SB-PM-01), then merge and Deploy Staging.
+
+## Session - 2026-12-31 (local thread, production release)
+### RESUME (latest - owner approved production, release in progress)
+- Owner approved production after looking at staging (`278acbe`, run 52897265539). This lifts the hold in the entries above.
+- Verifier: FAIL on `278acbe` (`.project/verification/111.md`): the analytics banner wording (fixed in SB-DEV-02) and a missing sibling-sweep section on PR 81.
+- Next: merge SB-DEV-02, Deploy Staging, verifier again, tag, Deploy Production (the owner approves the `production` environment), check the live site. Then, with the owner's go-ahead, the CloudFront 404 change (B-REL-02).
