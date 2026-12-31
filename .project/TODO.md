@@ -178,7 +178,7 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 | Status | ID | Owner | Description | Depends On | Size | Notes |
 |---|---|---|---|---|---|---|
 | [x] | T-09 | DEV | `/services` page, nav link on every page, link under the home page cards, tests | - | S | Done: PR 96, merge `8aa8937`; on staging 2026-12-23 (run 51251119340) |
-| [ ] | T-10 | OWNER | Look at `/services` on staging before any production release | T-09 | XS | Owner: "hold website until i look" |
+| [x] | T-10 | OWNER | Look at `/services` on staging before any production release | T-09 | XS | Closed 2026-12-28: `/services` is removed, replaced by SB-PM-01. The production hold stands. |
 | [x] | T-11 | DEV | "get started" button at the top of `/services`, opening `/contact` (owner, 2026-12-23) | T-09 | XS | Ships with the next staging deploy after merge |
 
 ## Q-24 — Projects page refresh (queued by owner 2026-10-17; worked first)
@@ -273,3 +273,8 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [ ] **CS-PM-02** (PM, XS): owner checks the Loopworks page on staging; its status facts are checked again before production. Depends On: CS-DEV-02
 - [x] **DC-DEV-01** (FRONTEND-DEV, M): design clean-up on every main-site page, with a unit guard (spec/design-cleanup.md, owner request, 2026-12-23). PR 105, merge `76de287`; on staging the same day (run 51428683472)
 - [ ] **DC-PM-01** (PM, XS): owner looks at the cleaned-up pages on staging. Depends On: DC-DEV-01
+
+## One offer for small businesses (spec: `spec/small-business-home.md`)
+
+- [x] **SB-DEV-01** (FRONTEND-DEV, M): home page, contact and About wording, `/services` removed, tests. AC: SB-AC-01 to 06
+- [ ] **SB-PM-01** (PM, XS): owner looks at the draft and gives changes or a yes for staging. Depends On: SB-DEV-01

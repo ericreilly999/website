@@ -1,7 +1,7 @@
 // @ts-check
 // B-A11Y-01: axe-core WCAG A/AA regression spec.
 //
-// Covers seven main-site pages (/, /services, /about, /projects, /contact, /links,
+// Covers six main-site pages (/, /about, /projects, /contact, /links,
 // /privacy), the 404 page and the prompted page, in the dark and light themes, at phone (390x844) and desktop
 // (1440x900) widths, after fonts load and every finite CSS animation has
 // finished. A palette edit that drops a text/background
@@ -61,7 +61,6 @@ function promptedOrigin(baseURL) {
 
 const SURFACES = [
   { key: '/', url: (b) => new URL('/', b).href, themed: true },
-  { key: '/services', url: (b) => new URL('/services', b).href, themed: true },
   { key: '/about', url: (b) => new URL('/about', b).href, themed: true },
   { key: '/projects', url: (b) => new URL('/projects', b).href, themed: true },
   { key: '/contact', url: (b) => new URL('/contact', b).href, themed: true },

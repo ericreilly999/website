@@ -645,42 +645,31 @@ header.hero-pitch .sub { font-size: 19px; }
   color: inherit;
   text-decoration: none;
 }
-.tier h3 {
+.grid-2 > .tier h3 {
   font-family: var(--serif);
   font-weight: 400;
   font-size: 32px;
   line-height: 1.1;
-  margin: 0;
-  color: var(--fg);
-}
-.tier-sub {
-  font-size: 15px;
-  color: var(--fg-dim);
   margin: 0 0 12px;
-}
-.tier ul {
-  margin: 0;
-  padding: 0 0 0 18px;
-  flex: 1;
-  font-size: 15px;
-  color: var(--fg-dim);
-  line-height: 1.6;
-}
-.tier ul li::marker { color: var(--fg-dimmer); }
-.tier .outcome {
-  margin: 12px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  font-size: 15px;
   color: var(--fg);
-  line-height: 1.5;
+}
+.tier .tier-desc {
+  margin: 0;
+  max-width: 48ch;
+  font-size: 16px;
+  color: var(--fg);
+  line-height: 1.6;
 }
 .tier .tier-term {
   margin: 12px 0 0;
   font-size: 14px;
-  color: var(--fg-dimmer);
+  color: var(--fg-dim);
 }
-.tier .tier-term + .outcome { margin-top: 8px; }
+.tier-note { margin: 16px 0 0; font-size: 15px; color: var(--fg-dim); }
+.headshot { display: block; width: 100%; max-width: 160px; height: auto; border-radius: 8px; }
+.side .headshot { max-width: 220px; margin: 0 0 24px; }
+.person { display: grid; grid-template-columns: 160px 1fr; gap: 32px; align-items: center; }
+@media (max-width: 600px) { .person { grid-template-columns: 1fr; gap: 20px; } }
 .achievements-label {
   margin: 28px 0 14px;
   font-size: 17px;
@@ -877,35 +866,3 @@ body:has(> .consent-banner) .wrap { padding-bottom: 136px; }
 }
 .link-card:focus-visible { border-radius: 10px; }
 .choice-btn:focus-visible { border-radius: 8px; }
-
-/* ============ SERVICES PAGE ============ */
-.service h2 {
-  font-family: var(--serif);
-  font-weight: 400;
-  font-size: clamp(40px, 5vw, 56px);
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-  margin: 0 0 12px;
-}
-.service-outcome {
-  margin: 0 0 28px;
-  max-width: 48ch;
-  font-size: 17px;
-  line-height: 1.6;
-}
-.service-items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-width: 60ch;
-}
-.service-items li {
-  padding: 14px 0;
-  border-top: 1px solid var(--line);
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--fg-dim);
-}
-.service-items b { display: block; color: var(--fg); font-weight: 600; }
-.tiers-more { margin-top: 24px; }
-.tiers-more p { margin: 0; }

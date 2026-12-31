@@ -3,8 +3,8 @@
 // WS3-FR-07..13, WS3-AC-11..20, NFR-01; journeys J2, J3, J4). RED before DEV-302.
 //
 // Expected values come from the spec, never from the page's own logic:
-//   variant A = 0.2.0 hero, variant B = Appendix A candidate 1 (PM pick),
-//   HERO_EXPERIMENT = { id: 'hero-01', active: true, variants: ['a','b'], weights: [50,50] },
+//   both hero copies are in spec/small-business-home.md,
+//   HERO_EXPERIMENT = { id: 'hero-02', active: true, variants: ['a','b'], weights: [50,50] },
 //   Math.random 0.2 -> 'a', 0.7 -> 'b' (r = random * 100, first cumulative weight > r).
 // Storage is seeded once through /robots.txt (seedStorage) so reloads see only
 // what the page itself wrote. Google hosts are guarded in every test.
@@ -12,7 +12,7 @@ const { test, expect } = require('@playwright/test');
 const { guardGoogle, seedStorage, breakStorage, stubRandom, collectPageErrors, HERO_A, HERO_B } = require('./support/site-harness');
 
 const HERO = { a: HERO_A, b: HERO_B };
-const CURRENT = (v) => JSON.stringify({ id: 'hero-01', variant: v });
+const CURRENT = (v) => JSON.stringify({ id: 'hero-02', variant: v });
 
 async function storedAssignment(page) {
   return page.evaluate(() => localStorage.getItem('heroExperiment'));
@@ -63,7 +63,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 test.describe('Hero copy per variant', () => {
-  test('WS3-AC-11 /?hero=a shows the 0.2.0 hero only: headline, token, sub, one visible h1', async ({ page }) => {
+  test('WS3-AC-11 /?hero=a shows variant A only: headline, token, sub, one visible h1', async ({ page }) => {
     await page.goto('/?hero=a');
     await expectShown(page, 'a');
     await expect(page.locator('header.hero .hero-name')).toHaveCount(1);
@@ -106,8 +106,8 @@ test.describe('Assignment and persistence', () => {
       await stubRandom(page, rand);
       await page.goto('/');
       await expectShown(page, v);
-      expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-01', variant: v });
-      expect(await page.evaluate(() => window['heroExperiment'])).toEqual({ id: 'hero-01', shown: v, assigned: true });
+      expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-02', variant: v });
+      expect(await page.evaluate(() => window['heroExperiment'])).toEqual({ id: 'hero-02', shown: v, assigned: true });
     });
   }
 
@@ -133,7 +133,7 @@ test.describe('Assignment and persistence', () => {
     await stubRandom(page, 0.2);
     await page.goto('/');
     await expectShown(page, 'a');
-    expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-01', variant: 'a' });
+    expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-02', variant: 'a' });
   });
 
   test('WS3-AC-15 a corrupt stored value is replaced, not trusted', async ({ page }) => {
@@ -142,7 +142,7 @@ test.describe('Assignment and persistence', () => {
     await stubRandom(page, 0.7);
     await page.goto('/');
     await expectShown(page, 'b');
-    expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-01', variant: 'b' });
+    expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-02', variant: 'b' });
     expect(errors).toEqual([]);
   });
 });
@@ -153,7 +153,7 @@ test.describe('?hero= forcing (J3)', () => {
     await page.goto('/?hero=b');
     await expectShown(page, 'b');
     expect(await storedAssignment(page)).toBe(CURRENT('a'));
-    expect(await page.evaluate(() => window['heroExperiment'])).toEqual({ id: 'hero-01', shown: 'b', assigned: false });
+    expect(await page.evaluate(() => window['heroExperiment'])).toEqual({ id: 'hero-02', shown: 'b', assigned: false });
     await page.goto('/');
     await expectShown(page, 'a');
     expect(await storedAssignment(page)).toBe(CURRENT('a'));
@@ -163,7 +163,7 @@ test.describe('?hero= forcing (J3)', () => {
     await stubRandom(page, 0.2);
     await page.goto('/?hero=b');
     await expectShown(page, 'b');
-    expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-01', variant: 'b' });
+    expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-02', variant: 'b' });
   });
 
   test('WS3-AC-16 ?hero=x is ignored: normal assignment applies and nothing throws', async ({ page }) => {
@@ -171,7 +171,7 @@ test.describe('?hero= forcing (J3)', () => {
     await stubRandom(page, 0.7);
     await page.goto('/?hero=x');
     await expectShown(page, 'b');
-    expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-01', variant: 'b' });
+    expect(JSON.parse((await storedAssignment(page)) || 'null')).toEqual({ id: 'hero-02', variant: 'b' });
     expect(errors).toEqual([]);
   });
 });
@@ -263,7 +263,7 @@ test.describe('Experiment config object (WS3-FR-08, WS3-FR-09)', () => {
     // Evaluated inside the browser sandbox, not in the runner.
     await page.goto('/robots.txt');
     const obj = await page.evaluate((lit) => new Function(`return (${lit});`)(), literal);
-    expect(obj).toEqual({ id: 'hero-01', active: true, variants: ['a', 'b'], weights: [50, 50] });
+    expect(obj).toEqual({ id: 'hero-02', active: true, variants: ['a', 'b'], weights: [50, 50] });
   });
 
   test('WS3-AC-20 served with active:false, A shows and nothing is stored', async ({ page, baseURL }) => {

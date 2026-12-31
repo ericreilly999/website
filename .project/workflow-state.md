@@ -358,3 +358,11 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Hold: unchanged. No production release until the owner has looked at staging and says so (T-10, CS-PM-01, CS-PM-02, DC-PM-01).
 - 2026-12-25: the owner settled the current job title as "Senior Cloud Architect". The home page now says so, as the About page already did (PR 106, not deployed). This is not a yes to production.
 - Next: the owner's changes from staging, if any; then verifier sign-off and the production release.
+
+## Session - 2026-12-28 (cloud thread, one offer for small businesses)
+### RESUME (latest - draft in a pull request, not deployed)
+- Done: home page rewritten around one promise, the tech department for small businesses, `/services` removed (`spec/small-business-home.md`).
+- Staging is `d721d6b` (PR 106, run 51990601428, 2026-12-26). It still has the old offer.
+- Hold: unchanged. No production release until the owner says so.
+- 2026-12-30: the owner changed the current job title to "Cloud Architect" on every page (replaces the 2026-12-25 entry above).
+- Next: owner looks at the draft (SB-PM-01), then merge and Deploy Staging.

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Contact · Eric Reilly</title>
-<meta name="description" content="Work with me: websites, apps, and cloud reliability from one senior engineer. Tell me what you need and get a fixed quote." />
+<meta name="description" content="Work with us: a remote-first tech department for your small business. Websites, apps, automations, and hosting. Tell us what you need and get a fixed quote." />
 <script>
 (function () {
   try {
@@ -29,7 +29,6 @@
       <span><b>eric reilly</b><span class="path">&nbsp;·&nbsp;tampa, fl</span></span>
     </a>
     <div class="nav-links">
-      <a href="/services">services</a>
       <a href="/about">about</a>
       <a href="/projects">projects</a>
       <a href="/contact" class="active">contact</a>
@@ -47,12 +46,12 @@
       Let's <span class="token">work together.</span>
     </h1>
     <p class="sub">
-      Tell me what you need and I will come back with a fixed quote. One senior engineer from first sketch to production, no handoffs, no agency overhead.
+      Tell us what you need and we will come back with a fixed quote. Eric Reilly leads every project from first sketch to launch.
     </p>
   </header>
 
   <section>
-    <h2 class="section-label">Tell me what you need</h2>
+    <h2 class="section-label">Tell us what you need</h2>
     <div class="split">
       <div>
         <div id="formMessage"></div>
@@ -76,7 +75,8 @@
                 <option value="">Select one</option>
                 <option value="Website">Website</option>
                 <option value="App">App</option>
-                <option value="Cloud &amp; reliability">Cloud &amp; reliability</option>
+                <option value="Automation">Automation</option>
+                <option value="Hosting or cloud">Hosting or cloud</option>
                 <option value="Not sure">Not sure</option>
               </select>
             </div>
@@ -108,9 +108,9 @@
       </div>
       <div class="side">
         <dl>
-          <div><dt>Focus</dt><dd>Websites, apps, cloud &amp; reliability</dd></div>
+          <div><dt>Focus</dt><dd>Websites, apps, automations, hosting</dd></div>
           <div><dt>Pricing</dt><dd>Fixed quote</dd></div>
-          <div><dt>Based</dt><dd>Tampa, FL · remote-friendly</dd></div>
+          <div><dt>Where</dt><dd>Remote-first, with onsite work in Tampa as needed</dd></div>
           <div><dt>Elsewhere</dt><dd>
             <a href="https://www.linkedin.com/in/eric-reilly-sre/" target="_blank" rel="noopener noreferrer">linkedin</a><br/>
             <a href="https://github.com/ericreilly999" target="_blank" rel="noopener noreferrer">github</a>
@@ -190,7 +190,7 @@
       const result = await res.json();
       if (res.ok) {
         try { window.siteAnalytics && window.siteAnalytics.track('contact_submit', {}); } catch (e) {}
-        showMessage(result.message || "Message sent. I'll get back to you soon.", false);
+        showMessage("Message sent. We'll get back to you soon.", false);
         form.reset();
       } else {
         showMessage(result.error || 'Failed to send message. Please try again.', true);

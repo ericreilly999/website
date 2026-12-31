@@ -1,55 +1,49 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 
-// Owner request 2026-10-18: work-experience SUMMARY on the home page, ahead of the
-// "things I've built" (#proof) section.
-// Owner copy 2026-10-19: no company names, exactly two roles, plus Key achievements.
-test.describe('Homepage work-experience summary', () => {
+// spec/small-business-home.md SB-AC-05, 07: who leads the work, with facts from /about, and the headshot.
+test.describe('Homepage: who leads the work', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
   });
 
-  test('has an #experience section with a Work experience heading', async ({ page }) => {
-    const section = page.locator('section#experience');
-    await expect(section).toHaveCount(1);
-    await expect(section.locator('.section-label, h2').first()).toContainText(/work experience/i);
+  test('SB-AC-05 names the lead, the current title and the track record, and links to /about', async ({ page }) => {
+    const exp = page.locator('section#experience');
+    await expect(exp.locator('h2')).toHaveText('Who leads the work');
+    await expect(exp.locator('p')).toHaveCount(1);
+    await expect(exp).toContainText('led by Eric Reilly, with more people brought in when needed');
+    await expect(exp).toContainText('Eric is a Cloud Architect with 8 years of experience in financial technology and PE-backed software platforms. He has a strong track record in completing complex technical projects on time and on budget.');
+    await expect(exp).not.toContainText(/%|incident/);
+    await expect(exp.locator('a')).toHaveAttribute('href', '/about');
+    await page.goto('/about');
+    await expect(page.locator('body')).toContainText('Cloud Architect');
+    await expect(page.locator('body')).toContainText('over 70% in one year');
+    await expect(page.locator('header.hero')).toContainText('8 years'); // same number as the home page
   });
 
-  test('#experience precedes #proof (What I built) in DOM order', async ({ page }) => {
-    const before = await page.evaluate(() => {
-      const e = document.querySelector('#experience');
-      const p = document.querySelector('#proof');
-      return !!e && !!p && !!(e.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING);
+  for (const p of ['/', '/about']) {
+    test(`SB-AC-07 the headshot loads on ${p} with a text alternative`, async ({ page }) => {
+      await page.goto(p);
+      const img = page.locator('img.headshot');
+      await expect(img).toHaveAttribute('alt', 'Eric Reilly');
+      await img.scrollIntoViewIfNeeded();
+      await expect.poll(() => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)).toBe(640);
     });
-    expect(before).toBe(true);
-  });
+  }
 
-  test('role list is exactly the two owner-approved roles, verbatim', async ({ page }) => {
-    await expect(page.locator('#experience .roles li')).toHaveText([
-      'Senior Cloud Architect for a $250M ARR PE-backed SaaS. Own reliability and observability strategy.',
-      'SRE Manager for a cloud-native core-banking platform with serious uptime and regulatory requirements.',
-    ]);
-  });
-
-  test('no company names appear in #experience', async ({ page }) => {
-    const text = await page.locator('#experience').innerText();
-    for (const name of ['Togetherwork', 'FIS Global', 'FIS', 'Datadog']) {
-      expect(text).not.toContain(name);
+  test('SB-AC-08 the home and contact pages speak as "we" and claim no team or headcount', async ({ page }) => {
+    for (const p of ['/?hero=a', '/?hero=b', '/contact']) {
+      await page.goto(p);
+      const text = await page.locator('body').innerText();
+      expect(text, p).not.toMatch(/\b(I|I'm|I'll|me|my)\b/);
+      expect(text, p).not.toMatch(/\bour (team|engineers|staff)|team of|\d+ (people|engineers)/i);
+      expect(text, p).toMatch(/remote-first, with onsite work in Tampa/i);
+      expect(await page.locator('header.hero').innerText(), p).not.toMatch(/remote/i);
     }
   });
 
-  test('Key achievements list has the three owner items, and "Selected outcomes" is gone', async ({ page }) => {
-    const exp = page.locator('#experience');
-    await expect(exp.getByText('Key achievements')).toHaveCount(1);
-    await expect(exp.locator('.achievements li')).toHaveText([
-      /~?70% fewer Sev 1s in one year/,
-      /~?10 successful migrations spanning on-prem, cloud, containerization and data/,
-      /participant in multiple executive coaching programs for high-potential leaders/i,
-    ]);
-    expect(await exp.innerText()).not.toMatch(/selected outcomes/i);
-  });
-
-  test('summary has no em dash or en dash', async ({ page }) => {
-    expect(await page.locator('#experience').innerText()).not.toMatch(/—|–/);
+  test('no company names, jargon or long dashes', async ({ page }) => {
+    const text = await page.locator('#experience').innerText();
+    expect(text).not.toMatch(/Togetherwork|FIS|Datadog|Sev 1|SRE|ARR|—|–/);
   });
 });
