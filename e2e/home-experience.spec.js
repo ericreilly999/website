@@ -1,5 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const { guardGoogle, routeSiteConfig } = require('./support/site-harness');
 
 // spec/small-business-home.md SB-AC-05, 07: who leads the work, with facts from /about, and the headshot.
 test.describe('Homepage: who leads the work', () => {
@@ -39,6 +40,18 @@ test.describe('Homepage: who leads the work', () => {
       expect(text, p).not.toMatch(/\bour (team|engineers|staff)|team of|\d+ (people|engineers)/i);
       expect(text, p).toMatch(/remote-first, with onsite work in Tampa/i);
       expect(await page.locator('header.hero').innerText(), p).not.toMatch(/remote/i);
+    }
+  });
+
+  // The banner only shows on the live hostname, so without this the check above never sees it on staging.
+  test('SB-AC-08 the analytics banner on the home and contact pages does not say "I"', async ({ page, context, baseURL }) => {
+    await guardGoogle(context);
+    await routeSiteConfig(page, baseURL);
+    for (const p of ['/?hero=a', '/?hero=b', '/contact']) {
+      await page.goto(p);
+      const banner = page.locator('.consent-banner');
+      await expect(banner, p).toBeVisible();
+      expect(await banner.innerText(), p).not.toMatch(/\b(I|I'm|I'll|me|my)\b/);
     }
   });
 

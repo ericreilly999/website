@@ -43,7 +43,7 @@ const {
   tabTo,
 } = require('./support/site-harness');
 
-const BANNER_COPY = 'I use Google Analytics to see which pages people read. Nothing loads unless you accept.';
+const BANNER_COPY = 'This site uses Google Analytics to see which pages people read. Nothing loads unless you accept.';
 const ASSIGN = (v) => JSON.stringify({ id: 'hero-02', variant: v });
 
 function bannerParts(page) {
