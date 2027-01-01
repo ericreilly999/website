@@ -224,7 +224,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [approval] Owner: "remove prompted from the project page, and remove the fleet tooling. also remove references to prompted from gencast". This covers the change, not a staging or production deploy.
 - [auto] Both rows leave `/projects`, which now lists seven projects. The fleet tooling case study page goes too, with its tiles, sitemap entry, build entry and deploy loop entry. The next deploy removes the page from the site, because the upload deletes files that are no longer built.
 - [auto] The GenCast row and case study no longer name or link Prompted. They still say GenCast grew out of a pipeline for his own podcast, because the page's story depends on it.
-- [auto] The Loopworks row and page still name the fleet tooling as an origin, in plain text without the link. Left for the owner to decide.
+- [approval] Asked whether the Loopworks row and page should also stop naming the fleet console and fleet tooling, and say "internal tools I built for myself", the owner said "Yes go ahead" the same day. No page names them now.
 - [approval] Owner, later the same day: "let's remove the prompted site altogether from ericreilly.com". Every page of the main site is now free of Prompted, and a unit test keeps it that way.
 - [approval] Asked whether prompted.ericreilly.com should go offline too, the owner chose "Take it offline too", and sees the exact plan before anything is shut down. That is separate work: its site, files, deploy jobs and infrastructure are unchanged here.
 - [auto] With three "keep reading" tiles, the last one fills the second row, so the grid has no empty cell.

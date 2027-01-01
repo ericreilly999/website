@@ -186,8 +186,7 @@ test('CS-AC-11 Loopworks is shown as unreleased, with its origins, and makes no 
       ? page.locator('.row', { has: page.locator('.title', { hasText: 'Loopworks' }) })
       : page.locator('.wrap');
     await expect(scope).toContainText('In early development, not released yet');
-    await expect(scope).toContainText(/fleet console/i);
-    await expect(scope).toContainText(/fleet tooling/i);
+    await expect(scope).toContainText(/internal tools I built for myself/i);
     await expect(scope).toContainText(/customizable/i);
     await expect(scope).toContainText(/no sign-up/i);
     await expect(scope).toContainText(/not in use yet|none of them is in use/i);
