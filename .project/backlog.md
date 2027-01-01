@@ -250,7 +250,7 @@
 
 - **ID**: B-CI-01
 - **Type**: Tech debt
-- **Status**: Done (PR 101, merge `995a543`; Deploy Staging run 51428683472 was green with no annotations, 2026-12-23). The production deploy and Terraform workflows have not run with the new pins yet
+- **Status**: Done (PR 101, merge `995a543`; Deploy Staging run 51428683472 was green with no annotations, 2026-12-23). The production deploy has run with the new pins (run 53002316972, 2027-01-01); the Terraform workflows have not yet
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: warnings in Deploy Staging run 51251119340

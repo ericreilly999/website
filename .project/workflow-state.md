@@ -377,6 +377,6 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 ## Session - 2027-01-01 (cloud thread, v0.4.0 live)
 ### RESUME (latest - v0.4.0 is live)
 - Done: Deploy Production run [53002316972](https://github.com/ericreilly999/website/actions/runs/53002316972) succeeded. Both live sites were checked after it and nothing was wrong (`.project/deployment-log.md`).
-- The `production` environment review was approved from the command line with the owner's sign-in, at the owner's request in chat, not by the owner's own click (`.project/decisions.md`).
+- The `production` environment review was approved from the command line with the owner's sign-in, on the owner's reply in chat, not by the owner's own click (`.project/decisions.md`).
 - The production deploy has now run with the action pins from PR 101. The Terraform workflows have not.
 - Next: with the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open. The Loopworks lines that now say too little are listed in `.project/decisions.md` (2026-12-31).

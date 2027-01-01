@@ -8,9 +8,9 @@ Deployments are recorded in reverse-chronological order.
 
 **Deployed by:** GitHub Actions `Deploy Production` run [53002316972](https://github.com/ericreilly999/website/actions/runs/53002316972) (dispatch, tag `v0.4.0`). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded. Verify Release Tag ran 2026-12-31T16:46:35Z to 16:46:45Z; the other three waited on the `production` environment review and ran 2027-01-01T17:54:43Z to 17:55:36Z.
 **Commit:** ae6b1f83ad6d28582e33188a30e53064b4e8b8ce (tag `v0.4.0`)
-**Approval:** release card WS-20, and the owner on 2026-12-31 after looking at staging: "This looks good. Let's ship to prod". The `production` environment review was approved from the command line by a Claude session using the owner's GitHub sign-in, at the owner's request in chat on 2027-01-01. The owner did not click it. GitHub records it as `ericreilly999`, with a comment that says it was given on the owner's behalf.
+**Approval:** release card WS-20: the owner approved v0.4.0 at `ae6b1f8` there on 2026-12-31 (16:45Z). Earlier that day, after looking at staging at `278acbe`, the owner had said in chat: "This looks good. Let's ship to prod". The banner fix (PR 113) then made a new commit, so the card was asked for that one. The `production` environment review was approved from the command line by a Claude session using the owner's GitHub sign-in, on the owner's reply in chat on 2027-01-01 (wording in `.project/decisions.md`). The owner did not click it. GitHub records it as `ericreilly999`, with a comment that says it was given on the owner's behalf.
 **Staging:** `Deploy Staging` run 52995976076 on the same commit, E2E 402 passed, 0 failed, 3 skipped. Verifier PASS: `.project/verification/113.md`.
-**Contents:** everything since v0.3.1: PRs 81, 94 to 97, 101, 105, 106, 111 and 113.
+**Contents:** all site and deploy workflow changes since v0.3.1: PRs 81, 94 to 97, 101, 105, 106, 111 and 113.
 **Live check (2027-01-01, after the deploy, from a cloud session):**
 - Chromium at desktop width: `/`, `/about`, `/projects`, `/links`, `/contact`, `/privacy`, the four case studies and `prompted.ericreilly.com` return 200 with their own title and heading, no failed requests and no script errors.
 - At phone width, `/`, `/projects`, `/contact` and `prompted.ericreilly.com` do not scroll sideways.
