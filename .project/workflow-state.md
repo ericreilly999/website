@@ -396,3 +396,9 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 ### RESUME (latest - in a pull request, not deployed)
 - Done: Prompted and the fleet tooling are off `/projects`, `/case-study-fleet` is removed, and no page names Prompted or the fleet tooling (CS-DEV-03).
 - Next: merge and Deploy Staging, then the owner looks and says whether it goes to production (CS-PM-03). Taking prompted.ericreilly.com offline is CS-OPS-01.
+
+## Session - 2027-01-01 (cloud thread, Fractional leadership)
+### RESUME (latest - in a pull request, not deployed)
+- Done: PR 117 is merged (`bafef84`), not deployed. "What we handle" gains a fifth card, Fractional leadership, with a monthly fee line in "How it works" and a matching contact form option (SB-DEV-04).
+- The owner approved staging and production for the Fractional leadership change. A release from `main` also carries PR 117; see the correction in `.project/decisions.md` for what was approved there.
+- Next: merge, Deploy Staging, verifier sign-off, tag, Deploy Production.
