@@ -4,6 +4,17 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2027-01-01 - `73130b5` - Staging
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [53190919136](https://github.com/ericreilly999/website/actions/runs/53190919136) (dispatch, 19:53:25Z to 19:57:10Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
+**Commit:** 73130b5d6c20f26b628bac14c8143e04c1d59470
+**Tests:** E2E: 387 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
+**Contents:** PR 117 (Prompted and fleet tooling removed from the main site) and PR 120 (Fractional leadership) on top of v0.4.1.
+**Sign-off:** verifier PASS, `.project/verification/120.md`.
+**Status:** On staging. To be released as v0.4.2.
+
+---
+
 ## 2027-01-01 - v0.4.1 - Production
 
 **Deployed by:** GitHub Actions `Deploy Production` run [53186652834](https://github.com/ericreilly999/website/actions/runs/53186652834) (dispatch, tag `v0.4.1`, 19:17:47Z). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded; the last one ended 19:19:51Z.
