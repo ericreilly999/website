@@ -665,6 +665,9 @@ header.hero-pitch .sub { font-size: 19px; }
   font-size: 14px;
   color: var(--fg-dim);
 }
+/* An odd last card fills the row. */
+.grid-2 > .tier-wide { grid-column: 1 / -1; }
+.tier-wide.tier .tier-desc { max-width: 70ch; }
 .tier-note { margin: 16px 0 0; font-size: 15px; color: var(--fg-dim); }
 .headshot { display: block; width: 100%; max-width: 160px; height: auto; border-radius: 8px; }
 .side .headshot { max-width: 220px; margin: 0 0 24px; }

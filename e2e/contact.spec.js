@@ -74,18 +74,18 @@ test.describe('Contact page', () => {
 
   test('side panel shows fixed-quote pricing and no Practice row', async ({ page }) => {
     const side = page.locator('.side');
-    await expect(side).toContainText('Fixed quote');
+    await expect(side).toContainText('Fixed quote, or a fixed monthly fee for ongoing work');
     await expect(side).not.toContainText('White Glove');
     await expect(side.locator('dt', { hasText: 'Practice' })).toHaveCount(0);
     await expect(side.locator('dt', { hasText: 'Availability' })).toHaveCount(0);
   });
 
-  test('"What do you need?" select sits before the message with the five options', async ({ page }) => {
+  test('"What do you need?" select sits before the message with the six options', async ({ page }) => {
     await expect(page.locator('label[for="need"]')).toContainText('What do you need?');
     const need = page.locator('select#need');
     await expect(need).toBeVisible();
     const labels = await need.locator('option:not([value=""])').allInnerTexts();
-    expect(labels).toEqual(['Website', 'App', 'Automation', 'Hosting or cloud', 'Not sure']);
+    expect(labels).toEqual(['Website', 'App', 'Automation', 'Hosting or cloud', 'Fractional leadership', 'Not sure']);
     const needBox = await need.boundingBox();
     const projectBox = await page.locator('#project').boundingBox();
     expect(needBox.y).toBeLessThan(projectBox.y);

@@ -233,3 +233,13 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [approval] Owner, later the same day: "let's remove the prompted site altogether from ericreilly.com". Every page of the main site is now free of Prompted, and a unit test keeps it that way.
 - [approval] Asked whether prompted.ericreilly.com should go offline too, the owner chose "Take it offline too", and sees the exact plan before anything is shut down. That is separate work: its site, files, deploy jobs and infrastructure are unchanged here.
 - [auto] With three "keep reading" tiles, the last one fills the second row, so the grid has no empty cell.
+
+## 2027-01-01: Fractional leadership joins "What we handle" (owner decision)
+- [approval] Owner: "let's add “Fractional Leadership” as another item under what we do. clarify anything if needed". The owner was shown the card, with four questions: scope (guiding a client's staff or contractors, not hiring, reviews or HR), the line "Ongoing work has a fixed monthly fee, agreed up front", "Typical time: 3+ months", and whether to release straight away or look at staging first. The owner replied: "this works.  proceed with shipping to stg and prod".
+- [auto] "this works" is read as a yes to the card, the scope, the fee line and the typical time.
+- [auto] To match, the contact form gets a "Fractional leadership" option, and the contact page's Focus and Pricing lines name it and the monthly fee. The owner was not asked about these in that message and is told about them.
+- [auto] The fifth card fills its row, so the grid has no empty cell.
+- [auto] `main` also holds PR 117 (Prompted and fleet tooling removal), so a release from `main` carries both. The reply above was about this change.
+
+## 2027-01-01: Correction to the PR 117 entry
+- [auto] The entry "Prompted and fleet tooling come off the project pages" says Claude read "Yes go ahead on all fronta" as covering a staging deploy of that change. That is withdrawn: the reply answered the v0.4.1 release question only. As the coordinating session reports it, what the owner approved for PR 117 is the merge, through the permission prompt on the owner's Mac on 2027-01-01. Neither staging nor production for PR 117 came from that reply.
