@@ -273,7 +273,7 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [x] **DC-DEV-01** (FRONTEND-DEV, M): design clean-up on every main-site page, with a unit guard (spec/design-cleanup.md, owner request, 2026-12-23). PR 105, merge `76de287`; on staging the same day (run 51428683472)
 - [x] **DC-PM-01** (PM, XS): owner looks at the cleaned-up pages on staging. Depends On: DC-DEV-01
 - [x] **CS-DEV-03** (FRONTEND-DEV, S): Prompted and fleet tooling removed from `/projects`, `/case-study-fleet` removed, Prompted no longer named on the GenCast page, with tests (owner request, 2027-01-01). AC: CS-AC-01 to 12
-- [ ] **CS-PM-03** (PM, XS): merge after v0.4.1 is released, then staging and production when the owner says so. Depends On: CS-DEV-03, SB-DEV-03
+- [ ] **CS-PM-03** (PM, XS): merge and Deploy Staging, then production when the owner says so. Depends On: CS-DEV-03, SB-DEV-03
 - [ ] **CS-OPS-01** (DEVOPS, M): take prompted.ericreilly.com offline (owner, 2027-01-01). The owner sees the exact plan before anything is shut down. Depends On: CS-PM-03
 
 ## One offer for small businesses (spec: `spec/small-business-home.md`)
@@ -283,6 +283,6 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [x] **SB-PM-02** (PM, XS): owner looks at staging and says whether it goes to production. 2026-12-31, owner: "This looks good. Let's ship to prod"
 - [x] **SB-DEV-02** (FRONTEND-DEV, XS): the analytics banner no longer says "I" on the home and contact pages (SB-AC-08, found by the verifier, `.project/verification/111.md`), with a test that shows the banner
 - [x] **SB-QA-01** (QA, S): Deploy Staging green on the commit with SB-DEV-02, and verifier PASS for the release. Depends On: SB-DEV-02. `ae6b1f8`, run 52995976076, `.project/verification/113.md`
-- [ ] **SB-DEV-03** (FRONTEND-DEV, XS): new audience line in "What we handle" (owner, 2027-01-01), then staging and production as v0.4.1. AC: SB-AC-02
+- [x] **SB-DEV-03** (FRONTEND-DEV, XS): new audience line in "What we handle" (owner, 2027-01-01), then staging and production as v0.4.1. AC: SB-AC-02. `2434272`, run 53186652834, live 2027-01-01
 - [ ] **SB-OPS-02** (DEVOPS, XS): add `readBacks.servedCommit.staging` to `.project/checks.json` (asked for by the verifier, `113.md`)
 - [x] **SB-OPS-01** (DEVOPS, S): tag and Deploy Production, then check the live site. Depends On: SB-QA-01. v0.4.0, run 53002316972, live 2027-01-01

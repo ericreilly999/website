@@ -4,6 +4,34 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2027-01-01 - v0.4.1 - Production
+
+**Deployed by:** GitHub Actions `Deploy Production` run [53186652834](https://github.com/ericreilly999/website/actions/runs/53186652834) (dispatch, tag `v0.4.1`, 19:17:47Z). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded; the last one ended 19:19:51Z.
+**Commit:** 24342721cbb170f12c784fffa88536b6bab9130e (tag `v0.4.1`)
+**Approval:** the owner in chat, twice: "you can ship that copy change thru staging and prod immediately" (18:57Z, before this commit existed), then "Yes go ahead on all fronta" (19:17Z), to a question that named the tag, the production deploy and the `production` environment review. Release card WS-21 was written by a Claude session from the first message; the owner did not press anything on that page. The environment review was approved from the command line by a Claude session with the owner's GitHub sign-in. The owner did not click it. Details in `.project/decisions.md`.
+**Staging:** `Deploy Staging` run 53184757480 on the same commit, E2E 402 passed, 0 failed, 3 skipped. Verifier PASS: `.project/verification/116.md`.
+**Contents:** PR 116: the line under "What we handle", and the home page date in the sitemap.
+**Live check (2027-01-01, after the deploy):**
+- Chromium at 1280 and 390 px: the home page shows the new line word for word above the four cards. No sideways scroll, no script errors or failed requests, and no Google request before a choice.
+- 37 of the 39 files in `public/` and `prompted/` are byte-identical to the release commit. The other two, `profile.jpg` and `profile.svg`, are not served; no page uses them (same as v0.4.0).
+- The other nine main-site pages return 200.
+- Not checked: a real contact form submission.
+- Known: an unknown address still returns the home page with status 200, until the CloudFront change in B-REL-02.
+**Status:** Live.
+
+---
+
+## 2027-01-01 - `2434272` - Staging
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [53184757480](https://github.com/ericreilly999/website/actions/runs/53184757480) (dispatch, started 19:02:20Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
+**Commit:** 24342721cbb170f12c784fffa88536b6bab9130e
+**Tests:** E2E: 402 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
+**Contents:** PR 116 (new audience line under "What we handle") on top of v0.4.0.
+**Sign-off:** verifier PASS, `.project/verification/116.md`.
+**Status:** On staging. Released to production as v0.4.1 the same day.
+
+---
+
 ## 2027-01-01 - v0.4.0 - Production
 
 **Deployed by:** GitHub Actions `Deploy Production` run [53002316972](https://github.com/ericreilly999/website/actions/runs/53002316972) (dispatch, tag `v0.4.0`). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded. Verify Release Tag ran 2026-12-31T16:46:35Z to 16:46:45Z; the other three waited on the `production` environment review and ran 2027-01-01T17:54:43Z to 17:55:36Z.
