@@ -1,6 +1,6 @@
 # Case studies
 
-Status: built for staging. Production waits until the owner has looked at staging.
+Status: live. In production since v0.4.0 (2027-01-01); the fleet tooling page was removed in v0.4.2 (2027-01-01).
 Source: owner, 2026-12-23: website features can go to staging, hold production until he looks.
 
 ## Scope

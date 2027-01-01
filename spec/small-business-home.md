@@ -1,6 +1,6 @@
 # Spec: one offer for small businesses
 
-**Status:** Live. In production since v0.4.0 (2027-01-01); the audience line changed in v0.4.1 (2027-01-01). Fractional leadership (owner, 2027-01-01) is not deployed yet.
+**Status:** Live. In production since v0.4.0 (2027-01-01); the audience line changed in v0.4.1 (2027-01-01). Fractional leadership was added in v0.4.2 (2027-01-01).
 **Date:** 2026-12-28
 **Source:** owner chat, 2026-12-28: "I received some feedback on my website that the value proposition is unclear. I somewhat agree, i think we need to slim down and simplify the offering and the language". Of three directions, the owner chose "Small businesses", then set the framing: "I'm a technical guy with strong tech expertise that can handle all things technical for your business". The owner agreed to the scope, the project-then-support model and the ideal client below, and left availability open to agreement with each client.
 
