@@ -226,5 +226,5 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] The GenCast row and case study no longer name or link Prompted. They still say GenCast grew out of a pipeline for his own podcast, because the page's story depends on it.
 - [auto] The Loopworks row and page still name the fleet tooling as an origin, in plain text without the link. Left for the owner to decide.
 - [approval] Owner, later the same day: "let's remove the prompted site altogether from ericreilly.com". Every page of the main site is now free of Prompted, and a unit test keeps it that way.
-- [auto] prompted.ericreilly.com stays live, with its files, deploy jobs and infrastructure unchanged, until the owner says whether it should go offline too.
+- [approval] Asked whether prompted.ericreilly.com should go offline too, the owner chose "Take it offline too", and sees the exact plan before anything is shut down. That is separate work: its site, files, deploy jobs and infrastructure are unchanged here.
 - [auto] With three "keep reading" tiles, the last one fills the second row, so the grid has no empty cell.
