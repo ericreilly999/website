@@ -219,3 +219,11 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [approval] Owner: "let's change 'what we handle' to something like this: For small to medium businesses with limited technical staff or knowledge. Engagements are remote-first, with onsite work in Tampa available as needed." Then: "you can ship that copy change thru staging and prod immediately". The approval covers this sentence only.
 - [auto] The headline, page title, descriptions, hero version B and the About closing box still say "small business". They are left as they are and listed for the owner.
 - [auto] The release is v0.4.1: one sentence of copy, so a patch version.
+
+## 2027-01-01: Prompted and fleet tooling come off the project pages (owner request)
+- [approval] Owner: "remove prompted from the project page, and remove the fleet tooling. also remove references to prompted from gencast". This covers the change, not a staging or production deploy.
+- [auto] Both rows leave `/projects`, which now lists seven projects. The fleet tooling case study page goes too, with its tiles, sitemap entry, build entry and deploy loop entry. The next deploy removes the page from the site, because the upload deletes files that are no longer built.
+- [auto] The GenCast row and case study no longer name or link Prompted. They still say GenCast grew out of a pipeline for his own podcast, because the page's story depends on it.
+- [auto] The Loopworks row and page still name the fleet tooling as an origin, in plain text without the link. Left for the owner to decide.
+- [auto] prompted.ericreilly.com stays live and its deploy jobs are unchanged.
+- [auto] With three "keep reading" tiles, the last one fills the second row, so the grid has no empty cell.

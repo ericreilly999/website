@@ -272,6 +272,8 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [x] **CS-PM-02** (PM, XS): owner checks the Loopworks page on staging; its status facts are checked again before production. Depends On: CS-DEV-02. Facts rechecked 2026-12-31: nothing on the site claims more than is true; some lines now say too little (`.project/decisions.md`)
 - [x] **DC-DEV-01** (FRONTEND-DEV, M): design clean-up on every main-site page, with a unit guard (spec/design-cleanup.md, owner request, 2026-12-23). PR 105, merge `76de287`; on staging the same day (run 51428683472)
 - [x] **DC-PM-01** (PM, XS): owner looks at the cleaned-up pages on staging. Depends On: DC-DEV-01
+- [x] **CS-DEV-03** (FRONTEND-DEV, S): Prompted and fleet tooling removed from `/projects`, `/case-study-fleet` removed, Prompted no longer named on the GenCast page, with tests (owner request, 2027-01-01). AC: CS-AC-01 to 12
+- [ ] **CS-PM-03** (PM, XS): merge after v0.4.1 is released, then staging and production when the owner says so. Depends On: CS-DEV-03, SB-DEV-03
 
 ## One offer for small businesses (spec: `spec/small-business-home.md`)
 

@@ -37,18 +37,18 @@ test.describe('Projects page', () => {
     await expect(page.locator('.nav-links a.active')).toContainText('projects');
   });
 
-  test('renders 9 project rows', async ({ page }) => {
-    await expect(page.locator('.rows .row')).toHaveCount(9);
+  test('renders 7 project rows', async ({ page }) => {
+    await expect(page.locator('.rows .row')).toHaveCount(7);
   });
 
-  test('hero sub line says nine projects and two public repos', async ({ page }) => {
+  test('hero sub line says seven projects and two public repos', async ({ page }) => {
     const sub = page.locator('header.hero .sub');
-    await expect(sub).toContainText(/nine projects/i);
+    await expect(sub).toContainText(/seven projects/i);
     await expect(sub).toContainText(/two of them with public repos/i);
   });
 
-  test('shows all nine titles in order', async ({ page }) => {
-    const titles = ['GenCast', 'Loopworks', 'Football Odds Analysis Engine', 'Stock Analysis Engine', 'Fleet tooling', 'Prompted: Tech Talks', 'Personal Website', 'DrinkUp', 'Pokemon Tuxedo'];
+  test('shows all seven titles in order', async ({ page }) => {
+    const titles = ['GenCast', 'Loopworks', 'Football Odds Analysis Engine', 'Stock Analysis Engine', 'Personal Website', 'DrinkUp', 'Pokemon Tuxedo'];
     const rows = page.locator('.rows .row');
     for (let i = 0; i < titles.length; i++) {
       await expect(rows.nth(i).locator('.title')).toHaveText(titles[i]);
@@ -56,7 +56,7 @@ test.describe('Projects page', () => {
   });
 
   test('each project row has a "Why I built this" section with text', async ({ page }) => {
-    await expect(page.locator('.why')).toHaveCount(9);
+    await expect(page.locator('.why')).toHaveCount(7);
     for (const why of await page.locator('.why p').all()) {
       expect((await why.innerText()).trim().length).toBeGreaterThan(40);
     }
@@ -78,19 +78,9 @@ test.describe('Projects page', () => {
   });
 
   test('private-repo rows have no github.com link', async ({ page }) => {
-    for (const title of ['GenCast', 'Loopworks', 'Fleet tooling', 'DrinkUp', 'Prompted: Tech Talks', 'Stock Analysis Engine', 'Football Odds Analysis Engine']) {
+    for (const title of ['GenCast', 'Loopworks', 'DrinkUp', 'Stock Analysis Engine', 'Football Odds Analysis Engine']) {
       await expect(rowFor(page, title).locator('a[href*="github.com"]')).toHaveCount(0);
     }
-  });
-
-  test('Prompted Tech Talks has a Spotify link', async ({ page }) => {
-    await expect(page.locator('a[href*="open.spotify.com"]')).toBeVisible();
-  });
-
-  test('Prompted: Tech Talks status reflects continuing active episodes', async ({ page }) => {
-    const status = rowFor(page, 'Prompted: Tech Talks').locator('.status');
-    await expect(status).toContainText(/active/i);
-    await expect(status).toContainText(/episode/i);
   });
 
   test('Pokemon Tuxedo status reflects paused', async ({ page }) => {
@@ -140,11 +130,9 @@ test.describe('Projects page', () => {
     await expect(row).not.toContainText(/\$\d|per month|customers/i);
   });
 
-  test('Fleet tooling row: internal tooling, no account ids, costs or decision ids', async ({ page }) => {
-    const row = rowFor(page, 'Fleet tooling');
-    await expect(row.locator('.status')).toContainText('Internal tooling, in daily use');
-    await expect(row).toContainText('run several projects with AI agents');
-    await expect(row).not.toContainText(/\b\d{12}\b|\$\d|\b[A-Z]{2,3}-\d+\b/);
+  test('Prompted is not mentioned or linked', async ({ page }) => {
+    expect(await page.content()).not.toMatch(/prompted/i);
+    await expect(page.locator('a[href*="spotify.com"]')).toHaveCount(0);
   });
 
   test('no em dash appears anywhere in body text', async ({ page }) => {

@@ -97,6 +97,6 @@ test('the footer is the same on every page (WS3-FR-06, LLC-FR-01)', () => {
   assert.match(home, /White Glove Integrated Solutions LLC <span class="accent">·<\/span> eric reilly <span class="accent">·<\/span> made in tampa, fl<\/div>/);
   assert.match(home, /<a href="\/contact">say hi<\/a>/);
   const pages = sitePages();
-  assert.ok(pages.length >= 11, `found ${pages.length} pages`);
+  assert.ok(pages.length >= 10, `found ${pages.length} pages`);
   for (const f of pages) assert.equal(footer(f), home, f);
 });

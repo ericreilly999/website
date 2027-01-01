@@ -11,7 +11,6 @@ const LLC_NAME = 'White Glove Integrated Solutions LLC';
 const STUDIES = [
   { slug: 'case-study-gencast', project: 'GenCast' },
   { slug: 'case-study-drinkup', project: 'DrinkUp' },
-  { slug: 'case-study-fleet', project: 'Fleet tooling' },
   { slug: 'case-study-loopworks', project: 'Loopworks', sections: 8 },
 ];
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
@@ -164,10 +163,20 @@ test('CS-AC-01 titles and descriptions are unique across the case studies and /p
   expect(seen.size).toBe((STUDIES.length + 1) * 2);
 });
 
-test('CS-AC-03 only the four case study projects link to one', async ({ page }) => {
+test('CS-AC-03 only the three case study projects link to one', async ({ page }) => {
   await page.goto('/projects');
   const hrefs = await page.locator('.row a[href^="/case-study"]').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
   expect(hrefs.sort()).toEqual(STUDIES.map((s) => `/${s.slug}`).sort());
+});
+
+test('CS-AC-12 the removed fleet tooling page is gone and the GenCast page does not mention Prompted', async ({ page }) => {
+  expect(fs.existsSync(path.join(ROOT, 'public', 'case-study-fleet.html'))).toBe(false);
+  for (const p of ['/projects', ...STUDIES.map((s) => `/${s.slug}`)]) {
+    await page.goto(p);
+    await expect(page.locator('a[href*="case-study-fleet"]'), p).toHaveCount(0);
+  }
+  await page.goto('/case-study-gencast');
+  expect(await page.content()).not.toMatch(/prompted/i);
 });
 
 test('CS-AC-11 Loopworks is shown as unreleased, with its origins, and makes no customer or result claims', async ({ page }) => {

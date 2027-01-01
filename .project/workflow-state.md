@@ -385,3 +385,8 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 ### RESUME (latest - v0.4.1 prepared, not deployed)
 - Done: the line under "What we handle" now names small to medium businesses (SB-DEV-03). The owner approved this change for staging and production.
 - Next: merge, Deploy Staging, verifier sign-off, tag v0.4.1, Deploy Production.
+
+## Session - 2027-01-01 (cloud thread, Prompted and fleet tooling removed)
+### RESUME (latest - in a pull request, not deployed)
+- Done: Prompted and the fleet tooling are off `/projects`, `/case-study-fleet` is removed, and the GenCast page no longer names Prompted (CS-DEV-03).
+- Next: merge only after v0.4.1 is released. Staging and production wait for the owner (CS-PM-03).
