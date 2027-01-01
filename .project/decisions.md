@@ -214,3 +214,8 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 ## 2027-01-01: v0.4.0 production environment review
 - [approval] The release: the owner's "ship to prod" of 2026-12-31 (entry above) was said about `278acbe`. After the banner fix made a new commit, the owner approved v0.4.0 at `ae6b1f8` on release card WS-20 the same day (16:45Z).
 - [approval] The `production` environment review of run 53002316972: asked to approve it on GitHub, the owner replied in chat on 2027-01-01: "you should be able to do this yourself". A Claude session took that as the go-ahead and approved it from the command line with the owner's GitHub sign-in, and said so in the review comment. The owner did not click it. This covers this release only.
+
+## 2027-01-01: Who "What we handle" is for (owner decision)
+- [approval] Owner: "let's change 'what we handle' to something like this: For small to medium businesses with limited technical staff or knowledge. Engagements are remote-first, with onsite work in Tampa available as needed." Then: "you can ship that copy change thru staging and prod immediately". The approval covers this sentence only.
+- [auto] The headline, page title, descriptions, hero version B and the About closing box still say "small business". They are left as they are and listed for the owner.
+- [auto] The release is v0.4.1: one sentence of copy, so a patch version.
