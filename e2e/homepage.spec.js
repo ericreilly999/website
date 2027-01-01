@@ -46,24 +46,25 @@ test.describe('Homepage (consulting pitch)', () => {
     await expect(links.nth(1)).toHaveAttribute('href', '/projects');
   });
 
-  test('SB-AC-02 the offer is four short cards, who it is for, and what is not covered', async ({ page }) => {
+  test('SB-AC-02 the offer is five short cards, who it is for, and what is not covered', async ({ page }) => {
     await expect(page.locator('.section-label').first()).toHaveText('What we handle');
-    await expect(page.locator('#tiers .prose')).toHaveText('For owner-run businesses with no technical staff. Engagements are remote-first, with onsite work in Tampa available as needed.');
+    await expect(page.locator('#tiers .prose')).toHaveText('For small to medium businesses with limited technical staff or knowledge. Engagements are remote-first, with onsite work in Tampa available as needed.');
     const cards = page.locator('#tiers .tier');
-    await expect(cards.locator('h3')).toHaveText(['Websites', 'Apps', 'Automations', 'Hosting and cloud']);
+    await expect(cards.locator('h3')).toHaveText(['Websites', 'Apps', 'Automations', 'Hosting and cloud', 'Fractional leadership']);
     await expect(cards.locator('.tier-desc')).toHaveText([
       'A site that says what you do, where customers can book or get in touch.',
       'A web or mobile app for your customers or your team.',
       'We connect the tools you already use and let software do the tasks you repeat by hand.',
       'The place it all runs. We set it up, keep it running, and check what you are paying for.',
+      'Senior technical direction without a full-time hire. We set priorities, help you choose tools and vendors, and guide the people doing the work.',
     ]);
-    await expect(cards.locator('.tier-term')).toHaveText(['Typical time: 1 month', 'Typical time: 2-3 months']);
+    await expect(cards.locator('.tier-term')).toHaveText(['Typical time: 1 month', 'Typical time: 2-3 months', 'Typical time: 3+ months']);
     await expect(page.locator('#tiers .tier-note')).toHaveText("We don't cover hardware or everyday IT, such as laptops, printers, Wi-Fi, and email problems.");
     await expect(page.locator('#tiers li')).toHaveCount(0);
   });
 
   test('SB-AC-03 no enterprise, cloud or reliability service is offered on the home, about or contact page', async ({ page }) => {
-    await expect(page.locator('body')).not.toContainText(/enterprise|cloud reliability|fractional|cost optimization/i);
+    await expect(page.locator('body')).not.toContainText(/enterprise|cloud reliability|cost optimization/i);
     await page.goto('/about');
     await expect(page.locator('section.cta')).toContainText('a tech department for small businesses');
     await expect(page.locator('section.cta')).not.toContainText(/reliability/i);
@@ -116,6 +117,7 @@ test.describe('Homepage (consulting pitch)', () => {
     await expect(steps).toHaveCount(4);
     await expect(steps.nth(0)).toContainText(/intro call/i);
     await expect(steps.nth(1)).toContainText(/fixed quote/i);
+    await expect(steps.nth(1)).toContainText('Ongoing work has a fixed monthly fee, agreed up front.');
     await expect(steps.nth(2)).toContainText(/build/i);
     await expect(steps.nth(3)).toContainText(/handoff/i);
     await expect(steps.nth(3)).toContainText(/ongoing support/i);

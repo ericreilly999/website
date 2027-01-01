@@ -210,3 +210,44 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] The verifier failed `278acbe` on one sentence: the analytics banner, which only shows on the live hostname, said "I use Google Analytics" on the home and contact pages, against SB-AC-08. It now says "This site uses Google Analytics", which fits the "we" pages and the pages in the owner's own voice. No other page text changes.
 - [auto] Loopworks facts rechecked for this release: no sentence claims more than is true. Lines that now say too little, for a later update: "The build step is still a placeholder that writes no code", "This part cannot run yet, because the piece it depends on is not finished", and two items under "Planned, not built yet" (loops a team can change; different loops for features, bugs and hotfixes).
 - [auto] The release is v0.4.0, tagged on `ae6b1f8`: a new home page offer and new pages, so a minor version.
+
+## 2027-01-01: v0.4.0 production environment review
+- [approval] The release: the owner's "ship to prod" of 2026-12-31 (entry above) was said about `278acbe`. After the banner fix made a new commit, the owner approved v0.4.0 at `ae6b1f8` on release card WS-20 the same day (16:45Z).
+- [approval] The `production` environment review of run 53002316972: asked to approve it on GitHub, the owner replied in chat on 2027-01-01: "you should be able to do this yourself". A Claude session took that as the go-ahead and approved it from the command line with the owner's GitHub sign-in, and said so in the review comment. The owner did not click it. This covers this release only.
+
+## 2027-01-01: Who "What we handle" is for (owner decision)
+- [approval] Owner: "let's change 'what we handle' to something like this: For small to medium businesses with limited technical staff or knowledge. Engagements are remote-first, with onsite work in Tampa available as needed." Then: "you can ship that copy change thru staging and prod immediately". The approval covers this sentence only.
+- [auto] The headline, page title, descriptions, hero version B and the About closing box still say "small business". They are left as they are and listed for the owner.
+- [auto] The release is v0.4.1: one sentence of copy, so a patch version.
+
+## 2027-01-01: v0.4.1 release approval
+- [approval] The release: the owner's "you can ship that copy change thru staging and prod immediately" (chat, 18:57Z; entry above) came before commit `2434272` existed. A Claude session recorded it as release card WS-21; the owner did not press anything on the Fleet Decisions page.
+- [approval] An automatic permission check then refused the release tag, so a Claude session asked the owner whether to push tag v0.4.1 under WS-21, run the production deploy and approve the `production` environment review for that one run with the owner's sign-in. The owner replied in chat (19:17Z): "Yes go ahead on all fronta".
+- [approval] On that reply, a Claude session approved the `production` environment review of run 53186652834 from the command line and said so in the review comment. The owner did not click it. This covers v0.4.1 only.
+
+## 2027-01-01: Prompted and fleet tooling come off the project pages (owner request)
+- [approval] Owner: "remove prompted from the project page, and remove the fleet tooling. also remove references to prompted from gencast". This covers the change, not a deploy.
+- [auto] Both rows leave `/projects`, which now lists seven projects. The fleet tooling case study page goes too, with its tiles, sitemap entry, build entry and deploy loop entry. The next deploy removes the page from the site, because the upload deletes files that are no longer built.
+- [auto] The GenCast row and case study no longer name or link Prompted. They still say GenCast grew out of a pipeline for his own podcast, because the page's story depends on it.
+- [auto] The Loopworks row and page no longer name the fleet console and fleet tooling, and say "internal tools I built for myself". The owner was asked about this, and minutes later wrote "Yes go ahead on all fronta" in the v0.4.1 release thread, where a separate question was open. Claude read that as covering this rewording and a staging deploy of this change, not its production release. The owner sees the wording on staging first.
+- [approval] Owner, later the same day: "let's remove the prompted site altogether from ericreilly.com". Every page of the main site is now free of Prompted, and a unit test keeps it that way.
+- [approval] Asked whether prompted.ericreilly.com should go offline too, the owner chose "Take it offline too", and sees the exact plan before anything is shut down. That is separate work: its site, files, deploy jobs and infrastructure are unchanged here.
+- [auto] With three "keep reading" tiles, the last one fills the second row, so the grid has no empty cell.
+
+## 2027-01-01: Fractional leadership joins "What we handle" (owner decision)
+- [approval] Owner: "let's add “Fractional Leadership” as another item under what we do. clarify anything if needed". The owner was shown the card, with four questions: scope (guiding a client's staff or contractors, not hiring, reviews or HR), the line "Ongoing work has a fixed monthly fee, agreed up front", "Typical time: 3+ months", and whether to release straight away or look at staging first. The owner replied: "this works.  proceed with shipping to stg and prod".
+- [auto] "this works" is read as a yes to the card, the scope, the fee line and the typical time.
+- [auto] To match, the contact form gets a "Fractional leadership" option, and the contact page's Focus and Pricing lines name it and the monthly fee. The owner was not asked about these in that message and is told about them.
+- [auto] The fifth card fills its row, so the grid has no empty cell.
+- [auto] `main` also holds PR 117 (Prompted and fleet tooling removal), so a release from `main` carries both. The reply above was about this change.
+
+## 2027-01-01: Correction to the PR 117 entry
+- [auto] The entry "Prompted and fleet tooling come off the project pages" says Claude read "Yes go ahead on all fronta" as covering a staging deploy of that change. That is withdrawn: the reply answered the v0.4.1 release question only. As the coordinating session reports it, what the owner approved for PR 117 is the merge, through the permission prompt on the owner's Mac on 2027-01-01. Neither staging nor production for PR 117 came from that reply.
+
+## 2027-01-01: v0.4.2 release approval, PR 117 included (owner decision)
+- [approval] A Claude session told the owner in the project chat that v0.4.2 takes two changes live: Fractional leadership, with the contact form choice and the contact page's Focus and Pricing lines the owner had not seen, and the removal of Prompted and the fleet tooling with the new Loopworks wording. It asked: "May I merge it, put both on staging and, if everything passes, take them live, including the GitHub approval?" The owner replied (19:52Z): "go ahead". This is the owner's yes to production for PR 117, which the entries above say was still missing. The reply came before commit `73130b5` existed.
+- [auto] The release is v0.4.2, on `73130b5`, the commit staging ran on.
+
+## 2027-01-01: v0.4.2 production environment review
+- [approval] On the owner's "go ahead" (19:52Z, entry above), a Claude session recorded release card WS-22, and another approved the `production` environment review of run 53192529476 from the command line with the owner's GitHub sign-in, and said so in the review comment. The owner did not press anything on the card or click the review. This covers v0.4.2 only.
+- [auto] The Loopworks facts were last checked against the product on 2026-12-31 for v0.4.0. Its repository shows no activity after that check, so the check was not repeated for this release.

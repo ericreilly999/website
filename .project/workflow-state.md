@@ -7,7 +7,7 @@
 Nothing deploys on a push or a merge. `Deploy Staging` is started by hand, deploys `main` to `staging.ericreilly.com` and `staging.prompted.ericreilly.com`, and runs the Playwright E2E gate. `Deploy Production` is started by hand with a semver tag and a verifier sign-off, and waits for the owner's review of the `production` environment. Older entries below describe the earlier automatic staging deploy.
 
 ## Current Stage
-**Live / Ongoing Maintenance. Production is v0.3.1 (`b4a2301`). Staging is `ae6b1f8` (2026-12-31), approved by the owner for production as v0.4.0 and signed off by the verifier.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
+**Live / Ongoing Maintenance. Production is v0.4.2 (`73130b5`), released 2027-01-01. Staging is the same commit.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
 
 ## CLD-13 — Production Promotion (2026-09-21)
 
@@ -373,3 +373,38 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Verifier: FAIL on `278acbe` (`.project/verification/111.md`): the analytics banner wording (fixed in SB-DEV-02) and a missing sibling-sweep section on PR 81.
 - Later the same day: SB-DEV-02 merged (PR 113, `ae6b1f8`), Deploy Staging run 52995976076 green, verifier PASS (`113.md`). PR 81 now has its sibling-sweep section.
 - Next: tag v0.4.0 on `ae6b1f8`, Deploy Production (the owner approves the `production` environment), check the live site. Then, with the owner's go-ahead, the CloudFront 404 change (B-REL-02).
+
+## Session - 2027-01-01 (cloud thread, v0.4.0 live)
+### RESUME (latest - v0.4.0 is live)
+- Done: Deploy Production run [53002316972](https://github.com/ericreilly999/website/actions/runs/53002316972) succeeded. Both live sites were checked after it and nothing was wrong (`.project/deployment-log.md`).
+- The `production` environment review was approved from the command line with the owner's sign-in, on the owner's reply in chat, not by the owner's own click (`.project/decisions.md`).
+- The production deploy has now run with the action pins from PR 101. The Terraform workflows have not.
+- Next: with the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open. The Loopworks lines that now say too little are listed in `.project/decisions.md` (2026-12-31).
+
+## Session - 2027-01-01 (cloud thread, audience wording)
+### RESUME (v0.4.1 prepared; released later the same day, next entry)
+- Done: the line under "What we handle" now names small to medium businesses (SB-DEV-03). The owner approved this change for staging and production.
+- Next: merge, Deploy Staging, verifier sign-off, tag v0.4.1, Deploy Production.
+
+## Session - 2027-01-01 (local thread, v0.4.1 live)
+### RESUME (latest - v0.4.1 is live)
+- Done: PR 116 merged (`2434272`), Deploy Staging run 53184757480 green, verifier PASS (`116.md`), tag v0.4.1, Deploy Production run [53186652834](https://github.com/ericreilly999/website/actions/runs/53186652834) succeeded, and the live site was checked (`.project/deployment-log.md`). SB-DEV-03 is closed.
+- How the owner approved it, and who pressed what, is in `.project/decisions.md`.
+- Next: with the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open.
+
+## Session - 2027-01-01 (cloud thread, Prompted and fleet tooling removed)
+### RESUME (latest - in a pull request, not deployed)
+- Done: Prompted and the fleet tooling are off `/projects`, `/case-study-fleet` is removed, and no page names Prompted or the fleet tooling (CS-DEV-03).
+- Next: merge and Deploy Staging, then the owner looks and says whether it goes to production (CS-PM-03). Taking prompted.ericreilly.com offline is CS-OPS-01.
+
+## Session - 2027-01-01 (cloud thread, Fractional leadership)
+### RESUME (latest - in a pull request, not deployed)
+- Done: PR 117 is merged (`bafef84`), not deployed. "What we handle" gains a fifth card, Fractional leadership, with a monthly fee line in "How it works" and a matching contact form option (SB-DEV-04).
+- The owner approved staging and production for the Fractional leadership change. A release from `main` also carries PR 117; see the correction in `.project/decisions.md` for what was approved there.
+- Next: merge, Deploy Staging, verifier sign-off, tag, Deploy Production.
+
+## Session - 2027-01-01 (local thread, v0.4.2 live)
+### RESUME (latest - v0.4.2 is live)
+- Done: PRs 117 and 120 are in production. Deploy Staging run 53190919136 green, verifier PASS (`120.md`), tag v0.4.2 on `73130b5`, Deploy Production run [53192529476](https://github.com/ericreilly999/website/actions/runs/53192529476) succeeded, and the live site was checked (`.project/deployment-log.md`). CS-PM-03 and SB-DEV-04 are closed. This replaces the two "not deployed" entries above.
+- How the owner approved it, and who pressed what, is in `.project/decisions.md`.
+- Next: the plan for taking prompted.ericreilly.com offline, for the owner to see first (CS-OPS-01). With the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open.

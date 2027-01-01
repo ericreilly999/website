@@ -4,6 +4,80 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2027-01-01 - v0.4.2 - Production
+
+**Deployed by:** GitHub Actions `Deploy Production` run [53192529476](https://github.com/ericreilly999/website/actions/runs/53192529476) (dispatch, tag `v0.4.2`, 20:06:51Z). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded; the last one ended 20:07:59Z.
+**Commit:** 73130b5d6c20f26b628bac14c8143e04c1d59470 (tag `v0.4.2`)
+**Approval:** the owner in chat (19:52Z): "go ahead", to a question that named both changes, going live and the GitHub approval. Release card WS-22 was written by a Claude session from that reply; the owner did not press anything on that page. The `production` environment review was approved from the command line by a Claude session with the owner's GitHub sign-in. The owner did not click it. Details in `.project/decisions.md`.
+**Staging:** `Deploy Staging` run 53190919136 on the same commit, E2E 387 passed, 0 failed, 3 skipped. Verifier PASS: `.project/verification/120.md`.
+**Contents:** PR 117 (Prompted and fleet tooling removed from the main site, new Loopworks wording) and PR 120 (Fractional leadership card, monthly fee line, contact page).
+**Live check (2027-01-01, after the deploy):**
+- Chromium at 1280 and 390 px on `/`, `/projects`, `/contact` and the GenCast and Loopworks case studies: no sideways scroll, no script errors or failed requests, and no mention of Prompted or the fleet tooling. The home page has the five cards and the monthly fee line, the contact form has the new choice, and the home and contact pages made no Google request before a choice.
+- 36 of the 38 files in `public/` and `prompted/` are byte-identical to the release commit. The other two, `profile.jpg` and `profile.svg`, are not served; no page uses them (same as v0.4.1).
+- The other main-site pages and `prompted.ericreilly.com` return 200.
+- Not checked: a real contact form submission.
+- Known: an unknown address still returns the home page with status 200, until the CloudFront change in B-REL-02. That now includes `/case-study-fleet`.
+**Status:** Live.
+
+---
+
+## 2027-01-01 - `73130b5` - Staging
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [53190919136](https://github.com/ericreilly999/website/actions/runs/53190919136) (dispatch, 19:53:25Z to 19:57:10Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
+**Commit:** 73130b5d6c20f26b628bac14c8143e04c1d59470
+**Tests:** E2E: 387 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
+**Contents:** PR 117 (Prompted and fleet tooling removed from the main site) and PR 120 (Fractional leadership) on top of v0.4.1.
+**Sign-off:** verifier PASS, `.project/verification/120.md`.
+**Status:** On staging. Released to production as v0.4.2 the same day.
+
+---
+
+## 2027-01-01 - v0.4.1 - Production
+
+**Deployed by:** GitHub Actions `Deploy Production` run [53186652834](https://github.com/ericreilly999/website/actions/runs/53186652834) (dispatch, tag `v0.4.1`, 19:17:47Z). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded; the last one ended 19:19:51Z.
+**Commit:** 24342721cbb170f12c784fffa88536b6bab9130e (tag `v0.4.1`)
+**Approval:** the owner in chat, twice: "you can ship that copy change thru staging and prod immediately" (18:57Z, before this commit existed), then "Yes go ahead on all fronta" (19:17Z), to a question that named the tag, the production deploy and the `production` environment review. Release card WS-21 was written by a Claude session from the first message; the owner did not press anything on that page. The environment review was approved from the command line by a Claude session with the owner's GitHub sign-in. The owner did not click it. Details in `.project/decisions.md`.
+**Staging:** `Deploy Staging` run 53184757480 on the same commit, E2E 402 passed, 0 failed, 3 skipped. Verifier PASS: `.project/verification/116.md`.
+**Contents:** PR 116: the line under "What we handle", and the home page date in the sitemap.
+**Live check (2027-01-01, after the deploy):**
+- Chromium at 1280 and 390 px: the home page shows the new line word for word above the four cards. No sideways scroll, no script errors or failed requests, and no Google request before a choice.
+- 37 of the 39 files in `public/` and `prompted/` are byte-identical to the release commit. The other two, `profile.jpg` and `profile.svg`, are not served; no page uses them (same as v0.4.0).
+- The other nine main-site pages return 200.
+- Not checked: a real contact form submission.
+- Known: an unknown address still returns the home page with status 200, until the CloudFront change in B-REL-02.
+**Status:** Live.
+
+---
+
+## 2027-01-01 - `2434272` - Staging
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [53184757480](https://github.com/ericreilly999/website/actions/runs/53184757480) (dispatch, started 19:02:20Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
+**Commit:** 24342721cbb170f12c784fffa88536b6bab9130e
+**Tests:** E2E: 402 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
+**Contents:** PR 116 (new audience line under "What we handle") on top of v0.4.0.
+**Sign-off:** verifier PASS, `.project/verification/116.md`.
+**Status:** On staging. Released to production as v0.4.1 the same day.
+
+---
+
+## 2027-01-01 - v0.4.0 - Production
+
+**Deployed by:** GitHub Actions `Deploy Production` run [53002316972](https://github.com/ericreilly999/website/actions/runs/53002316972) (dispatch, tag `v0.4.0`). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded. Verify Release Tag ran 2026-12-31T16:46:35Z to 16:46:45Z; the other three waited on the `production` environment review and ran 2027-01-01T17:54:43Z to 17:55:36Z.
+**Commit:** ae6b1f83ad6d28582e33188a30e53064b4e8b8ce (tag `v0.4.0`)
+**Approval:** release card WS-20: the owner approved v0.4.0 at `ae6b1f8` there on 2026-12-31 (16:45Z). Earlier that day, after looking at staging at `278acbe`, the owner had said in chat: "This looks good. Let's ship to prod". The banner fix (PR 113) then made a new commit, so the card was asked for that one. The `production` environment review was approved from the command line by a Claude session using the owner's GitHub sign-in, on the owner's reply in chat on 2027-01-01 (wording in `.project/decisions.md`). The owner did not click it. GitHub records it as `ericreilly999`, with a comment that says it was given on the owner's behalf.
+**Staging:** `Deploy Staging` run 52995976076 on the same commit, E2E 402 passed, 0 failed, 3 skipped. Verifier PASS: `.project/verification/113.md`.
+**Contents:** all site and deploy workflow changes since v0.3.1: PRs 81, 94 to 97, 101, 105, 106, 111 and 113.
+**Live check (2027-01-01, after the deploy, from a cloud session):**
+- Chromium at desktop width: `/`, `/about`, `/projects`, `/links`, `/contact`, `/privacy`, the four case studies and `prompted.ericreilly.com` return 200 with their own title and heading, no failed requests and no script errors.
+- At phone width, `/`, `/projects`, `/contact` and `prompted.ericreilly.com` do not scroll sideways.
+- The analytics banner reads "This site uses Google Analytics to see which pages people read." on all ten main-site pages checked. No Google Analytics request was made before a choice. Accept was not clicked.
+- 37 of the 39 files in `public/` and `prompted/` are byte-identical to the release commit. The other two, `profile.jpg` and `profile.svg`, are not served; no page uses them.
+- Not checked: a real contact form submission.
+- Known: an unknown address still returns the home page with status 200, until the CloudFront change in B-REL-02.
+**Status:** Live.
+
+---
+
 ## 2026-12-31 - `ae6b1f8` - Staging
 
 **Deployed by:** GitHub Actions `Deploy Staging` run [52995976076](https://github.com/ericreilly999/website/actions/runs/52995976076) (dispatch, 16:03:59Z to 16:07:46Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
@@ -11,7 +85,7 @@ Deployments are recorded in reverse-chronological order.
 **Tests:** 32 unit tests passed. E2E: 402 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
 **Contents:** PR 113 (analytics banner wording) on top of `278acbe`.
 **Sign-off:** verifier PASS, `.project/verification/113.md`.
-**Status:** On staging. Release candidate for v0.4.0.
+**Status:** On staging. Released to production as v0.4.0 on 2027-01-01.
 
 ---
 

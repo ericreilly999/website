@@ -1,16 +1,16 @@
 ---
 # Project Status
 
-**Last updated:** 2026-12-28
-**Current stage:** Live / maintenance. Production is v0.3.1 (`b4a2301`). Milestones M1-M5 are done, M6 (mail forwarding) and M7 (own AWS accounts) are open (`.project/milestones.md`). M5 `picks.ericreilly.com` DNS handoff is done: the alias is live (PR #23) and the live sign-off (T-03, AC-18) passed on 2026-12-22.
+**Last updated:** 2027-01-01
+**Current stage:** Live / maintenance. Production is v0.4.2 (`73130b5`). Milestones M1-M5 are done, M6 (mail forwarding) and M7 (own AWS accounts) are open (`.project/milestones.md`). M5 `picks.ericreilly.com` DNS handoff is done: the alias is live (PR #23) and the live sign-off (T-03, AC-18) passed on 2026-12-22.
 **Route-to-live:** `main` → staging → prod, both started by hand (`Deploy Staging`, then `Deploy Production` with a semver tag, a verifier sign-off and the owner's review). Nothing deploys on a merge.
 **Linear project:** [website](https://linear.app/drinkupapp/project/website-b1cbb4812a78) (team Claude's Projects)
 
-## Where Things Stand (2026-12-31)
+## Where Things Stand (2027-01-01)
 
-- **Production:** v0.3.1, released 2026-12-09. v0.4.0 is approved by the owner and signed off, and is being released.
-- **Staging:** `ae6b1f8`, deployed 2026-12-31 (run 52995976076, green). New since v0.3.1: one offer for small businesses on the home page, Loopworks on `/projects`, four case studies, the design clean-up, a 404 page, self-hosted fonts, the Search Console file, larger tap targets on the contact page, and new analytics banner wording (PRs 81, 94 to 97, 105, 106, 111 and 113).
-- **Releases since the entries below:** v0.2.0 and v0.2.1 (2026-11-27), v0.3.0 (2026-12-04), v0.3.1 (2026-12-09). Details in `deployment-log.md`.
+- **Production:** v0.4.2 (`73130b5`), released 2027-01-01 (run [53192529476](https://github.com/ericreilly999/website/actions/runs/53192529476)) and checked live the same day. It adds Fractional leadership (PR 120) and removes Prompted and the fleet tooling from the main site (PR 117).
+- **Staging:** `73130b5`, deployed 2027-01-01 (run 53190919136, green), the same commit as production. New in v0.4.0, also 2027-01-01: one offer for small businesses on the home page, Loopworks on `/projects`, four case studies, the design clean-up, a 404 page, self-hosted fonts, the Search Console file, larger tap targets on the contact page, and new analytics banner wording (PRs 81, 94 to 97, 105, 106, 111 and 113).
+- **Releases since the entries below:** v0.2.0 and v0.2.1 (2026-11-27), v0.3.0 (2026-12-04), v0.3.1 (2026-12-09), v0.4.0, v0.4.1 and v0.4.2 (2027-01-01). Details in `deployment-log.md`.
 
 The "What We Just Completed" sections below are dated history and stay as written.
 
@@ -77,10 +77,9 @@ Eric asked (~11:30 ET) whether the ops & maintenance backlog was running — it 
 ## What's Coming Next
 
 - Run a test mail to both addresses and record the mail forwarder's apply (T-05, T-06).
-- The owner looks at staging. After a go-ahead: verifier sign-off, then the production release.
-- After that release, with the owner's go-ahead: the CloudFront change that makes unknown addresses return a real 404 (B-REL-02).
+- With the owner's go-ahead: the CloudFront change that makes unknown addresses return a real 404 (B-REL-02).
 - Small follow-ups in `backlog.md`: what is left of B-REL-01 and B-REL-02. B-QA-01 (PR 95), B-CI-01 (Node 24 actions, PR 101) and B-UI-01 (canonical tags, footer wording, PR 105) are done.
-- Owner items with no recorded result: GA4 enhanced measurement off, no Google request before Accept on the live site, and the Instagram and TikTok addresses for /links, and the Analytics property settings (DEV-305).
+- Owner items with no recorded result: GA4 enhanced measurement off, the Instagram and TikTok addresses for /links, and the Analytics property settings (DEV-305).
 - The prod SES mail identities for the contact form (WS-11) will probably need verifying again: the decision was reported as done, but no identities in the `website-prod` account are on record.
 - Non-blocking follow-up from CLD-13: `contact.html` hardcodes the same production API endpoint in every environment, forcing 3 live-E2E tests in the theme-toggle spec to mock a network abort rather than exercise a real staging endpoint (pre-existing constraint, not new risk — see `lessons-learned.md` 2026-09-20). Provision a staging-only contact endpoint, or formally document the deviation in `test-signoff.md`'s conventions.
 - `.project/TODO.md` has no entries for any prose round (PM decided not to backfill for copy-only micro-rounds; noted for traceability).
