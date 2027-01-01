@@ -204,3 +204,9 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Scale and the `/services` page are removed; the home page now carries the whole offer. The page never reached production, so it needs no redirect.
 - [auto] The A/B test stays, because the owner asked for a constant one. Both headlines speak to the same reader, under a new id (`hero-02`).
 - [auto] "This website" replaces the football odds tile on the home page, because it is the closest example of the offer. The project stays on `/projects`.
+
+## 2026-12-31: Production release of the new site (owner decision)
+- [approval] Owner, after looking at staging: "This looks good. Let's ship to prod". Staging was `278acbe` (PR 111, run 52897265539).
+- [auto] The verifier failed `278acbe` on one sentence: the analytics banner, which only shows on the live hostname, said "I use Google Analytics" on the home and contact pages, against SB-AC-08. It now says "This site uses Google Analytics", which fits the "we" pages and the pages in the owner's own voice. No other page text changes.
+- [auto] Loopworks facts rechecked for this release: no sentence claims more than is true. Lines that now say too little, for a later update: "The build step is still a placeholder that writes no code", "This part cannot run yet, because the piece it depends on is not finished", and two items under "Planned, not built yet" (loops a team can change; different loops for features, bugs and hotfixes).
+- [auto] The release is v0.4.0, tagged on `ae6b1f8`: a new home page offer and new pages, so a minor version.

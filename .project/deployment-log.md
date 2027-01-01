@@ -4,6 +4,28 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2026-12-31 - `ae6b1f8` - Staging
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [52995976076](https://github.com/ericreilly999/website/actions/runs/52995976076) (dispatch, 16:03:59Z to 16:07:46Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
+**Commit:** ae6b1f83ad6d28582e33188a30e53064b4e8b8ce
+**Tests:** 32 unit tests passed. E2E: 402 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
+**Contents:** PR 113 (analytics banner wording) on top of `278acbe`.
+**Sign-off:** verifier PASS, `.project/verification/113.md`.
+**Status:** On staging. Release candidate for v0.4.0.
+
+---
+
+## 2026-12-31 - `278acbe` - Staging only
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [52897265539](https://github.com/ericreilly999/website/actions/runs/52897265539) (dispatch, started 03:54:37Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
+**Commit:** 278acbe4819a5f7b3b17d93bac5738d81c871359
+**Tests:** E2E: 401 passed, 0 failed, 3 skipped.
+**Contents:** PR 111 (one offer for small businesses, `/services` removed).
+**Sign-off:** verifier FAIL, `.project/verification/111.md`; fixed in PR 113.
+**Status:** Replaced on staging by `ae6b1f8`.
+
+---
+
 ## 2026-12-26 - `d721d6b` - Staging only
 
 **Deployed by:** GitHub Actions `Deploy Staging` run [51990601428](https://github.com/ericreilly999/website/actions/runs/51990601428) (dispatch, 18:34:03Z to 18:38:33Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.

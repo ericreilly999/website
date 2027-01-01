@@ -7,7 +7,7 @@
 Nothing deploys on a push or a merge. `Deploy Staging` is started by hand, deploys `main` to `staging.ericreilly.com` and `staging.prompted.ericreilly.com`, and runs the Playwright E2E gate. `Deploy Production` is started by hand with a semver tag and a verifier sign-off, and waits for the owner's review of the `production` environment. Older entries below describe the earlier automatic staging deploy.
 
 ## Current Stage
-**Live / Ongoing Maintenance. Production is v0.3.1 (`b4a2301`). Staging is `76de287` (2026-12-23). Production is on hold until the owner has looked at staging.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
+**Live / Ongoing Maintenance. Production is v0.3.1 (`b4a2301`). Staging is `ae6b1f8` (2026-12-31), approved by the owner for production as v0.4.0 and signed off by the verifier.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
 
 ## CLD-13 — Production Promotion (2026-09-21)
 
@@ -366,3 +366,10 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Hold: unchanged. No production release until the owner says so.
 - 2026-12-30: the owner changed the current job title to "Cloud Architect" on every page (replaces the 2026-12-25 entry above).
 - Next: owner looks at the draft (SB-PM-01), then merge and Deploy Staging.
+
+## Session - 2026-12-31 (local thread, production release)
+### RESUME (latest - owner approved production, release in progress)
+- Owner approved production after looking at staging (`278acbe`, run 52897265539). This lifts the hold in the entries above.
+- Verifier: FAIL on `278acbe` (`.project/verification/111.md`): the analytics banner wording (fixed in SB-DEV-02) and a missing sibling-sweep section on PR 81.
+- Later the same day: SB-DEV-02 merged (PR 113, `ae6b1f8`), Deploy Staging run 52995976076 green, verifier PASS (`113.md`). PR 81 now has its sibling-sweep section.
+- Next: tag v0.4.0 on `ae6b1f8`, Deploy Production (the owner approves the `production` environment), check the live site. Then, with the owner's go-ahead, the CloudFront 404 change (B-REL-02).
