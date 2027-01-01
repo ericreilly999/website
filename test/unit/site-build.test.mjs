@@ -74,6 +74,10 @@ test('no en dash on any main-site page (B-REL-02 e)', () => {
   for (const f of htmlFiles('public')) assert.doesNotMatch(read('public', f), /–|&ndash;/, f);
 });
 
+test('no main-site page or sitemap mentions or links Prompted (owner, 2027-01-01)', () => {
+  for (const f of [...htmlFiles('public'), 'sitemap.xml']) assert.doesNotMatch(read('public', f), /prompted/i, f);
+});
+
 // Every main-site page with a <body>; the Search Console file is a bare token.
 const sitePages = () => htmlFiles('public').filter((f) => read('public', f).includes('<body'));
 

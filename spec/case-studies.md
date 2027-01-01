@@ -40,6 +40,6 @@ Out of scope: a new nav item, changes to the home page tiles, screenshots, custo
 - **CS-AC-09** Given JavaScript is off, Then every section of each page is still visible with its text.
 - **CS-AC-10** Given each page, Then its fonts load from the site itself and nothing is requested from Google Fonts.
 - **CS-AC-11** Given the Loopworks row and page, Then both show the unreleased status, its origins and that there is no sign-up, the page lists only the four approved planned features, and neither claims customers, results or a production release.
-- **CS-AC-12** Given the site, Then no page links to `/case-study-fleet`, and neither `/projects` nor the GenCast page mentions Prompted.
+- **CS-AC-12** Given the site, Then no page links to `/case-study-fleet`, and no page or sitemap entry on the main site mentions or links Prompted.
 
-Tests: `e2e/case-studies.spec.js`, plus the sitemap count in `e2e/navigation.spec.js`.
+Tests: `e2e/case-studies.spec.js`, `test/unit/site-build.test.mjs` (CS-AC-12), plus the sitemap count in `e2e/navigation.spec.js`.
