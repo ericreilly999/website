@@ -7,7 +7,7 @@
 Nothing deploys on a push or a merge. `Deploy Staging` is started by hand, deploys `main` to `staging.ericreilly.com` and `staging.prompted.ericreilly.com`, and runs the Playwright E2E gate. `Deploy Production` is started by hand with a semver tag and a verifier sign-off, and waits for the owner's review of the `production` environment. Older entries below describe the earlier automatic staging deploy.
 
 ## Current Stage
-**Live / Ongoing Maintenance. Production is v0.4.0 (`ae6b1f8`), released 2027-01-01. Staging is the same commit.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
+**Live / Ongoing Maintenance. Production is v0.4.1 (`2434272`), released 2027-01-01. Staging is the same commit.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
 
 ## CLD-13 — Production Promotion (2026-09-21)
 
@@ -382,6 +382,12 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Next: with the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open. The Loopworks lines that now say too little are listed in `.project/decisions.md` (2026-12-31).
 
 ## Session - 2027-01-01 (cloud thread, audience wording)
-### RESUME (latest - v0.4.1 prepared, not deployed)
+### RESUME (v0.4.1 prepared; released later the same day, next entry)
 - Done: the line under "What we handle" now names small to medium businesses (SB-DEV-03). The owner approved this change for staging and production.
 - Next: merge, Deploy Staging, verifier sign-off, tag v0.4.1, Deploy Production.
+
+## Session - 2027-01-01 (local thread, v0.4.1 live)
+### RESUME (latest - v0.4.1 is live)
+- Done: PR 116 merged (`2434272`), Deploy Staging run 53184757480 green, verifier PASS (`116.md`), tag v0.4.1, Deploy Production run [53186652834](https://github.com/ericreilly999/website/actions/runs/53186652834) succeeded, and the live site was checked (`.project/deployment-log.md`). SB-DEV-03 is closed.
+- How the owner approved it, and who pressed what, is in `.project/decisions.md`.
+- Next: with the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open.
