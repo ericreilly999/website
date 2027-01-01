@@ -243,3 +243,7 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 
 ## 2027-01-01: Correction to the PR 117 entry
 - [auto] The entry "Prompted and fleet tooling come off the project pages" says Claude read "Yes go ahead on all fronta" as covering a staging deploy of that change. That is withdrawn: the reply answered the v0.4.1 release question only. As the coordinating session reports it, what the owner approved for PR 117 is the merge, through the permission prompt on the owner's Mac on 2027-01-01. Neither staging nor production for PR 117 came from that reply.
+
+## 2027-01-01: v0.4.2 release approval, PR 117 included (owner decision)
+- [approval] A Claude session told the owner in the project chat that v0.4.2 takes two changes live: Fractional leadership, with the contact form choice and the contact page's Focus and Pricing lines the owner had not seen, and the removal of Prompted and the fleet tooling with the new Loopworks wording. It asked: "May I merge it, put both on staging and, if everything passes, take them live, including the GitHub approval?" The owner replied (19:52Z): "go ahead". This is the owner's yes to production for PR 117, which the entries above say was still missing. The reply came before commit `73130b5` existed.
+- [auto] The release is v0.4.2, on `73130b5`, the commit staging ran on.
