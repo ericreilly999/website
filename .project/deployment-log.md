@@ -4,6 +4,23 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2027-01-01 - v0.4.2 - Production
+
+**Deployed by:** GitHub Actions `Deploy Production` run [53192529476](https://github.com/ericreilly999/website/actions/runs/53192529476) (dispatch, tag `v0.4.2`, 20:06:51Z). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded; the last one ended 20:07:59Z.
+**Commit:** 73130b5d6c20f26b628bac14c8143e04c1d59470 (tag `v0.4.2`)
+**Approval:** the owner in chat (19:52Z): "go ahead", to a question that named both changes, going live and the GitHub approval. Release card WS-22 was written by a Claude session from that reply; the owner did not press anything on that page. The `production` environment review was approved from the command line by a Claude session with the owner's GitHub sign-in. The owner did not click it. Details in `.project/decisions.md`.
+**Staging:** `Deploy Staging` run 53190919136 on the same commit, E2E 387 passed, 0 failed, 3 skipped. Verifier PASS: `.project/verification/120.md`.
+**Contents:** PR 117 (Prompted and fleet tooling removed from the main site, new Loopworks wording) and PR 120 (Fractional leadership card, monthly fee line, contact page).
+**Live check (2027-01-01, after the deploy):**
+- Chromium at 1280 and 390 px on `/`, `/projects`, `/contact` and the GenCast and Loopworks case studies: no sideways scroll, no script errors or failed requests, and no mention of Prompted or the fleet tooling. The home page has the five cards and the monthly fee line, the contact form has the new choice, and the home and contact pages made no Google request before a choice.
+- 36 of the 38 files in `public/` and `prompted/` are byte-identical to the release commit. The other two, `profile.jpg` and `profile.svg`, are not served; no page uses them (same as v0.4.1).
+- The other main-site pages and `prompted.ericreilly.com` return 200.
+- Not checked: a real contact form submission.
+- Known: an unknown address still returns the home page with status 200, until the CloudFront change in B-REL-02. That now includes `/case-study-fleet`.
+**Status:** Live.
+
+---
+
 ## 2027-01-01 - `73130b5` - Staging
 
 **Deployed by:** GitHub Actions `Deploy Staging` run [53190919136](https://github.com/ericreilly999/website/actions/runs/53190919136) (dispatch, 19:53:25Z to 19:57:10Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
@@ -11,7 +28,7 @@ Deployments are recorded in reverse-chronological order.
 **Tests:** E2E: 387 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
 **Contents:** PR 117 (Prompted and fleet tooling removed from the main site) and PR 120 (Fractional leadership) on top of v0.4.1.
 **Sign-off:** verifier PASS, `.project/verification/120.md`.
-**Status:** On staging. To be released as v0.4.2.
+**Status:** On staging. Released to production as v0.4.2 the same day.
 
 ---
 

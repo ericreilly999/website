@@ -7,7 +7,7 @@
 Nothing deploys on a push or a merge. `Deploy Staging` is started by hand, deploys `main` to `staging.ericreilly.com` and `staging.prompted.ericreilly.com`, and runs the Playwright E2E gate. `Deploy Production` is started by hand with a semver tag and a verifier sign-off, and waits for the owner's review of the `production` environment. Older entries below describe the earlier automatic staging deploy.
 
 ## Current Stage
-**Live / Ongoing Maintenance. Production is v0.4.1 (`2434272`), released 2027-01-01. Staging is the same commit.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
+**Live / Ongoing Maintenance. Production is v0.4.2 (`73130b5`), released 2027-01-01. Staging is the same commit.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
 
 ## CLD-13 — Production Promotion (2026-09-21)
 
@@ -402,3 +402,9 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Done: PR 117 is merged (`bafef84`), not deployed. "What we handle" gains a fifth card, Fractional leadership, with a monthly fee line in "How it works" and a matching contact form option (SB-DEV-04).
 - The owner approved staging and production for the Fractional leadership change. A release from `main` also carries PR 117; see the correction in `.project/decisions.md` for what was approved there.
 - Next: merge, Deploy Staging, verifier sign-off, tag, Deploy Production.
+
+## Session - 2027-01-01 (local thread, v0.4.2 live)
+### RESUME (latest - v0.4.2 is live)
+- Done: PRs 117 and 120 are in production. Deploy Staging run 53190919136 green, verifier PASS (`120.md`), tag v0.4.2 on `73130b5`, Deploy Production run [53192529476](https://github.com/ericreilly999/website/actions/runs/53192529476) succeeded, and the live site was checked (`.project/deployment-log.md`). CS-PM-03 and SB-DEV-04 are closed. This replaces the two "not deployed" entries above.
+- How the owner approved it, and who pressed what, is in `.project/decisions.md`.
+- Next: the plan for taking prompted.ericreilly.com offline, for the owner to see first (CS-OPS-01). With the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open.
