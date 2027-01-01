@@ -53,7 +53,7 @@ variable "dns_account_id" {
 
 variable "dns_assume_role_arn" {
   type        = string
-  description = "Platform record role to assume for DNS writes (apex, www, ACM validation, prompted). Null only if the zone is in this account."
+  description = "Platform record role to assume for DNS writes (apex, www, ACM validation). Null only if the zone is in this account."
   sensitive   = true
   default     = null
 }
@@ -70,20 +70,9 @@ variable "site_www_domain_name" {
   default     = "www.ericreilly.com"
 }
 
-variable "prompted_domain_name" {
-  type        = string
-  description = "Hostname of the Prompted: Tech Talks site."
-  default     = "prompted.ericreilly.com"
-}
-
 variable "site_bucket_name" {
   type        = string
   description = "Globally unique S3 bucket name for the main site content. Must differ from the management-account bucket ericreilly.com-prod."
-}
-
-variable "prompted_bucket_name" {
-  type        = string
-  description = "Globally unique S3 bucket name for the Prompted site content. Must differ from the management-account bucket."
 }
 
 variable "attach_domain_aliases" {
@@ -116,6 +105,5 @@ variable "contact_allowed_origins" {
   default = [
     "https://ericreilly.com",
     "https://www.ericreilly.com",
-    "https://prompted.ericreilly.com",
   ]
 }

@@ -2,6 +2,8 @@
 
 **DRAFT. Pending Platform PM review. Not approved for execution.** Nothing in this runbook has been run. Every step that writes to AWS needs the approvals listed in `q43-inventory.md` section 7 first.
 
+**Changed 2027-01-01:** the owner is retiring `prompted.ericreilly.com` and `staging.prompted.ericreilly.com` (CS-OPS-01). They are no longer part of this move. Skip every Prompted step and row below; the rest stands.
+
 Scope: move `ericreilly.com`, `www`, `prompted`, `staging` and `staging.prompted` from the management account to `website-staging` and `website-prod`, and move the `ericreilly.com` DNS zone to the platform account (WS-6, WS-7, WS-8). Inventory and names: `q43-inventory.md`.
 
 ## 0. Principles

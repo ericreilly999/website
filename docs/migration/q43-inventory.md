@@ -3,6 +3,8 @@
 Status: DRAFT for Code Reviewer and Platform PM review. Phase 1 of Q-43: docs and config only, no AWS writes, no applies.
 Date: 2026-10-24. Author: DevOps (website).
 
+**Changed 2027-01-01:** the owner is retiring `prompted.ericreilly.com` and `staging.prompted.ericreilly.com` (CS-OPS-01). They are no longer part of this move. Skip every Prompted step and row below; the rest stands.
+
 Authority: WS-6 (extended 2026-10-24T10:27:14Z, chat), WS-7 (one `website-staging` account and one `website-prod` account), WS-8 (the `ericreilly.com` zone moves to the platform account, with delegated subzones or narrow record roles).
 
 Evidence base: the `.tf` files and modules in `terraform/`, `.github/workflows/deploy.yml`, plus read-only AWS calls in the management account (`sts get-caller-identity`, `s3api get-object` on the state key, `cloudfront list-distributions` and `get-distribution-config`, `route53 list-resource-record-sets`, `iam list-roles` / `get-role`, `lambda get-function-configuration`, `apigateway get-rest-apis`). No write call of any kind was made. Nothing in this file contains a secret.

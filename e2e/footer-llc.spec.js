@@ -6,7 +6,7 @@
 // main-site page that carries the shared <footer> (/, /about, /projects,
 // /contact, /links, /privacy) reads "© <year> White Glove Integrated
 // Solutions LLC". The year is filled by script and is NOT asserted here; the
-// © sign and the exact LLC name are. prompted.ericreilly.com is out of scope.
+// © sign and the exact LLC name are.
 //
 // Acceptance criteria (spec: spec/footer-llc.md, which is authoritative; the
 // summaries below are copied from it):

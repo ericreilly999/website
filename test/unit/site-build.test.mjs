@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
@@ -31,20 +32,17 @@ test('npm run build copies every page, the Search Console file and the fonts', (
 });
 
 test('no page or stylesheet refers to Google Fonts hosts, and every font file it names exists', () => {
-  for (const dir of ['public', 'prompted']) {
-    const files = [...htmlFiles(dir), ...(dir === 'public' ? ['shared.css'] : [])];
-    const urls = files.flatMap((f) => {
-      const src = read(dir, f);
-      assert.doesNotMatch(src, /fonts\.(googleapis|gstatic)\.com/, `${dir}/${f}`);
-      return fontUrls(src);
-    });
-    assert.ok(new Set(urls).size >= 4, `${dir} declares its four fonts`);
-    for (const u of urls) assert.ok(fs.existsSync(path.join(ROOT, dir, u)), `${dir}/${u}`);
-  }
+  const urls = [...htmlFiles('public'), 'shared.css'].flatMap((f) => {
+    const src = read('public', f);
+    assert.doesNotMatch(src, /fonts\.(googleapis|gstatic)\.com/, f);
+    return fontUrls(src);
+  });
+  assert.ok(new Set(urls).size >= 4, 'the site declares its four fonts');
+  for (const u of urls) assert.ok(fs.existsSync(path.join(ROOT, 'public', u)), u);
 });
 
-test('404 pages use root-relative URLs only, because they are served at any path depth', () => {
-  for (const f of ['public/404.html', 'prompted/404.html']) {
+test('the 404 page uses root-relative URLs only, because it is served at any path depth', () => {
+  for (const f of ['public/404.html']) {
     const refs = [...read(f).matchAll(/(?:href|src)="([^"]+)"|url\('([^']+)'\)/g)].map((m) => m[1] || m[2]);
     assert.ok(refs.length > 0, f);
     for (const r of refs) assert.match(r, /^(\/|https:\/\/)/, `${f}: ${r}`);
@@ -64,14 +62,28 @@ test('Terraform keeps the 404 status for unknown paths and points at 404.html', 
 test('deploy workflows skip the font upload when the ref has no fonts folder, so a rollback still deploys', () => {
   for (const f of ['deploy-staging.yml', 'deploy-prod.yml']) {
     const wf = read('.github/workflows', f);
-    for (const dir of ['build/fonts', 'prompted/fonts']) {
-      assert.match(wf, new RegExp(`if \\[ -d ${dir} \\]; then\\s+aws s3 sync ${dir}/ `), `${f}: ${dir}`);
-    }
+    assert.match(wf, /if \[ -d build\/fonts \]; then\s+aws s3 sync build\/fonts\/ /, f);
   }
 });
 
 test('no en dash on any main-site page (B-REL-02 e)', () => {
   for (const f of htmlFiles('public')) assert.doesNotMatch(read('public', f), /–|&ndash;/, f);
+});
+
+test('the Prompted site is gone: no folder, deploy job, setting or Terraform for it (CS-OPS-01)', () => {
+  assert.ok(!fs.existsSync(path.join(ROOT, 'prompted')));
+  const files = ['.github/workflows', 'terraform/envs/staging', 'terraform/envs/prod', 'terraform/modules'].flatMap((dir) =>
+    fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map((f) => path.join(dir, f)).filter((f) => /\.(yml|tf|tfvars|mjs|example)$/.test(f)));
+  assert.ok(files.length >= 20, `found ${files.length} files`);
+  for (const f of files) assert.doesNotMatch(read(f), /prompted/i, f);
+});
+
+test('the jobs after the main-site deploy still wait for it', () => {
+  const jobs = (f) => parse(read('.github/workflows', f)).jobs;
+  assert.deepEqual(Object.keys(jobs('deploy-staging.yml')), ['test', 'deploy-site', 'e2e']);
+  assert.deepEqual(Object.keys(jobs('deploy-prod.yml')), ['verify', 'deploy-site', 'smoke']);
+  assert.equal(jobs('deploy-staging.yml').e2e.needs, 'deploy-site');
+  assert.equal(jobs('deploy-prod.yml').smoke.needs, 'deploy-site');
 });
 
 test('CS-AC-12 no main-site file mentions Prompted or the fleet tooling', () => {

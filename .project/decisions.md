@@ -251,3 +251,10 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 ## 2027-01-01: v0.4.2 production environment review
 - [approval] On the owner's "go ahead" (19:52Z, entry above), a Claude session recorded release card WS-22, and another approved the `production` environment review of run 53192529476 from the command line with the owner's GitHub sign-in, and said so in the review comment. The owner did not press anything on the card or click the review. This covers v0.4.2 only.
 - [auto] The Loopworks facts were last checked against the product on 2026-12-31 for v0.4.0. Its repository shows no activity after that check, so the check was not repeated for this release.
+
+## 2027-01-01: prompted.ericreilly.com is removed completely (owner decision)
+- [approval] Given a redirect to ericreilly.com or full removal, the owner chose full removal: "remove prompted.ericreilly.com altogether." The coordinating session relayed this from another project. It covers the change to this repository. The owner still sees the exact list before anything live is deleted.
+- [auto] The repository part comes first, in its own pull request: the site's files, its deploy job in both workflows, its tests, and its blocks in `terraform/envs/*`, for which no apply is recorded. Merging it changes nothing live. It has to merge before the live removal, because the old workflows fail once the Prompted bucket or role is gone.
+- [auto] Deploy Staging no longer needs the `PROMPTED_*` settings, so they can be deleted from both GitHub environments after this merges, not before.
+- [auto] `terraform/modules/contact_form` drops the message-only format that only Prompted sent. That module is not the live contact API, which stays as it is.
+- [auto] Running Deploy Staging on a commit from before this change will fail its browser tests once the site is gone. Rolling production back to an older tag still works: the workflow on `main` deploys only the main site, and the older tags already have their green staging runs.

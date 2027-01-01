@@ -2,8 +2,8 @@
 // B-A11Y-01: axe-core WCAG A/AA regression spec.
 //
 // Covers six main-site pages (/, /about, /projects, /contact, /links,
-// /privacy), the 404 page and the prompted page, in the dark and light themes, at phone (390x844) and desktop
-// (1440x900) widths, after fonts load and every finite CSS animation has
+// /privacy) and the 404 page, in the dark and light themes, at phone (390x844)
+// and desktop (1440x900) widths, after fonts load and every finite CSS animation has
 // finished. A palette edit that drops a text/background
 // pair below WCAG AA (spec/light-mode-toggle.md section 5.4) fails this spec.
 //
@@ -11,20 +11,13 @@
 //   - Main site: dark is the default; light is what a returning visitor who
 //     chose light gets (localStorage.theme = 'light', read by the inline
 //     theme-init script before first paint; spec/light-mode-toggle.md 5.1).
-//   - Prompted: a self-contained page with no theme toggle. Its "light" run
-//     emulates an OS-level light preference (prefers-color-scheme: light),
-//     which is the only theme input a prompted visitor can supply, so a future
-//     light media query on that page is covered too.
 //
 // No first-party mocks: every page is the served page (staging in the
 // Deploy Staging E2E gate, a local static server when run locally).
-// Prompted origin: PROMPTED_BASE_URL, otherwise derived from
-// PLAYWRIGHT_BASE_URL the same way as contact-honeypot.spec.js.
 //
 // Local run:
-//   npx serve -l 5173 public & npx serve -l 5174 prompted &
-//   PLAYWRIGHT_BASE_URL=http://localhost:5173 PROMPTED_BASE_URL=http://localhost:5174 \
-//     npx playwright test e2e/a11y.spec.js
+//   npx serve -l 5173 public &
+//   PLAYWRIGHT_BASE_URL=http://localhost:5173 npx playwright test e2e/a11y.spec.js
 
 const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
@@ -47,27 +40,14 @@ const VIEWPORTS = [
 const DOCUMENTED_EXCLUSIONS = {
 };
 
-function promptedOrigin(baseURL) {
-  if (process.env.PROMPTED_BASE_URL) return process.env.PROMPTED_BASE_URL.replace(/\/$/, '');
-  const u = new URL(baseURL || 'https://ericreilly.com');
-  if (u.hostname === 'ericreilly.com' || u.hostname === 'www.ericreilly.com') {
-    return `${u.protocol}//prompted.ericreilly.com`;
-  }
-  if (u.hostname.endsWith('.ericreilly.com')) {
-    return `${u.protocol}//${u.hostname.replace(/\.ericreilly\.com$/, '.prompted.ericreilly.com')}`;
-  }
-  throw new Error(`Set PROMPTED_BASE_URL: cannot derive the prompted origin from ${baseURL}`);
-}
-
 const SURFACES = [
-  { key: '/', url: (b) => new URL('/', b).href, themed: true },
-  { key: '/about', url: (b) => new URL('/about', b).href, themed: true },
-  { key: '/projects', url: (b) => new URL('/projects', b).href, themed: true },
-  { key: '/contact', url: (b) => new URL('/contact', b).href, themed: true },
-  { key: '/links', url: (b) => new URL('/links', b).href, themed: true },
-  { key: '/privacy', url: (b) => new URL('/privacy', b).href, themed: true },
-  { key: '/404.html', url: (b) => new URL('/404.html', b).href, themed: true },
-  { key: 'prompted', url: (b) => `${promptedOrigin(b)}/`, themed: false },
+  { key: '/', url: (b) => new URL('/', b).href },
+  { key: '/about', url: (b) => new URL('/about', b).href },
+  { key: '/projects', url: (b) => new URL('/projects', b).href },
+  { key: '/contact', url: (b) => new URL('/contact', b).href },
+  { key: '/links', url: (b) => new URL('/links', b).href },
+  { key: '/privacy', url: (b) => new URL('/privacy', b).href },
+  { key: '/404.html', url: (b) => new URL('/404.html', b).href },
 ];
 
 const THEMES = ['dark', 'light'];
@@ -103,29 +83,25 @@ for (const surface of SURFACES) {
         });
         try {
           const page = await context.newPage();
-          if (surface.themed) {
-            await page.addInitScript((t) => {
-              try {
-                if (t === 'light') localStorage.setItem('theme', 'light');
-                else localStorage.removeItem('theme');
-              } catch (e) {
-                /* storage blocked: dark default is still what renders */
-              }
-            }, theme);
-          }
+          await page.addInitScript((t) => {
+            try {
+              if (t === 'light') localStorage.setItem('theme', 'light');
+              else localStorage.removeItem('theme');
+            } catch (e) {
+              /* storage blocked: dark default is still what renders */
+            }
+          }, theme);
 
           const res = await page.goto(surface.url(baseURL));
           expect(res && res.status(), `${surface.key} is served`).toBe(200);
           await settle(page);
 
-          if (surface.themed) {
-            // The theme under test is the one actually rendered, and the toggle reflects it.
-            const attr = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-            expect(attr, 'data-theme on <html>').toBe(theme === 'light' ? 'light' : null);
-            const toggle = page.locator('.nav-links button[aria-label="Toggle color theme"]');
-            await expect(toggle).toBeVisible();
-            await expect(toggle).toHaveAttribute('aria-pressed', String(theme === 'light'));
-          }
+          // The theme under test is the one actually rendered, and the toggle reflects it.
+          const attr = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+          expect(attr, 'data-theme on <html>').toBe(theme === 'light' ? 'light' : null);
+          const toggle = page.locator('.nav-links button[aria-label="Toggle color theme"]');
+          await expect(toggle).toBeVisible();
+          await expect(toggle).toHaveAttribute('aria-pressed', String(theme === 'light'));
 
           const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
           const exclusions = DOCUMENTED_EXCLUSIONS[`${surface.key}:${theme}`] || [];
