@@ -2,15 +2,15 @@
 # Project Status
 
 **Last updated:** 2027-01-01
-**Current stage:** Live / maintenance. Production is v0.4.0 (`ae6b1f8`). Milestones M1-M5 are done, M6 (mail forwarding) and M7 (own AWS accounts) are open (`.project/milestones.md`). M5 `picks.ericreilly.com` DNS handoff is done: the alias is live (PR #23) and the live sign-off (T-03, AC-18) passed on 2026-12-22.
+**Current stage:** Live / maintenance. Production is v0.4.1 (`2434272`). Milestones M1-M5 are done, M6 (mail forwarding) and M7 (own AWS accounts) are open (`.project/milestones.md`). M5 `picks.ericreilly.com` DNS handoff is done: the alias is live (PR #23) and the live sign-off (T-03, AC-18) passed on 2026-12-22.
 **Route-to-live:** `main` → staging → prod, both started by hand (`Deploy Staging`, then `Deploy Production` with a semver tag, a verifier sign-off and the owner's review). Nothing deploys on a merge.
 **Linear project:** [website](https://linear.app/drinkupapp/project/website-b1cbb4812a78) (team Claude's Projects)
 
 ## Where Things Stand (2027-01-01)
 
-- **Production:** v0.4.0 (`ae6b1f8`), released 2027-01-01 (run [53002316972](https://github.com/ericreilly999/website/actions/runs/53002316972)) and checked live the same day.
-- **Staging:** `ae6b1f8`, deployed 2026-12-31 (run 52995976076, green), the same commit as production. New in v0.4.0: one offer for small businesses on the home page, Loopworks on `/projects`, four case studies, the design clean-up, a 404 page, self-hosted fonts, the Search Console file, larger tap targets on the contact page, and new analytics banner wording (PRs 81, 94 to 97, 105, 106, 111 and 113).
-- **Releases since the entries below:** v0.2.0 and v0.2.1 (2026-11-27), v0.3.0 (2026-12-04), v0.3.1 (2026-12-09), v0.4.0 (2027-01-01). Details in `deployment-log.md`.
+- **Production:** v0.4.1 (`2434272`), released 2027-01-01 (run [53186652834](https://github.com/ericreilly999/website/actions/runs/53186652834)) and checked live the same day. It changes one sentence on the home page (PR 116).
+- **Staging:** `2434272`, deployed 2027-01-01 (run 53184757480, green), the same commit as production. New in v0.4.0, also 2027-01-01: one offer for small businesses on the home page, Loopworks on `/projects`, four case studies, the design clean-up, a 404 page, self-hosted fonts, the Search Console file, larger tap targets on the contact page, and new analytics banner wording (PRs 81, 94 to 97, 105, 106, 111 and 113).
+- **Releases since the entries below:** v0.2.0 and v0.2.1 (2026-11-27), v0.3.0 (2026-12-04), v0.3.1 (2026-12-09), v0.4.0 and v0.4.1 (2027-01-01). Details in `deployment-log.md`.
 
 The "What We Just Completed" sections below are dated history and stay as written.
 

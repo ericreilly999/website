@@ -219,3 +219,8 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [approval] Owner: "let's change 'what we handle' to something like this: For small to medium businesses with limited technical staff or knowledge. Engagements are remote-first, with onsite work in Tampa available as needed." Then: "you can ship that copy change thru staging and prod immediately". The approval covers this sentence only.
 - [auto] The headline, page title, descriptions, hero version B and the About closing box still say "small business". They are left as they are and listed for the owner.
 - [auto] The release is v0.4.1: one sentence of copy, so a patch version.
+
+## 2027-01-01: v0.4.1 release approval
+- [approval] The release: the owner's "you can ship that copy change thru staging and prod immediately" (chat, 18:57Z; entry above) came before commit `2434272` existed. A Claude session recorded it as release card WS-21; the owner did not press anything on the Fleet Decisions page.
+- [approval] An automatic permission check then refused the release tag, so a Claude session asked the owner whether to push tag v0.4.1 under WS-21, run the production deploy and approve the `production` environment review for that one run with the owner's sign-in. The owner replied in chat (19:17Z): "Yes go ahead on all fronta".
+- [approval] On that reply, a Claude session approved the `production` environment review of run 53186652834 from the command line and said so in the review comment. The owner did not click it. This covers v0.4.1 only.
