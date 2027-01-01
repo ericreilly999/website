@@ -274,6 +274,7 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [x] **DC-PM-01** (PM, XS): owner looks at the cleaned-up pages on staging. Depends On: DC-DEV-01
 - [x] **CS-DEV-03** (FRONTEND-DEV, S): Prompted and fleet tooling removed from `/projects`, `/case-study-fleet` removed, Prompted no longer named on the GenCast page, with tests (owner request, 2027-01-01). AC: CS-AC-01 to 12
 - [ ] **CS-PM-03** (PM, XS): merge after v0.4.1 is released, then staging and production when the owner says so. Depends On: CS-DEV-03, SB-DEV-03
+- [ ] **CS-OPS-01** (DEVOPS, M): take prompted.ericreilly.com offline (owner, 2027-01-01). The owner sees the exact plan before anything is shut down. Depends On: CS-PM-03
 
 ## One offer for small businesses (spec: `spec/small-business-home.md`)
 

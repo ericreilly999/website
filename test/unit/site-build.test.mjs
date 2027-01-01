@@ -74,8 +74,10 @@ test('no en dash on any main-site page (B-REL-02 e)', () => {
   for (const f of htmlFiles('public')) assert.doesNotMatch(read('public', f), /–|&ndash;/, f);
 });
 
-test('no main-site page or sitemap mentions or links Prompted (owner, 2027-01-01)', () => {
-  for (const f of [...htmlFiles('public'), 'sitemap.xml']) assert.doesNotMatch(read('public', f), /prompted/i, f);
+test('CS-AC-12 no main-site file mentions Prompted or links the removed fleet case study', () => {
+  const files = fs.readdirSync(path.join(ROOT, 'public')).filter((f) => /\.(html|js|css|xml|txt)$/.test(f));
+  assert.ok(files.length >= 15, `found ${files.length} files`);
+  for (const f of files) assert.doesNotMatch(read('public', f), /prompted|case-study-fleet/i, f);
 });
 
 // Every main-site page with a <body>; the Search Console file is a bare token.
