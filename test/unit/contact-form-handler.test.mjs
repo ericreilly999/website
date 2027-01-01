@@ -64,7 +64,7 @@ register("data:text/javascript," + encodeURIComponent(HOOKS_SOURCE));
 const ALLOWED = "https://ericreilly.com";
 process.env.TO_EMAIL = "inbox@example.test";
 process.env.FROM_EMAIL = "noreply@example.test";
-process.env.ALLOWED_ORIGINS = `${ALLOWED},https://prompted.ericreilly.com`;
+process.env.ALLOWED_ORIGINS = `${ALLOWED},https://www.ericreilly.com`;
 
 const { handler } = await import(pathToFileURL(handlerPath).href);
 
@@ -78,11 +78,6 @@ const contactPayload = (extra = {}) => ({
   project: "Cut our cloud bill",
   need: "Cloud & reliability",
   term: "1 month",
-  ...extra,
-});
-
-const promptedPayload = (extra = {}) => ({
-  message: "New Prompt Submission from Prompted: Tech Talks\n\nPrompt Topic: test topic",
   ...extra,
 });
 
@@ -100,13 +95,6 @@ beforeEach(() => {
 
 test("honeypot_filled_contact_payload_returns_200_success_message_and_sends_no_email", async () => {
   const res = await handler(event(contactPayload({ website: "http://spam.example" })));
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(JSON.parse(res.body), SUCCESS_BODY);
-  assert.equal(fake.sends.length, 0, "a filled honeypot must not reach SES");
-});
-
-test("honeypot_filled_prompted_payload_returns_200_success_message_and_sends_no_email", async () => {
-  const res = await handler(event(promptedPayload({ website: "buy-now" })));
   assert.equal(res.statusCode, 200);
   assert.deepEqual(JSON.parse(res.body), SUCCESS_BODY);
   assert.equal(fake.sends.length, 0, "a filled honeypot must not reach SES");
@@ -133,8 +121,8 @@ test("honeypot_filled_response_is_byte_identical_to_a_real_submit_response_for_a
 });
 
 test("honeypot_filled_response_is_identical_to_a_real_submit_response_without_origin", async () => {
-  const real = await handler(event(promptedPayload(), null));
-  const bot = await handler(event(promptedPayload({ website: "spam" }), null));
+  const real = await handler(event(contactPayload(), null));
+  const bot = await handler(event(contactPayload({ website: "spam" }), null));
   assert.deepEqual(bot, real);
   assert.equal(bot.headers["Access-Control-Allow-Origin"], undefined);
   assert.equal(fake.sends.length, 1, "only the real submit sends");
@@ -169,19 +157,6 @@ test("honeypot_absent_contact_payload_sends_one_email_and_returns_200", async ()
   assert.equal(fake.sends.length, 1);
 });
 
-test("honeypot_empty_string_prompted_payload_sends_one_email_and_returns_200", async () => {
-  const res = await handler(event(promptedPayload({ website: "" })));
-  assert.equal(res.statusCode, 200);
-  assert.equal(fake.sends.length, 1);
-  assert.equal(fake.sends[0].input.Content.Simple.Subject.Data, "Prompted: Tech Talks submission");
-});
-
-test("honeypot_absent_prompted_payload_sends_one_email_and_returns_200", async () => {
-  const res = await handler(event(promptedPayload()));
-  assert.equal(res.statusCode, 200);
-  assert.equal(fake.sends.length, 1);
-});
-
 test("honeypot_empty_with_ses_failure_still_returns_500_error_message", async () => {
   // The honeypot must not mask real send failures for real users.
   fake.failWith = "MessageRejected";
@@ -195,5 +170,12 @@ test("honeypot_empty_with_missing_required_fields_still_returns_400_validation_e
   const res = await handler(event({ name: "Only Name", website: "" }));
   assert.equal(res.statusCode, 400);
   assert.deepEqual(JSON.parse(res.body), { error: "Please complete name, email and project." });
+  assert.equal(fake.sends.length, 0);
+});
+
+test("message_only_payload_returns_400_and_sends_no_email", async () => {
+  // The removed Prompted site sent { message }; nothing on the site does now.
+  const res = await handler(event({ message: "New topic", website: "" }));
+  assert.equal(res.statusCode, 400);
   assert.equal(fake.sends.length, 0);
 });

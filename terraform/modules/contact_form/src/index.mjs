@@ -36,10 +36,7 @@ export const handler = async (event) => {
     return respond(200, { message: "Message sent. I will get back to you soon." }, origin);
   }
 
-  // Two payload shapes are in use: the contact page sends
-  // { name, email, company, project, need, term }; prompted.ericreilly.com
-  // sends { message }.
-  const message = clean(data.message);
+  // The contact page sends { name, email, company, project, need, term }.
   const name = oneLine(data.name);
   const email = oneLine(data.email);
   const company = oneLine(data.company);
@@ -47,25 +44,20 @@ export const handler = async (event) => {
   const term = oneLine(data.term);
   const need = oneLine(data.need);
 
-  let subject;
-  let text;
-  if (message) {
-    subject = "Prompted: Tech Talks submission";
-    text = message;
-  } else if (name && email && project) {
-    subject = `Website contact from ${name}`;
-    text = [
-      `Name: ${name}`,
-      `Email: ${email}`,
-      `Company: ${company}`,
-      `Need: ${need}`,
-      `Term: ${term}`,
-      "",
-      project,
-    ].join("\n");
-  } else {
+  if (!name || !email || !project) {
     return respond(400, { error: "Please complete name, email and project." }, origin);
   }
+
+  const subject = `Website contact from ${name}`;
+  const text = [
+    `Name: ${name}`,
+    `Email: ${email}`,
+    `Company: ${company}`,
+    `Need: ${need}`,
+    `Term: ${term}`,
+    "",
+    project,
+  ].join("\n");
 
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const replyTo = emailRe.test(email) ? [email] : undefined;

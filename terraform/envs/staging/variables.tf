@@ -64,20 +64,9 @@ variable "site_domain_name" {
   default     = "staging.ericreilly.com"
 }
 
-variable "prompted_domain_name" {
-  type        = string
-  description = "Staging hostname of the Prompted: Tech Talks site."
-  default     = "staging.prompted.ericreilly.com"
-}
-
 variable "site_bucket_name" {
   type        = string
   description = "Globally unique S3 bucket name for the main site content. Must differ from the management-account bucket."
-}
-
-variable "prompted_bucket_name" {
-  type        = string
-  description = "Globally unique S3 bucket name for the Prompted site content. Must differ from the management-account bucket."
 }
 
 variable "attach_domain_aliases" {

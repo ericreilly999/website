@@ -89,7 +89,7 @@ Because admin enforcement is off, the repo owner can still push directly to `mai
 Deploys are `workflow_dispatch` only (owner scope, Q-43). Merging to `main` runs `PR Checks` on the PR but does not deploy.
 
 ```bash
-# Deploy a ref to staging (default main); runs tests, both sites, then E2E
+# Deploy a ref to staging (default main); runs tests, the site, then E2E
 gh workflow run deploy-staging.yml -f ref=main
 
 # Deploy a release tag to production (after staging is green on that commit)
@@ -100,21 +100,21 @@ gh workflow run deploy-prod.yml -f tag=v1.0.0 -f signoff=<verifier PR or record 
 Workflows in `.github/workflows/`:
 
 - `pr-checks.yml`: the required `PR Checks` job (`npm ci` + `npm test`), no AWS credentials.
-- `deploy-staging.yml`: test, deploy main site and Prompted in parallel, then Playwright E2E against `vars.SITE_URL`.
-- `deploy-prod.yml`: `verify` (semver tag, commit on `main`, a green `Deploy Staging` run on that commit), then deploy main site and Prompted, then a smoke check. The `production` GitHub environment must have a required reviewer; that setting is the approval gate.
+- `deploy-staging.yml`: test, deploy the site, then Playwright E2E against `vars.SITE_URL`.
+- `deploy-prod.yml`: `verify` (semver tag, commit on `main`, a green `Deploy Staging` run on that commit), then deploy the site, then a smoke check. The `production` GitHub environment must have a required reviewer; that setting is the approval gate.
 
 Every deploy job has `timeout-minutes`, job-level `permissions` (`id-token: write` only on jobs that assume a role) and a per-site `concurrency` group with `cancel-in-progress: false`, so an in-flight `s3 sync --delete` is never cancelled. Rollback is a re-dispatch of the previous good tag; the new buckets are versioned.
 
-AWS credentials come from OIDC; no long-lived secrets. Nothing environment-specific is in the workflow files. Set these on each GitHub environment (`staging`, `production`) from the matching `terraform/envs/<env>` outputs. The two role ARNs embed the account id, so they are environment **secrets** (masked in the public step headers); everything else is a variable:
+AWS credentials come from OIDC; no long-lived secrets. Nothing environment-specific is in the workflow files. Set these on each GitHub environment (`staging`, `production`) from the matching `terraform/envs/<env>` outputs. The role ARN embeds the account id, so it is an environment **secret** (masked in the public step headers); everything else is a variable:
 
 | Name | Kind | Meaning |
 |------|------|---------|
-| `AWS_ROLE_ARN` / `PROMPTED_AWS_ROLE_ARN` | secret | deploy roles (main site / Prompted) |
+| `AWS_ROLE_ARN` | secret | deploy role |
 | `AWS_REGION` | variable | region (`us-east-1`) |
-| `S3_BUCKET` / `PROMPTED_S3_BUCKET` | variable | content buckets |
-| `CF_DIST_ID` / `PROMPTED_CF_DIST_ID` | variable | CloudFront distributions to invalidate |
-| `SITE_URL` / `PROMPTED_URL` | variable | public base URLs (E2E target, smoke check, staging link rewrite) |
-| `EXPECT_REAL_404` | variable, staging only | set to `1` once the staging distributions return 404 for unknown paths, so the E2E gate checks it |
+| `S3_BUCKET` | variable | content bucket |
+| `CF_DIST_ID` | variable | CloudFront distribution to invalidate |
+| `SITE_URL` | variable | public base URL (E2E target, smoke check) |
+| `EXPECT_REAL_404` | variable, staging only | set to `1` once the staging distribution returns 404 for unknown paths, so the E2E gate checks it |
 
 ---
 
@@ -130,8 +130,6 @@ Content-Type: application/json
 ```
 
 `website` is a hidden honeypot field (`.hp-trap`, off-screen, `aria-hidden`, `tabindex="-1"`). Real users leave it empty; the handler returns the normal success response without sending email when it is filled.
-
-The same API handles prompt submissions from `prompted.ericreilly.com` (uses `{ "message": "...", "website": "" }` format instead, with the same honeypot).
 
 ---
 

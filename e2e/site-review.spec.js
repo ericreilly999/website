@@ -2,23 +2,11 @@
 // B-REL-02: 404 page, Search Console file, stored Decline with consent "none",
 // self-hosted fonts. Read-only GETs; Google hosts are stubbed as in the other
 // specs, so nothing reaches Google.
-//
-// Prompted origin: PROMPTED_BASE_URL, or derived from the hostname; the
-// prompted checks are skipped when neither gives one.
 const { test, expect } = require('@playwright/test');
 const { SIX_PAGES, guardGoogle, routeSiteConfig, seedStorage, dataLayer, settle, collectPageErrors } = require('./support/site-harness');
 
 const UNKNOWN = '/no-such-page/at-any-depth';
 const LOADED = ['Instrument Serif', 'Inter', 'JetBrains Mono'];
-
-function promptedOrigin(baseURL) {
-  if (process.env.PROMPTED_BASE_URL) return process.env.PROMPTED_BASE_URL.replace(/\/$/, '');
-  const { protocol, hostname } = new URL(baseURL);
-  const site = hostname.replace(/^www\./, '');
-  if (site === 'ericreilly.com') return `${protocol}//prompted.ericreilly.com`;
-  if (site.endsWith('.ericreilly.com')) return `${protocol}//${site.replace(/ericreilly\.com$/, 'prompted.ericreilly.com')}`;
-  return null;
-}
 
 /** Loads a page and returns the font families that rendered and any off-site request. */
 async function fontsOf(page, url) {
@@ -41,12 +29,6 @@ test.describe('Self-hosted fonts', () => {
       expect(await fontsOf(page, new URL(p, baseURL).href)).toEqual(expect.arrayContaining(LOADED));
     });
   }
-
-  test('prompted loads all three families from its own site only', async ({ page, baseURL }) => {
-    const origin = promptedOrigin(baseURL);
-    test.skip(!origin, 'set PROMPTED_BASE_URL');
-    expect(await fontsOf(page, `${origin}/`)).toEqual(expect.arrayContaining(LOADED));
-  });
 });
 
 test.describe('Unknown paths', () => {
@@ -59,7 +41,7 @@ test.describe('Unknown paths', () => {
     expect(errors).toEqual([]);
   });
 
-  test('an unknown nested path returns 404 with the styled 404 page, on both sites', async ({ page, baseURL }) => {
+  test('an unknown nested path returns 404 with the styled 404 page', async ({ page, baseURL }) => {
     const local = ['localhost', '127.0.0.1'].includes(new URL(baseURL).hostname);
     test.skip(!local && process.env.EXPECT_REAL_404 !== '1', 'CloudFront change not applied to this environment yet (B-REL-02 a)');
     const res = await page.goto(UNKNOWN);
@@ -67,12 +49,6 @@ test.describe('Unknown paths', () => {
     await expect(page.locator('h1.headline')).toHaveText('Page not found.');
     // shared.css loaded from the root, not from /no-such-page/.
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())).not.toBe('');
-    const origin = promptedOrigin(baseURL);
-    if (origin) {
-      const prompted = await page.goto(origin + UNKNOWN);
-      expect(prompted.status()).toBe(404);
-      await expect(page.locator('h1')).toHaveText('Page not found.');
-    }
   });
 });
 

@@ -1,18 +1,14 @@
 // @ts-check
 // Contact-form honeypot (backlog B-Q43-04, acceptance bullet 2).
 //
-// Spec: public/contact.html (#contactForm) and prompted/index.html (#promptForm)
-// each carry a hidden honeypot input named `website`: visually hidden, hidden
-// from assistive tech (aria-hidden), out of the tab order (tabindex -1),
+// Spec: public/contact.html (#contactForm) carries a hidden honeypot input
+// named `website`: visually hidden, hidden from assistive tech (aria-hidden), out of the tab order (tabindex -1),
 // autocomplete off. The submit script sends it in the JSON body. A real user
 // never fills it, so a real submit sends `website: ""`. The Lambda drops a
 // non-empty value silently with the normal success response (handler unit
 // tests: test/unit/contact-form-handler.test.mjs).
 //
-// Surfaces: ericreilly.com/contact (PLAYWRIGHT_BASE_URL) and the prompted
-// site. PROMPTED_BASE_URL overrides the prompted origin; otherwise it is
-// derived from PLAYWRIGHT_BASE_URL (ericreilly.com -> prompted.ericreilly.com,
-// staging.ericreilly.com -> staging.prompted.ericreilly.com).
+// Surface: ericreilly.com/contact (PLAYWRIGHT_BASE_URL).
 //
 // Layers in this file:
 //   1. DOM / visibility / keyboard / accessibility-tree checks, phone
@@ -20,15 +16,15 @@
 //   2. Payload field trace (TC-HP-PAYLOAD-*). RULE-7: the contact endpoint is
 //      stubbed with page.route() at the browser network layer, the same
 //      deviation contact.spec.js and theme-toggle.spec.js already carry
-//      (test-signoff 2026-09-20: both pages post to the single production
+//      (test-signoff 2026-09-20: the page posts to the single production
 //      contact API, so a real submit from any E2E run mails the owner). This
 //      layer proves the field leaves the browser with the right value. It
 //      cannot catch CORS, API Gateway throttling, the deployed Lambda's
 //      behaviour or SES delivery.
 //   3. Live real-boundary bot submit (TC-LIVE-HP-*), no stubs. Gated on
 //      CI_LIVE_E2E=true AND CONTACT_API_HONEYPOT_LIVE=true: the second gate
-//      asserts that the API the pages call runs the honeypot handler (today
-//      the pages call the legacy k7cpfmv07e endpoint, whose source is not in
+//      asserts that the API the page calls runs the honeypot handler (today
+//      the page calls the legacy k7cpfmv07e endpoint, whose source is not in
 //      this repo; until cutover B-Q43-05 a bot submit there may send mail).
 //      Blind spot: the owner's inbox is not observed; "no email" is proven by
 //      the handler unit tests, this layer proves the live API answers a bot
@@ -43,18 +39,6 @@ const VIEWPORTS = [
   { label: 'desktop', width: 1440, height: 900 },
 ];
 
-function promptedOrigin(baseURL) {
-  if (process.env.PROMPTED_BASE_URL) return process.env.PROMPTED_BASE_URL.replace(/\/$/, '');
-  const u = new URL(baseURL || 'https://ericreilly.com');
-  if (u.hostname === 'ericreilly.com' || u.hostname === 'www.ericreilly.com') {
-    return `${u.protocol}//prompted.ericreilly.com`;
-  }
-  if (u.hostname.endsWith('.ericreilly.com')) {
-    return `${u.protocol}//${u.hostname.replace(/\.ericreilly\.com$/, '.prompted.ericreilly.com')}`;
-  }
-  throw new Error(`Set PROMPTED_BASE_URL: cannot derive the prompted origin from ${baseURL}`);
-}
-
 const PAGES = [
   {
     key: 'contact',
@@ -67,16 +51,6 @@ const PAGES = [
       await page.locator('#project').fill('Honeypot E2E check');
     },
     successLocator: (page) => page.locator('.form-message.success'),
-  },
-  {
-    key: 'prompted',
-    form: '#promptForm',
-    visibleField: '#promptInput',
-    url: (baseURL) => `${promptedOrigin(baseURL)}/`,
-    fillRealUser: async (page) => {
-      await page.locator('#promptInput').fill('Honeypot E2E check topic');
-    },
-    successLocator: (page) => page.locator('#promptForm .success'),
   },
 ];
 
@@ -274,7 +248,7 @@ for (const p of PAGES) {
       await botFill(hp, BOT_VALUE);
       await page.locator(`${p.form} #submitBtn`).click();
       await expect(p.successLocator(page)).toBeVisible();
-      if (p.key === 'contact') await expect(p.successLocator(page)).toHaveText(PAGE_SUCCESS);
+      await expect(p.successLocator(page)).toHaveText(PAGE_SUCCESS);
       expect(captured.count).toBe(1);
       expect(captured.body.website).toBe(BOT_VALUE);
     });
@@ -317,7 +291,7 @@ for (const p of PAGES) {
       expect(res.status()).toBe(200);
       expect(await res.json()).toEqual({ message: SUCCESS_MESSAGE });
       await expect(p.successLocator(page)).toBeVisible();
-      if (p.key === 'contact') await expect(p.successLocator(page)).toHaveText(PAGE_SUCCESS);
+      await expect(p.successLocator(page)).toHaveText(PAGE_SUCCESS);
     });
   });
 }

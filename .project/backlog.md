@@ -15,14 +15,13 @@
 - **Created**: 2026-10-24 by DevOps
 - **Source**: Q-43; owner decisions WS-6 (extended 2026-10-24T10:27:14Z), WS-7, WS-8
 - **Spec link**: `docs/migration/q43-inventory.md` section 3
-- **Outcome**: staging.ericreilly.com and staging.prompted.ericreilly.com run from Terraform in their own account, with state in that account.
+- **Outcome**: staging.ericreilly.com runs from Terraform in its own account, with state in that account.
 - **Acceptance**:
   - `terraform/envs/staging` with module calls only, remote state bucket (native lock) in the new account
-  - prompted staging site brought under Terraform (currently console-created)
   - plan shows zero destroys; applied through the pipeline only
   - blocked on: platform delivering account IDs, assume-role path and DNS shape (inventory section 3.1; owner card T3-1)
 
-## Q-43: build the prod root (site, prompted, contact form) in the website-prod account
+## Q-43: build the prod root (site, contact form) in the website-prod account
 
 - **ID**: B-Q43-02
 - **Type**: Infra
@@ -82,7 +81,7 @@
 - **Created**: 2026-10-24 by DevOps
 - **Source**: Q-43; `docs/migration/q43-cutover-runbook.md` (DRAFT)
 - **Spec link**: `docs/migration/q43-cutover-runbook.md`
-- **Outcome**: ericreilly.com, www, prompted and staging hostnames are served from the new accounts and the platform zone, with rollback proven.
+- **Outcome**: ericreilly.com, www and staging hostnames are served from the new accounts and the platform zone, with rollback proven.
 - **Acceptance**:
   - platform review of the runbook is complete and the draft banner removed
   - outage window for the apex alias move decided (owner card T3-2)
@@ -224,7 +223,7 @@
 - **Created**: 2026-11-27 by PM
 - **Source**: verifier record 63.md; reviewer of PR 65
 - **Outcome**: (a) unknown paths return the home page with HTTP 200 instead of a 404; (b) `public/google5125689d7ed988c4.html` is not in the build list, so the Search Console verification file is not served; (c) before an Analytics id is set: turn off GA4 enhanced measurement or widen the privacy notice, and make `consent: "none"` respect a stored Decline; (d) self-host the fonts; (e) pre-existing en dashes in about.html and contact.html.
-- **Live step for (a)**: after a release that contains `404.html` is on an environment, change the CloudFront custom error response for 404 from `200 /index.html` to `404 /404.html` (caching TTL stays 0). The two main-site distributions are in the `terraform/legacy` state, so a plan there now shows this change and the matching S3 error document; the two prompted distributions are not in Terraform and need the same edit by hand. Look for a 403 error response on each distribution too: if it maps to the home page, give it the same 404 mapping. Then set the variable `EXPECT_REAL_404=1` on the `staging` GitHub environment. The `website-infra` copy of `modules/static_site` needs the same edit. Rolling back to a release without `404.html` afterwards removes that page, so unknown paths show a plain S3 or CloudFront error (still 404) until the next release.
+- **Live step for (a)**: after a release that contains `404.html` is on an environment, change the CloudFront custom error response for 404 from `200 /index.html` to `404 /404.html` (caching TTL stays 0). The two main-site distributions are in the `terraform/legacy` state, so a plan there now shows this change and the matching S3 error document; the two Prompted distributions are being removed (CS-OPS-01) and need no edit. Look for a 403 error response on each distribution too: if it maps to the home page, give it the same 404 mapping. Then set the variable `EXPECT_REAL_404=1` on the `staging` GitHub environment. The `website-infra` copy of `modules/static_site` needs the same edit. Rolling back to a release without `404.html` afterwards removes that page, so unknown paths show a plain S3 or CloudFront error (still 404) until the next release.
 
 ## Follow-up: privacy-choices tests fail when run against production
 

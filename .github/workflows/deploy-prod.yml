@@ -7,18 +7,17 @@ name: Deploy Production
 #   1. `verify` job: the tag is a semver tag, its commit is on main, and
 #      Deploy Staging (including E2E) succeeded on that exact commit.
 #   2. The `production` GitHub environment requires a reviewer (and optionally a
-#      wait timer) before any deploy job starts. Configure that in
+#      wait timer) before the deploy job starts. Configure that in
 #      Settings > Environments > production; without it this workflow has no
-#      approval gate. Only the deploy jobs use that environment; the smoke job
+#      approval gate. Only the deploy job uses that environment; the smoke job
 #      does not, so it needs no second approval.
 #
 # Everything environment-specific comes from the GitHub `production` environment
 # (set from the envs/prod Terraform outputs). THIS REPOSITORY IS PUBLIC and a
-# variable is echoed in step headers, so the role ARNs (they embed the account
-# id) are environment SECRETS, which are masked:
-#   secrets:   AWS_ROLE_ARN, PROMPTED_AWS_ROLE_ARN
-#   variables: AWS_REGION, S3_BUCKET, CF_DIST_ID, PROMPTED_S3_BUCKET,
-#              PROMPTED_CF_DIST_ID, SITE_URL, PROMPTED_URL
+# variable is echoed in step headers, so the role ARN (it embeds the account
+# id) is an environment SECRET, which is masked:
+#   secrets:   AWS_ROLE_ARN
+#   variables: AWS_REGION, S3_BUCKET, CF_DIST_ID, SITE_URL
 # No account ids, bucket names or distribution ids live in this file.
 # Rollback is a re-dispatch of the previous good tag.
 
@@ -189,91 +188,26 @@ jobs:
             echo "- **Triggered by:** \`${GITHUB_ACTOR}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  deploy-prompted:
-    name: Deploy Prompted Production
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: production
-    outputs:
-      prompted_url: ${{ steps.urls.outputs.prompted_url }}
-    concurrency:
-      group: deploy-prod-prompted
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Check out the release commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.verify.outputs.sha }}
-
-      - name: Configure AWS credentials (prompted prod)
-        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
-        with:
-          role-to-assume: ${{ secrets.PROMPTED_AWS_ROLE_ARN }}
-          role-session-name: github-actions-website-prompted-prod-deploy
-          aws-region: ${{ vars.AWS_REGION }}
-
-      - name: Upload static files to S3 (prompted prod)
-        env:
-          PROMPTED_S3_BUCKET: ${{ vars.PROMPTED_S3_BUCKET }}
-        run: |
-          # Refs from before the fonts were self-hosted (a rollback) have no such folder.
-          if [ -d prompted/fonts ]; then
-            aws s3 sync prompted/fonts/ "s3://${PROMPTED_S3_BUCKET}/fonts/" \
-              --cache-control "public, max-age=31536000, immutable"
-          fi
-          aws s3 sync prompted/ "s3://${PROMPTED_S3_BUCKET}" \
-            --delete --exclude "fonts/*" \
-            --cache-control "no-cache, no-store, must-revalidate"
-
-      - name: Invalidate CloudFront cache (prompted prod)
-        env:
-          PROMPTED_CF_DIST_ID: ${{ vars.PROMPTED_CF_DIST_ID }}
-        run: aws cloudfront create-invalidation --distribution-id "$PROMPTED_CF_DIST_ID" --paths "/*"
-
-      - name: Export prompted URL for smoke
-        id: urls
-        env:
-          PROMPTED_URL: ${{ vars.PROMPTED_URL }}
-        run: echo "prompted_url=${PROMPTED_URL}" >> "$GITHUB_OUTPUT"
-
-      - name: Job summary
-        env:
-          PROMPTED_URL: ${{ vars.PROMPTED_URL }}
-          TAG: ${{ inputs.tag }}
-        run: |
-          {
-            echo "## Prompted production deployment complete"
-            echo ""
-            echo "- **URL:** ${PROMPTED_URL}"
-            echo "- **Tag:** \`${TAG}\`"
-            echo "- **Triggered by:** \`${GITHUB_ACTOR}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
   smoke:
     name: Production Smoke
-    needs: [deploy-site, deploy-prompted]
+    needs: deploy-site
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # No `environment:` here: it would cost a second reviewer approval. The
-    # public site URLs (not secrets) come from the deploy jobs' outputs, since
+    # public site URL (not a secret) comes from the deploy job's output, since
     # vars.* set on the production environment are not visible to this job.
     permissions:
       contents: read
     steps:
-      - name: Check both sites respond
+      - name: Check the site responds
         env:
           SITE_URL: ${{ needs.deploy-site.outputs.site_url }}
-          PROMPTED_URL: ${{ needs.deploy-prompted.outputs.prompted_url }}
         run: |
           set -euo pipefail
-          if [ -z "$SITE_URL" ] || [ -z "$PROMPTED_URL" ]; then
-            echo "::error::site URL outputs are empty"; exit 1
+          if [ -z "$SITE_URL" ]; then
+            echo "::error::site URL output is empty"; exit 1
           fi
-          for url in "$SITE_URL" "$SITE_URL/contact" "$PROMPTED_URL"; do
+          for url in "$SITE_URL" "$SITE_URL/contact"; do
             curl --fail --silent --show-error --location --retry 5 --retry-delay 10 \
               --retry-all-errors --max-time 20 --output /dev/null "$url"
             echo "ok $url"
