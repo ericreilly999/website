@@ -281,4 +281,4 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [x] **SB-DEV-02** (FRONTEND-DEV, XS): the analytics banner no longer says "I" on the home and contact pages (SB-AC-08, found by the verifier, `.project/verification/111.md`), with a test that shows the banner
 - [x] **SB-QA-01** (QA, S): Deploy Staging green on the commit with SB-DEV-02, and verifier PASS for the release. Depends On: SB-DEV-02. `ae6b1f8`, run 52995976076, `.project/verification/113.md`
 - [ ] **SB-OPS-02** (DEVOPS, XS): add `readBacks.servedCommit.staging` to `.project/checks.json` (asked for by the verifier, `113.md`)
-- [ ] **SB-OPS-01** (DEVOPS, S): tag and Deploy Production, then check the live site. Depends On: SB-QA-01
+- [x] **SB-OPS-01** (DEVOPS, S): tag and Deploy Production, then check the live site. Depends On: SB-QA-01. v0.4.0, run 53002316972, live 2027-01-01

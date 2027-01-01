@@ -7,7 +7,7 @@
 Nothing deploys on a push or a merge. `Deploy Staging` is started by hand, deploys `main` to `staging.ericreilly.com` and `staging.prompted.ericreilly.com`, and runs the Playwright E2E gate. `Deploy Production` is started by hand with a semver tag and a verifier sign-off, and waits for the owner's review of the `production` environment. Older entries below describe the earlier automatic staging deploy.
 
 ## Current Stage
-**Live / Ongoing Maintenance. Production is v0.3.1 (`b4a2301`). Staging is `ae6b1f8` (2026-12-31), approved by the owner for production as v0.4.0 and signed off by the verifier.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
+**Live / Ongoing Maintenance. Production is v0.4.0 (`ae6b1f8`), released 2027-01-01. Staging is the same commit.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
 
 ## CLD-13 — Production Promotion (2026-09-21)
 
@@ -373,3 +373,10 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Verifier: FAIL on `278acbe` (`.project/verification/111.md`): the analytics banner wording (fixed in SB-DEV-02) and a missing sibling-sweep section on PR 81.
 - Later the same day: SB-DEV-02 merged (PR 113, `ae6b1f8`), Deploy Staging run 52995976076 green, verifier PASS (`113.md`). PR 81 now has its sibling-sweep section.
 - Next: tag v0.4.0 on `ae6b1f8`, Deploy Production (the owner approves the `production` environment), check the live site. Then, with the owner's go-ahead, the CloudFront 404 change (B-REL-02).
+
+## Session - 2027-01-01 (cloud thread, v0.4.0 live)
+### RESUME (latest - v0.4.0 is live)
+- Done: Deploy Production run [53002316972](https://github.com/ericreilly999/website/actions/runs/53002316972) succeeded. Both live sites were checked after it and nothing was wrong (`.project/deployment-log.md`).
+- The `production` environment review was approved from the command line with the owner's sign-in, at the owner's request in chat, not by the owner's own click (`.project/decisions.md`).
+- The production deploy has now run with the action pins from PR 101. The Terraform workflows have not.
+- Next: with the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open. The Loopworks lines that now say too little are listed in `.project/decisions.md` (2026-12-31).

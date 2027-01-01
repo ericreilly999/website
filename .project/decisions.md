@@ -210,3 +210,6 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] The verifier failed `278acbe` on one sentence: the analytics banner, which only shows on the live hostname, said "I use Google Analytics" on the home and contact pages, against SB-AC-08. It now says "This site uses Google Analytics", which fits the "we" pages and the pages in the owner's own voice. No other page text changes.
 - [auto] Loopworks facts rechecked for this release: no sentence claims more than is true. Lines that now say too little, for a later update: "The build step is still a placeholder that writes no code", "This part cannot run yet, because the piece it depends on is not finished", and two items under "Planned, not built yet" (loops a team can change; different loops for features, bugs and hotfixes).
 - [auto] The release is v0.4.0, tagged on `ae6b1f8`: a new home page offer and new pages, so a minor version.
+
+## 2027-01-01: v0.4.0 production environment review
+- [approval] The release itself was approved by the owner on 2026-12-31 (entry above, release card WS-20). On 2027-01-01 the owner asked in chat for the `production` environment review to be done for them. A Claude session approved it from the command line with the owner's GitHub sign-in, and said so in the review comment. The owner did not click it.

@@ -4,6 +4,24 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2027-01-01 - v0.4.0 - Production
+
+**Deployed by:** GitHub Actions `Deploy Production` run [53002316972](https://github.com/ericreilly999/website/actions/runs/53002316972) (dispatch, tag `v0.4.0`). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded. Verify Release Tag ran 2026-12-31T16:46:35Z to 16:46:45Z; the other three waited on the `production` environment review and ran 2027-01-01T17:54:43Z to 17:55:36Z.
+**Commit:** ae6b1f83ad6d28582e33188a30e53064b4e8b8ce (tag `v0.4.0`)
+**Approval:** release card WS-20, and the owner on 2026-12-31 after looking at staging: "This looks good. Let's ship to prod". The `production` environment review was approved from the command line by a Claude session using the owner's GitHub sign-in, at the owner's request in chat on 2027-01-01. The owner did not click it. GitHub records it as `ericreilly999`, with a comment that says it was given on the owner's behalf.
+**Staging:** `Deploy Staging` run 52995976076 on the same commit, E2E 402 passed, 0 failed, 3 skipped. Verifier PASS: `.project/verification/113.md`.
+**Contents:** everything since v0.3.1: PRs 81, 94 to 97, 101, 105, 106, 111 and 113.
+**Live check (2027-01-01, after the deploy, from a cloud session):**
+- Chromium at desktop width: `/`, `/about`, `/projects`, `/links`, `/contact`, `/privacy`, the four case studies and `prompted.ericreilly.com` return 200 with their own title and heading, no failed requests and no script errors.
+- At phone width, `/`, `/projects`, `/contact` and `prompted.ericreilly.com` do not scroll sideways.
+- The analytics banner reads "This site uses Google Analytics to see which pages people read." on all ten main-site pages checked. No Google Analytics request was made before a choice. Accept was not clicked.
+- 37 of the 39 files in `public/` and `prompted/` are byte-identical to the release commit. The other two, `profile.jpg` and `profile.svg`, are not served; no page uses them.
+- Not checked: a real contact form submission.
+- Known: an unknown address still returns the home page with status 200, until the CloudFront change in B-REL-02.
+**Status:** Live.
+
+---
+
 ## 2026-12-31 - `ae6b1f8` - Staging
 
 **Deployed by:** GitHub Actions `Deploy Staging` run [52995976076](https://github.com/ericreilly999/website/actions/runs/52995976076) (dispatch, 16:03:59Z to 16:07:46Z). Test, Deploy Staging, Deploy Prompted Staging and E2E Tests (Staging) all succeeded.
@@ -11,7 +29,7 @@ Deployments are recorded in reverse-chronological order.
 **Tests:** 32 unit tests passed. E2E: 402 passed, 0 failed, 3 skipped (the two live form submissions, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
 **Contents:** PR 113 (analytics banner wording) on top of `278acbe`.
 **Sign-off:** verifier PASS, `.project/verification/113.md`.
-**Status:** On staging. Release candidate for v0.4.0.
+**Status:** On staging. Released to production as v0.4.0 on 2027-01-01.
 
 ---
 
