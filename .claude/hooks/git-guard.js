@@ -1025,10 +1025,11 @@ function checkProdRelease(g, b, ref, ctx) {
 // The same rule through the REST API: `gh api` POST/PATCH/PUT on `repos/O/R/git/refs[/<ref>]` (review of #58: the
 // guard saw only `git push`). The ref and the sha must be literal: a `$x`, `--input` or a missing field fails closed
 // when the endpoint is git/refs. GraphQL `createRef`/`updateRef(s)` naming release/prod always blocks (no literal sha).
-const REFS_EP = /^(?:https?:\/\/[^/]+\/)?\/?repos\/([^/\s]+)\/([^/\s]+)\/git\/refs(?:\/(\S*))?$/i;
+// The second form: the repository, or all of `repos/O/R`, comes from a variable: `"$BASE/git/refs"`, `repos/$REPO/git/refs`, `"${BASE%/}/git/refs"`, PowerShell `"$env:BASE/git/refs"`.
+const REFS_EP = /^(?:(?:https?:\/\/[^/]+\/)?\/?repos\/([^/\s]+)\/([^/\s]+)|(?:(?:https?:\/\/[^/]+\/)?\/?repos\/)?\$(?:(?:env:)?\w+|\{[^{}\s]+\})(?:\/?repos)?(?:\/[^/\s]+)*?)\/git\/refs(?:\/(\S*))?$/i;
 const GRAPHQL_EP = /^(?:https?:\/\/[^/]+\/)?\/?graphql\/?$/i;
 const PROD_REF = /^(refs\/)?(heads\/)?release\/prod\//;
-const RENAME_EP = /^(?:https?:\/\/[^/]+\/)?\/?repos\/([^/\s]+)\/([^/\s]+)\/branches\/(\S+)\/rename\/?$/i;
+const RENAME_EP = /^(?:(?:https?:\/\/[^/]+\/)?\/?repos\/([^/\s]+)\/([^/\s]+)|(?:(?:https?:\/\/[^/]+\/)?\/?repos\/)?\$(?:(?:env:)?\w+|\{[^{}\s]+\})(?:\/?repos)?(?:\/[^/\s]+)*?)\/branches\/(\S+)\/rename\/?$/i;
 const REQUEST_NAME = /^(release\/|test\/dev\/)/;
 /** `gh api` tokens -> {meth, ep, words, fields, input}: the method gh sends, the endpoint (the first of `words`, the plain
  * arguments; when that is a variable, which may hold options, the first one that reads as an endpoint), the fields and whether `--input` is used. */
@@ -1054,7 +1055,9 @@ function parseGhApi(tokens) {
   let meth = String(method || (anyField || input ? 'POST' : 'GET')).toUpperCase();
   if (meth === 'POST' && /^PUT$|[$`]/i.test(override || '')) meth = 'PUT'; // the one that adds a check (a merge is a PUT); any other name must not drop one
   const ep = (/^\$/.test(words[0]) && words.find((w) => /^(?:https?:\/\/|\/*(?:repos|repositories|graphql)\b)/i.test(w))) || words[0] || null;
-  return { ep, words, meth, fields, input };
+  // Behind a variable that names no path (`"${H[@]}" "$BASE/merges"`), the endpoint is the first word that does. `first` keeps the old reading for merges.
+  const path_ = (w) => /^\$/.test(w) && w.replace(/\$\{[^{}]*\}/g, '').includes('/');
+  return { ep: (/^\$/.test(ep || '') && !path_(ep) && words.find(path_)) || ep, first: ep, words, meth, fields, input };
 }
 function checkGhRefWrite(tokens, cwd, ctx) {
   if (tokens[1] !== 'api') return null;
@@ -1089,8 +1092,8 @@ function checkGhRefWrite(tokens, cwd, ctx) {
   const ref = m[3] ? `refs/${m[3]}` : fields.ref;
   const opaque = (v) => v == null || NON_LITERAL.test(String(v));
   if (opaque(ref) || input || NON_LITERAL.test(ep)) {
-    return 'Prod release requests are checked on every ref write, and this `gh api` write to git/refs names its ref through a variable, `--input` or not at all, '
-      + 'so the hook cannot tell whether it writes release/prod/*. Name the ref and sha literally (`-f ref=refs/heads/<branch> -f sha=<sha>`), or push the request with `git push`.';
+    return 'Prod release requests are checked on every ref write, and this `gh api` write to git/refs names its ref through a variable, `--input` or not at all, or its repository through a variable, '
+      + 'so the hook cannot tell whether it writes release/prod/*. Name the repository, ref and sha literally (`-f ref=refs/heads/<branch> -f sha=<sha>`), or push the request with `git push`.';
   }
   // A tag through the API (review of #60): POST creates, PATCH moves; the same rule as `git push` (CI-13, FL-21).
   if (/^refs\/tags\//.test(ref)) {
@@ -1984,15 +1987,18 @@ function ghPages(ctx, endpoint) {
 
 function firstLine(body) { return (String(body || '').split(/\r?\n/).find((l) => l.trim()) || '').trim(); }
 
-/** `gh api` tokens -> {owner, repo, number} when the call is a PUT on pulls/<n>/merge, else null.
+/** `gh api` tokens -> {owner, repo, number} when the call is a PUT (or POST or PATCH) on pulls/<n>/merge, else null.
  * A method or endpoint given through a variable (`-X $M`, `pulls/$N/merge`, `-X PU`T` in PowerShell
  * is already unescaped) counts as a possible merge; one the hook cannot name throws (blocks). */
 function parseGhApiMerge(tokens) {
-  const { meth, ep: first, words } = parseGhApi(tokens);
+  const { meth, first, words } = parseGhApi(tokens);
   // Any word may be the endpoint: a variable before it may hold options.
   const byVariable = (w) => NON_LITERAL.test(w) && (/merge|pulls/i.test(w) || /^\$\{?\w+\}?$/.test(w));
-  const ep = words.find((w) => MERGE_EP.test(w)) || words.find((w) => MERGE_LIKE.test(w) || byVariable(w)) || first;
-  if (!ep || (meth !== 'PUT' && !NON_LITERAL.test(meth))) return null;
+  // GitHub documents only PUT for a merge. A POST or PATCH that names the endpoint is checked the same way; one whose endpoint
+  // is merely built from a variable is most likely a review or a comment (`"$PR/pulls/$N/reviews"`), so it is not.
+  const post = meth === 'POST' || meth === 'PATCH';
+  const ep = words.find((w) => MERGE_EP.test(w)) || words.find((w) => MERGE_LIKE.test(w) || (!post && byVariable(w))) || first;
+  if (!ep || (meth !== 'PUT' && !NON_LITERAL.test(meth) && !(post && (MERGE_EP.test(ep) || MERGE_LIKE.test(ep))))) return null;
   // `pulls/../contents/x/merge` matches the repo's `pulls/*/merge` allow rule but is not a merge the gate can name.
   if (/(^|\/)\.\.?(\/|$)/.test(first) || /%2[ef]/i.test(first)) {
     throw new GhError(`\`${first}\` has a \`.\`/\`..\` or encoded path segment; name the endpoint plainly (repos/O/R/pulls/N/merge)`);
@@ -2068,6 +2074,56 @@ function resolvePrMerge(pm, cwd, env, ctx) {
   return { ...r, number: Number(prs[0].number) };
 }
 
+// Owner-merged changes (owner 2026-12-22: merges in the claude repo go ahead "without my intervention, aside from changes
+// to hooks/allowed actions"). An approved PR that touches one of these files still waits for the owner, who merges it on
+// GitHub. Whole files, not hunks: a guard that judged the diff text would miss a rewrite. Only the claude repo is checked:
+// a project's vendored copy may be merged by an agent when it matches what the owner merged here, and this gate cannot
+// compare the two.
+const OWNER_MERGED_REPO = 'ericreilly999/claude';
+const OWNER_MERGED = [
+  /^hooks\//i, // the hooks, their tests and the settings fragment that registers them
+  /(?:^|\/)[^/]*settings[^/]*\.json$/i, // hook entries, permission rules and FLEET_HOOKS in a settings file
+  /^scripts\/(?:install-links\.js|cloud-setup\.sh|sync-project-definitions\.js)$/i, // write hook entries or permission rules
+  /^scripts\/checks\/(?:signoff-read\.js|lib\/common(?:\.[^/]+)?)$/i, // loaded by this hook (the release-record check); node also takes `lib/common`
+];
+const ownerMerged = (file) => OWNER_MERGED.some((re) => re.test(file));
+// Agent and skill files can register hooks and grant permissions in their front matter. Their other text is not
+// owner-merged, so what counts is a changed line that sets one of these keys, a diff GitHub does not show, a change inside
+// front matter that has one of them (an edit under an existing `hooks:`), or a move of such a file (into agents/, say).
+const DEFINITION = /^(?:agents|skills)\/.+\.md$/i;
+const POWER_KEY = /^[-+]\s*["']?(?:hooks|permissionMode|allowed-tools)["']?\s*:/mi;
+const setsPower = (row) => [row.filename, row.previous_filename].some((f) => DEFINITION.test(String(f || '')))
+  && (typeof row.patch === 'string' ? POWER_KEY.test(row.patch) : row.changes !== 0);
+const FRONT_POWER = /^[ \t]*(?:\{|["']?(?:hooks|permissionMode|allowed-tools)["']?[ \t]*:)/m; // `{`: a flow map, whose keys are not read
+/** The front matter of a Markdown text (all of it when it is not closed), or '' when it has none. */
+function frontMatter(md) {
+  const lines = md.replace(/^\uFEFF/, '').split(/\r?\n/);
+  if (!/^---\s*$/.test(lines[0])) return '';
+  const end = lines.findIndex((l, i) => i > 0 && /^---\s*$/.test(l));
+  return lines.slice(1, end < 0 ? undefined : end).join('\n');
+}
+/** The text a file had before `patch` made it `text`. */
+function beforePatch(text, patch) {
+  const now = text.split('\n'); const was = []; let at = 0;
+  for (const l of patch.split('\n')) {
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(l);
+    if (h) { const start = Number(h[1]) - (h[2] === '0' ? 0 : 1); was.push(...now.slice(at, start)); at = start; continue; } // `+7,0`: after line 7
+    if (/^[- ]/.test(l)) was.push(l.slice(1));
+    if (/^[+ ]/.test(l)) at += 1;
+  }
+  return [...was, ...now.slice(at)].join('\n');
+}
+/** True when `row` changes, or moves, front matter that has one of the keys before or after the PR (one lookup). */
+function changesPower(row, base, head, ctx) {
+  if (![row.filename, row.previous_filename].some((f) => DEFINITION.test(String(f || ''))) || row.status === 'removed') return false; // a removed key is a changed line
+  const file = ghJson(ctx, `${base}/contents/${String(row.filename).split('/').map(encodeURIComponent).join('/')}?ref=${head}`);
+  if (!file || file.encoding !== 'base64' || typeof file.content !== 'string') throw new GhError(`${row.filename} could not be read at ${head.slice(0, 7)}`);
+  const text = Buffer.from(file.content, 'base64').toString('utf8');
+  const now = frontMatter(text);
+  const was = typeof row.patch === 'string' ? frontMatter(beforePatch(text, row.patch)) : null;
+  return [now, was || ''].some((f) => FRONT_POWER.test(f)) && (was !== now || !!row.previous_filename);
+}
+
 /** null when FC-14 is met for the PR, else the block message. */
 function checkMerge(t, ctx) {
   const pr = `${t.owner}/${t.repo}#${t.number}`;
@@ -2107,7 +2163,27 @@ function checkMerge(t, ctx) {
     }
     const decisive = events.filter((e) => e.ok !== null).sort((x, y) => (x.at - y.at) || (x.k - y.k));
     const last = decisive[decisive.length - 1];
-    if (last && last.ok) return null;
+    if (last && last.ok) {
+      const names = [`${t.owner}/${t.repo}`, p.base && p.base.repo && p.base.repo.full_name]; // the second also sees a renamed repo
+      if (!names.some((n) => String(n).toLowerCase() === OWNER_MERGED_REPO)) return null;
+      let held = [...files.filter(ownerMerged), ...rows.filter(setsPower).map((f) => String(f.filename))];
+      try {
+        if (!held.length) held = rows.filter((f) => changesPower(f, base, head, ctx)).map((f) => String(f.filename));
+      } catch (e) {
+        return `Owner-merged PR: ${pr} is approved, but the hook could not read every agent and skill file it changes, so it cannot tell whether allowed actions change. (${(e && e.message) || e}) `
+          + `Retry once. If it fails again, split the PR into smaller ones, or give the owner the link (https://github.com/${t.owner}/${t.repo}/pull/${t.number}) to merge on GitHub.`;
+      }
+      if (held.length) {
+        return `Owner-merged PR: ${pr} is approved, but it changes hooks or allowed actions (${held.slice(0, 3).join(', ')}${held.length > 3 ? ', ...' : ''}), `
+          + 'and only the owner merges those (owner 2026-12-22). Do not merge it another way or split the change to get past this. '
+          + `Give the owner the link (https://github.com/${t.owner}/${t.repo}/pull/${t.number}) to merge on GitHub, on one \`do\` card, and carry on with other work.`;
+      }
+      if (!complete || !Number.isFinite(p.changed_files)) {
+        return `Owner-merged PR: ${pr} is approved, but GitHub lists ${rows.length} of its ${p.changed_files} changed files, so the hook cannot tell whether hooks or allowed actions change. `
+          + 'Split it into smaller PRs, or give the owner the link to merge on GitHub.';
+      }
+      return null;
+    }
     const outside = files.filter((f) => !f.startsWith('.project/'));
     const what = !files.length ? 'lists no changed files'
       : (outside.length ? `changes ${outside.length} file(s) outside .project/ (${outside.slice(0, 3).join(', ')}${outside.length > 3 ? ', ...' : ''})`
@@ -2139,7 +2215,8 @@ function checkGh(tokens, cwd, ctx0) {
 }
 
 // The other ways to change main through GitHub's API (review of #237): each skipped the merge gate.
-const MAIN_WRITE_EP = /^(?:https?:\/\/[^/]+\/)?\/*(?:repos\/+(?:([^/\s]+)\/+([^/\s]+)|\$\w+|\$\{\w+\})|(repositories)\/+[^/\s]+)\/+(?:(merges)\/*|(contents)\/+([^?#]*)|git\/+refs(?:\/+([^?#]*))?)(\?.*)?$/i;
+// An endpoint may start with a variable that holds the host, `repos/O/R` or part of it (`"$BASE/merges"`, `"$API/repos/o/r/merges"`).
+const MAIN_WRITE_EP = /^(?:https?:\/\/[^/]+\/|\$(?:(?:env:)?\w+|\{[^{}\s]+\})\/?)?\/*(?:repos\/+(?:([^/\s]+)\/+([^/\s]+)|\$(?:(?:env:)?\w+|\{[^{}\s]+\}))|(repositories)\/+[^/\s]+|\$(?:(?:env:)?\w+|\{[^{}\s]+\})(?:\/+[^/\s?#]+)*?)\/+(?:(merges)\/*|(contents)\/+([^?#]*)|git\/+refs(?:\/+([^?#]*))?)(\?.*)?$/i;
 const MAIN_MUTATION = /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|createCommitOnBranch|updateRefs?)\b(?:[\s,]|#.*)*\(/;
 const USE_MERGE = 'Merge with `gh api -X PUT repos/O/R/pulls/N/merge -f merge_method=squash`, which this gate checks, and change a branch with `git push`.';
 const decoded = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -2182,9 +2259,10 @@ function checkGhMainWrite(tokens, cwd, ctx) {
   return `Direct writes to ${branch || 'the default branch'} skip review and the FC-14 merge gate. ${PR_FLOW}`;
 }
 
-// curl and the like on the same endpoints: a write goes through `gh api`, which the checks above read. Reads pass.
+// curl and the like on the same endpoints: a write goes through `gh api`, which the checks above read. Reads pass. The second
+// form is a URL that starts with a variable (`"$BASE/pulls/7/merge"`); `$BASE/contents/` may be another service, so it passes.
 const HTTP_PROGRAMS = new Set(['curl', 'wget', 'http', 'https', 'xh', 'xhs', 'invoke-restmethod', 'irm', 'invoke-webrequest', 'iwr']);
-const HTTP_GATED = /^(?:--url=)?(?:(?:https?:\/\/(?:[^/@\s]*@)?)?api\.github\.com(?::\d+)?(?=\/)|\$\{?\w+\}?(?!\/+graphql))\/+(?:graphql\b|(?:repos\/+[^/\s]+(?:\/+[^/\s]+)?|repositories\/+[^/\s]+)\/+(?:pulls\/+[^/\s]+\/+(?:merge|ccr\/+auto_merge)\b|merges\b|contents\/|git\/+refs\b))/i;
+const HTTP_GATED = /^(?:--url=)?(?:(?:https?:\/\/(?:[^/@\s]*@)?)?api\.github\.com(?::\d+)?(?=\/)|\$\{?\w+\}?(?!\/+graphql))\/+(?:graphql\b|(?:repos\/+[^/\s]+(?:\/+[^/\s]+)?|repositories\/+[^/\s]+)\/+(?:pulls\/+[^/\s]+\/+(?:merge|ccr\/+auto_merge)\b|merges\b|contents\/|git\/+refs\b))|^(?:--url=)?\$(?:(?:env:)?\w+|\{[^{}\s]+\})(?:\/+[^/\s?#]+)*?\/+(?:(?:pulls\/+[^/\s]+\/+(?:merge|ccr\/+auto_merge)|merges)\/*(?:\?|$)|git\/+refs(?:[\/?]|$))/i;
 function checkHttpWrite(b, tokens) {
   const url = tokens.find((t) => HTTP_GATED.test(decoded(t)));
   if (!url) return null;
@@ -2210,6 +2288,7 @@ function blockReason(tool, sub, msg) {
     if (msg.startsWith('Prod release requests')) return 'prod_release_unapproved';
     if (msg.startsWith('Request branches')) return 'request_branch_rename';
     if (msg.startsWith('Tag pushes')) return 'tag_push_unapproved';
+    if (msg.startsWith('Owner-merged PR')) return 'merge_owner_only';
     if (msg.startsWith("FC-14: can't verify")) return 'merge_unverified';
     return /the latest verdict on head/.test(msg) ? 'merge_changes_requested' : 'merge_no_approve';
   }
