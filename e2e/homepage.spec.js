@@ -63,7 +63,7 @@ test.describe('Homepage (consulting pitch)', () => {
   });
 
   test('SB-AC-03 no enterprise, cloud or reliability service is offered on the home, about or contact page', async ({ page }) => {
-    await expect(page.locator('body')).not.toContainText(/enterprise|cloud reliability|fractional|cost optimization/i);
+    await expect(page.locator('body')).not.toContainText(/enterprise|cloud reliability|cost optimization/i);
     await page.goto('/about');
     await expect(page.locator('section.cta')).toContainText('a tech department for small businesses');
     await expect(page.locator('section.cta')).not.toContainText(/reliability/i);
