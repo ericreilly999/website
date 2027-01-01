@@ -74,6 +74,12 @@ test('no en dash on any main-site page (B-REL-02 e)', () => {
   for (const f of htmlFiles('public')) assert.doesNotMatch(read('public', f), /–|&ndash;/, f);
 });
 
+test('CS-AC-12 no main-site file mentions Prompted or the fleet tooling', () => {
+  const files = fs.readdirSync(path.join(ROOT, 'public')).filter((f) => /\.(html|js|css|xml|txt)$/.test(f));
+  assert.ok(files.length >= 15, `found ${files.length} files`);
+  for (const f of files) assert.doesNotMatch(read('public', f), /prompted|fleet/i, f);
+});
+
 // Every main-site page with a <body>; the Search Console file is a bare token.
 const sitePages = () => htmlFiles('public').filter((f) => read('public', f).includes('<body'));
 
@@ -97,6 +103,6 @@ test('the footer is the same on every page (WS3-FR-06, LLC-FR-01)', () => {
   assert.match(home, /White Glove Integrated Solutions LLC <span class="accent">·<\/span> eric reilly <span class="accent">·<\/span> made in tampa, fl<\/div>/);
   assert.match(home, /<a href="\/contact">say hi<\/a>/);
   const pages = sitePages();
-  assert.ok(pages.length >= 11, `found ${pages.length} pages`);
+  assert.ok(pages.length >= 10, `found ${pages.length} pages`);
   for (const f of pages) assert.equal(footer(f), home, f);
 });

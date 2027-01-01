@@ -182,7 +182,7 @@ test.describe('Q-25 site-wide hygiene', () => {
     const notBefore = {
       '/': '2027-01-01',
       '/about': '2026-12-30',
-      '/projects': '2026-11-27',
+      '/projects': '2027-01-01',
       '/contact': '2026-12-28',
       '/links': '2026-11-27',
       '/privacy': '2026-11-27',
@@ -203,7 +203,7 @@ test.describe('Q-25 site-wide hygiene', () => {
     expect(links).toMatch(/<changefreq>monthly<\/changefreq>/);
     expect(privacy).toMatch(/<priority>0\.3<\/priority>/);
     expect(privacy).toMatch(/<changefreq>yearly<\/changefreq>/);
-    expect((xml.match(/<url>/g) || []).length).toBe(10); // the six site pages plus four case studies (CS-AC-08)
+    expect((xml.match(/<url>/g) || []).length).toBe(9); // the six site pages plus three case studies (CS-AC-08)
   });
 
   test('build script copies about.html and favicon, and no longer references the White Glove logo', async () => {

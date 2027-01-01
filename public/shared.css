@@ -677,6 +677,7 @@ header.hero-pitch .sub { font-size: 19px; }
   color: var(--fg);
 }
 .grid-2.tiles > .cell { display: flex; flex-direction: column; gap: 8px; padding: 24px; color: inherit; text-decoration: none; }
+.grid-2.tiles > .cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .lede + .prose + .grid-2 { margin-top: 32px; }
 .tile .tile-title { font-family: var(--serif); font-size: 24px; line-height: 1.15; color: var(--fg); }
 .tile .tile-status { font-size: 13px; color: var(--accent); }

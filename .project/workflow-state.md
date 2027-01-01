@@ -391,3 +391,8 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - Done: PR 116 merged (`2434272`), Deploy Staging run 53184757480 green, verifier PASS (`116.md`), tag v0.4.1, Deploy Production run [53186652834](https://github.com/ericreilly999/website/actions/runs/53186652834) succeeded, and the live site was checked (`.project/deployment-log.md`). SB-DEV-03 is closed.
 - How the owner approved it, and who pressed what, is in `.project/decisions.md`.
 - Next: with the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open.
+
+## Session - 2027-01-01 (cloud thread, Prompted and fleet tooling removed)
+### RESUME (latest - in a pull request, not deployed)
+- Done: Prompted and the fleet tooling are off `/projects`, `/case-study-fleet` is removed, and no page names Prompted or the fleet tooling (CS-DEV-03).
+- Next: merge and Deploy Staging, then the owner looks and says whether it goes to production (CS-PM-03). Taking prompted.ericreilly.com offline is CS-OPS-01.
