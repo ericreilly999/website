@@ -380,3 +380,8 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 - The `production` environment review was approved from the command line with the owner's sign-in, on the owner's reply in chat, not by the owner's own click (`.project/decisions.md`).
 - The production deploy has now run with the action pins from PR 101. The Terraform workflows have not.
 - Next: with the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open. The Loopworks lines that now say too little are listed in `.project/decisions.md` (2026-12-31).
+
+## Session - 2027-01-01 (cloud thread, audience wording)
+### RESUME (latest - v0.4.1 prepared, not deployed)
+- Done: the line under "What we handle" now names small to medium businesses (SB-DEV-03). The owner approved this change for staging and production.
+- Next: merge, Deploy Staging, verifier sign-off, tag v0.4.1, Deploy Production.

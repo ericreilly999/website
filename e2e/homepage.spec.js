@@ -48,7 +48,7 @@ test.describe('Homepage (consulting pitch)', () => {
 
   test('SB-AC-02 the offer is four short cards, who it is for, and what is not covered', async ({ page }) => {
     await expect(page.locator('.section-label').first()).toHaveText('What we handle');
-    await expect(page.locator('#tiers .prose')).toHaveText('For owner-run businesses with no technical staff. Engagements are remote-first, with onsite work in Tampa available as needed.');
+    await expect(page.locator('#tiers .prose')).toHaveText('For small to medium businesses with limited technical staff or knowledge. Engagements are remote-first, with onsite work in Tampa available as needed.');
     const cards = page.locator('#tiers .tier');
     await expect(cards.locator('h3')).toHaveText(['Websites', 'Apps', 'Automations', 'Hosting and cloud']);
     await expect(cards.locator('.tier-desc')).toHaveText([

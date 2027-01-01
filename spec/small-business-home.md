@@ -8,7 +8,7 @@ This replaces `spec/services-page.md`, the three service cards (Launch, Build, S
 
 ## Rules
 
-- The site speaks to one reader: an owner-run business with no technical staff, in any industry.
+- The site speaks to one reader: a small to medium business with limited technical staff or knowledge, in any industry (owner, 2027-01-01).
 - One promise: the tech department for that business. The hero does not mention remote work; the line above the cards and the contact page say engagements are remote-first, with onsite work in Tampa as needed. It covers websites, apps, automations and integrations, hosting and cloud. It does not cover hardware or everyday IT (laptops, printers, Wi-Fi, email problems), and the page says so.
 - The home and contact pages say "we" under the owner's own name, not a business name. About and Projects stay in his own voice.
 - Only what is true today: the owner leads every project and brings people in when needed. No "our team", no headcount.
