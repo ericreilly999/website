@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Source of the link preview picture (1200 x 630). Add ?plain for the version without the photo. See README.md. -->
+<html lang="en">
+<meta charset="utf-8" />
+<title>Link preview picture</title>
+<link rel="stylesheet" href="../../public/shared.css" />
+<style>
+  body { width: 1200px; height: 630px; min-height: 0; overflow: hidden; display: flex; }
+  .copy { flex: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 60px 48px 56px 64px; }
+  .name { display: flex; align-items: center; gap: 16px; margin: 0; font-size: 32px; font-weight: 600; }
+  .name i { width: 20px; height: 20px; border-radius: 4px; background: var(--accent); }
+  h1.headline { font-size: 88px; line-height: 1.14; max-width: none; margin: 0; }
+  h1.headline .token { border-width: 2px; border-radius: 10px; margin: 0; }
+  .site { margin: 0; font-family: var(--mono); font-size: 28px; color: var(--fg-dim); }
+  img { width: 440px; height: 630px; object-fit: cover; object-position: 50% 40%; }
+  .plain img { display: none; }
+  .plain h1.headline { font-size: 124px; }
+</style>
+<body>
+  <div class="copy">
+    <p class="name"><i></i>Eric Reilly</p>
+    <h1 class="headline">The tech department for your <span class="token">small business.</span></h1>
+    <p class="site">ericreilly.com</p>
+  </div>
+  <img src="../../public/eric-reilly.jpg" alt="" />
+  <script>if (location.search === '?plain') document.body.className = 'plain';</script>
+</body>
+</html>

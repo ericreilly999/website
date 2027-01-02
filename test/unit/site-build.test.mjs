@@ -22,7 +22,7 @@ test('npm run build copies every page, the Search Console file and the fonts', (
     fs.cpSync(path.join(ROOT, 'public'), path.join(tmp, 'public'), { recursive: true });
     execSync('npm run build', { cwd: tmp, stdio: 'pipe' });
     const built = (f) => fs.readFileSync(path.join(tmp, 'build', f));
-    for (const f of [...htmlFiles('public'), 'eric-reilly.jpg', ...fs.readdirSync(path.join(ROOT, 'public/fonts')).map((n) => `fonts/${n}`)]) {
+    for (const f of [...htmlFiles('public'), 'eric-reilly.jpg', 'link-preview.jpg', ...fs.readdirSync(path.join(ROOT, 'public/fonts')).map((n) => `fonts/${n}`)]) {
       assert.deepEqual(built(f), fs.readFileSync(path.join(ROOT, 'public', f)), f);
     }
     assert.equal(built('google5125689d7ed988c4.html').toString().trim(), 'google-site-verification: google5125689d7ed988c4.html');

@@ -258,3 +258,9 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Deploy Staging no longer needs the `PROMPTED_*` settings, so they can be deleted from both GitHub environments after this merges, not before.
 - [auto] `terraform/modules/contact_form` drops the message-only format that only Prompted sent. That module is not the live contact API, which stays as it is.
 - [auto] Running Deploy Staging on a commit from before this change will fail its browser tests once the site is gone. Rolling production back to an older tag still works: the workflow on `main` deploys only the main site, and the older tags already have their green staging runs.
+
+## 2027-01-02: Link previews for shared pages
+- [auto] Each page's preview uses its existing title and description, so there is no new wording. A unit test fails if they drift apart.
+- [auto] One picture serves every page. It repeats the home page headline (version A of the hero test), which is also the home page title.
+- [auto] Two pictures were made: with the owner's photo, and headline only. The one with the photo is in use until the owner picks. Swapping is one file copy (`docs/link-preview/README.md`).
+- [auto] The 404 page gets no preview tags.
