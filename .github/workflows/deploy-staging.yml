@@ -88,6 +88,11 @@ jobs:
       - name: Build website
         run: npm run build
 
+      # Served as /version.txt and read back by readBacks.servedCommit in
+      # .project/checks.json. HEAD, not GITHUB_SHA: the ref input can be another commit.
+      - name: Record the deployed commit
+        run: git rev-parse HEAD > build/version.txt
+
       - name: Upload assets to S3 (staging)
         env:
           S3_BUCKET: ${{ vars.S3_BUCKET }}

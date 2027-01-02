@@ -4,6 +4,16 @@ Deployments are recorded in reverse-chronological order.
 
 ---
 
+## 2027-01-01 - `ac4998e` - Staging only
+
+**Deployed by:** GitHub Actions `Deploy Staging` run [53214361777](https://github.com/ericreilly999/website/actions/runs/53214361777) (dispatch, 23:11:02Z to 23:14:15Z). Test, Deploy Staging and E2E Tests (Staging) all succeeded. First run without the Prompted job.
+**Commit:** ac4998e670994feb2c95824f4f3cd11f31e35ec2
+**Tests:** 32 unit tests passed. E2E: 374 passed, 0 failed, 2 skipped (the live form submission, and the unknown-path 404 check, which waits for the CloudFront change in B-REL-02).
+**Contents:** PR 123 (Prompted site removed from the repository), PR 112 (shared definitions) and release records, on top of v0.4.2. No file in `public/` differs from v0.4.2.
+**Status:** On staging. Production stays on v0.4.2. Recorded 2027-01-02.
+
+---
+
 ## 2027-01-01 - v0.4.2 - Production
 
 **Deployed by:** GitHub Actions `Deploy Production` run [53192529476](https://github.com/ericreilly999/website/actions/runs/53192529476) (dispatch, tag `v0.4.2`, 20:06:51Z). Verify Release Tag, Deploy Production, Deploy Prompted Production and Production Smoke all succeeded; the last one ended 20:07:59Z.

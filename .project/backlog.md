@@ -59,7 +59,7 @@
 
 - **ID**: B-Q43-04
 - **Type**: Tech debt
-- **Status**: Backlog (honeypot field on both pages done: PR 44, live in v0.2.0; no record that the live API filters on it, see B-REL-01 (f); the API custom domain, WS-10 option A, is not built)
+- **Status**: Backlog (honeypot field on both pages done: PR 44, live in v0.2.0; no record that the live API filters on it, see B-REL-01 (f); the API custom domain, WS-10 option A, is not built. Only `/contact` is left to move: the Prompted page is gone from the repository, PR 123)
 - **Estimate**: S
 - **Milestone**: M7
 - **Created**: 2026-10-24 by DevOps
@@ -186,7 +186,7 @@
 
 - **ID**: B-030-03
 - **Type**: Feature
-- **Status**: Done (v0.3.0 live 2026-12-04, PRs 65 and 67, consent banner on). Two owner checks have no recorded result: GA4 enhanced measurement off, and no Google request before Accept on the live site
+- **Status**: Done (v0.3.0 live 2026-12-04, PRs 65 and 67, consent banner on). No Google request before a choice: checked live after v0.4.0, v0.4.1 and v0.4.2, 2027-01-01. One owner check has no recorded result: GA4 enhanced measurement off
 - **Estimate**: S
 - **Created**: 2026-11-27 by PM
 - **Source**: owner queue Q-118 (3): "We will also want this site to plug into google analytics as part of this next iteration."
@@ -229,7 +229,7 @@
 
 - **ID**: B-QA-01
 - **Type**: Test
-- **Status**: Done (PR 95, 2026-12-23: all seven tests are hostname-aware; checked locally under the production hostname, not yet run against production)
+- **Status**: Done (PR 95, 2026-12-23: all seven tests are hostname-aware. Run against https://ericreilly.com on 2027-01-02, on v0.4.2: all seven pass)
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: `test-signoff.md` 2026-12-09 row (T-08 production run: 109 of 116 regression tests passed; the 7 failures were judged test errors, not site defects)
@@ -239,7 +239,7 @@
 
 - **ID**: B-UI-01
 - **Type**: Fix
-- **Status**: Done (PR 105, merge `76de287`; on staging 2026-12-23, run 51428683472). Not on production yet
+- **Status**: Done (PR 105, merge `76de287`; on staging 2026-12-23, run 51428683472; live in v0.4.0, 2027-01-01, canonical tags and footer on `/projects` and `/contact` seen live 2027-01-02)
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: page check after Deploy Staging run 51251119340
@@ -249,7 +249,7 @@
 
 - **ID**: B-CI-01
 - **Type**: Tech debt
-- **Status**: Done (PR 101, merge `995a543`; Deploy Staging run 51428683472 was green with no annotations, 2026-12-23). The production deploy has run with the new pins (run 53002316972, 2027-01-01); the Terraform workflows have not yet
+- **Status**: Done (PR 101, merge `995a543`; Deploy Staging run 51428683472 was green with no annotations, 2026-12-23). The production deploy has run with the new pins (run 53002316972, 2027-01-01); the Terraform workflows have never run, as of 2027-01-02
 - **Estimate**: XS
 - **Created**: 2026-12-23 by PM
 - **Source**: warnings in Deploy Staging run 51251119340
@@ -263,7 +263,7 @@
 
 - **ID**: B-Q43-10
 - **Type**: Infra
-- **Status**: In progress (2026-11-09: terraform/ copied to website-infra branch claude/website-20261109-1325; removal from public repo, pipeline wiring, runbook update, relay answer pending; repo has no default branch yet)
+- **Status**: In progress (2026-11-09: terraform/ copied to website-infra branch claude/website-20261109-1325; removal from public repo, pipeline wiring, runbook update, relay answer pending. Checked 2027-01-02: still no `main`, its only default is that same work branch, and nothing was pushed since 2026-11-09)
 - **Estimate**: M
 - **Milestone**: M7
 - **Created**: 2026-11-06 by PM
@@ -279,7 +279,7 @@
 
 - **ID**: B-A11Y-02
 - **Type**: Fix
-- **Status**: Done (PR 81, merge `38cf927`; the axe spec passed on /contact in Deploy Staging run 51251119340, 2026-12-23, both themes and both widths). Not on production yet
+- **Status**: Done (PR 81, merge `38cf927`; the axe spec passed on /contact in Deploy Staging run 51251119340, 2026-12-23, both themes and both widths; live in v0.4.0, 2027-01-01)
 - **Estimate**: XS
 - **Created**: 2026-12-07 by PM
 - **Source**: PR 71 axe spec (documented `target-size` exclusion on /contact)

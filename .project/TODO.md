@@ -149,7 +149,7 @@
 ## Backlog (unscoped)
 
 - [ ] Enforce branch protection on `main` (require PR review before merge)
-  - Partly done, checked on GitHub 2026-12-23: `main` requires a pull request, a green `PR Checks` run and an up-to-date branch, and blocks force-pushes and deletion. It does not require a review (0 required approvals, set on purpose for a one-person repository), and admins can bypass the rules. The row stays open for the review part; the owner can close it as not wanted.
+  - Partly done, checked on GitHub 2026-12-23: `main` requires a pull request, a green `PR Checks` run and an up-to-date branch, and blocks force-pushes and deletion. It does not require a review (0 required approvals, set on purpose for a one-person repository), and admins can bypass the rules. The row stays open for the review part; the owner can close it as not wanted. Same settings on 2027-01-02. Waits on the owner; recommendation: close it, because nobody else can approve on a one-person repository.
 - [ ] **BL-01** [M6] Forward eric@ericreilly.com and contact@ericreilly.com to the owner's Gmail (address kept out of repo; stored as a protected AWS parameter). Facts 2026-10-07: zone is in Route 53, no MX today, DMARC p=none. Constraint: apex MX must not break gencast.ericreilly.com SES MAIL FROM/DKIM. WS-4 is answered (`.project/decisions.md`, 2026-12-10 entry: option A, owner-applied interim root). Code merged in PR 74; see T-05 for what is not recorded.
 - [x] Remove or archive `recovered-build/` directory — source now lives in `src/`
 
@@ -164,7 +164,7 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 | [x] | T-03 | QA | [M5] Verify `https://picks.ericreilly.com` resolves via external resolvers and serves over valid TLS | T-02 | XS | Done 2026-12-22, PASS; test-signoff.md 2026-12-22 row |
 | [x] | T-04 | DEVOPS | [M6] Read-only check of the ericreilly.com zone (existing MX/TXT/DKIM, gencast.ericreilly.com MAIL FROM records) and which AWS account owns SES inbound | WS-4 | XS | findings 2026-12-09: zone in the management account, no pipeline path; interim root PR 74 |
 | [ ] | T-05 | DEVOPS | [M6] SES inbound rule + private S3 (7-day expiry) + forwarder Lambda + apex MX/SPF, via pipeline, plan-first | T-04 | M | Reuse GenCast GC-114 pattern. Code merged 2026-12-10 (PR 74, `fdd8185`); owner-applied under WS-4 option A, not by pipeline. Record gap: the SES inbound MX was seen in public DNS on 2026-12-22, but who applied it and when is not recorded, and the committed `terraform.tfvars` still holds the pre-apply values. Open until the apply is recorded |
-| [ ] | T-06 | QA | [M6] Test mail to eric@ and contact@ arrives in owner's Gmail; gencast.ericreilly.com sending still passes | T-05 | XS | No test mail recorded as of 2026-12-23 |
+| [ ] | T-06 | QA | [M6] Test mail to eric@ and contact@ arrives in owner's Gmail; gencast.ericreilly.com sending still passes | T-05 | XS | No test mail recorded as of 2027-01-02. Waits on the owner |
 
 ### WS-19: LLC name in the main-site footer (owner decision WS-19, queue Q-128; spec: `spec/footer-llc.md`, amends `spec/website-0.3.0.md` WS3-AC-37)
 
@@ -179,7 +179,7 @@ Tags tasks to `.project/milestones.md` M5 (OA-17 cross-project DNS handoff for `
 |---|---|---|---|---|---|---|
 | [x] | T-09 | DEV | `/services` page, nav link on every page, link under the home page cards, tests | - | S | Done: PR 96, merge `8aa8937`; on staging 2026-12-23 (run 51251119340) |
 | [x] | T-10 | OWNER | Look at `/services` on staging before any production release | T-09 | XS | Closed 2026-12-28: `/services` is removed, replaced by SB-PM-01. The production hold stands. |
-| [x] | T-11 | DEV | "get started" button at the top of `/services`, opening `/contact` (owner, 2026-12-23) | T-09 | XS | Ships with the next staging deploy after merge |
+| [x] | T-11 | DEV | "get started" button at the top of `/services`, opening `/contact` (owner, 2026-12-23) | T-09 | XS | On staging 2026-12-23 (PR 105, run 51428683472); went with `/services` when SB-DEV-01 removed the page |
 
 ## Q-24 — Projects page refresh (queued by owner 2026-10-17; worked first)
 
@@ -286,5 +286,5 @@ TDD order: QA-301..305 write RED tests from the spec before any DEV task. Branch
 - [x] **SB-QA-01** (QA, S): Deploy Staging green on the commit with SB-DEV-02, and verifier PASS for the release. Depends On: SB-DEV-02. `ae6b1f8`, run 52995976076, `.project/verification/113.md`
 - [x] **SB-DEV-03** (FRONTEND-DEV, XS): new audience line in "What we handle" (owner, 2027-01-01), then staging and production as v0.4.1. AC: SB-AC-02. `2434272`, run 53186652834, live 2027-01-01
 - [x] **SB-DEV-04** (FRONTEND-DEV, S): Fractional leadership card, monthly fee line and contact form option (owner, 2027-01-01), then staging and production. AC: SB-AC-02, SB-AC-03. v0.4.2, run 53192529476, live 2027-01-01
-- [ ] **SB-OPS-02** (DEVOPS, XS): add `readBacks.servedCommit.staging` to `.project/checks.json` (asked for by the verifier, `113.md`)
+- [ ] **SB-OPS-02** (DEVOPS, XS): add `readBacks.servedCommit.staging` to `.project/checks.json` (asked for by the verifier, `113.md`). Added 2027-01-02, with the `/version.txt` file it reads, which Deploy Staging now writes. Closes when the command prints the deployed commit after the next Deploy Staging run; until then it fails, because staging has no such file yet
 - [x] **SB-OPS-01** (DEVOPS, S): tag and Deploy Production, then check the live site. Depends On: SB-QA-01. v0.4.0, run 53002316972, live 2027-01-01

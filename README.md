@@ -100,7 +100,7 @@ gh workflow run deploy-prod.yml -f tag=v1.0.0 -f signoff=<verifier PR or record 
 Workflows in `.github/workflows/`:
 
 - `pr-checks.yml`: the required `PR Checks` job (`npm ci` + `npm test`), no AWS credentials.
-- `deploy-staging.yml`: test, deploy the site, then Playwright E2E against `vars.SITE_URL`.
+- `deploy-staging.yml`: test, deploy the site, then Playwright E2E against `vars.SITE_URL`. The deploy also writes the commit it came from to `/version.txt` (staging only), so a check can confirm what staging serves.
 - `deploy-prod.yml`: `verify` (semver tag, commit on `main`, a green `Deploy Staging` run on that commit), then deploy the site, then a smoke check. The `production` GitHub environment must have a required reviewer; that setting is the approval gate.
 
 Every deploy job has `timeout-minutes`, job-level `permissions` (`id-token: write` only on jobs that assume a role) and a per-site `concurrency` group with `cancel-in-progress: false`, so an in-flight `s3 sync --delete` is never cancelled. Rollback is a re-dispatch of the previous good tag; the new buckets are versioned.
