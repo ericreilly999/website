@@ -3,7 +3,7 @@
 // Also the markup every page repeats: canonical link and footer (B-UI-01).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -76,6 +76,33 @@ test('the Prompted site is gone: no folder, deploy job, setting or Terraform for
     fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map((f) => path.join(dir, f)).filter((f) => /\.(yml|tf|tfvars|mjs|example)$/.test(f)));
   assert.ok(files.length >= 20, `found ${files.length} files`);
   for (const f of files) assert.doesNotMatch(read(f), /prompted/i, f);
+});
+
+test('Deploy Staging serves the deployed commit, and .project/checks.json reads it back (SB-OPS-02)', () => {
+  const steps = parse(read('.github/workflows/deploy-staging.yml')).jobs['deploy-site'].steps;
+  const at = (name) => steps.findIndex((s) => s.name === name);
+  const stamp = at('Record the deployed commit');
+  assert.ok(at('Build website') >= 0 && at('Build website') < stamp, 'after the build');
+  assert.ok(stamp < at('Upload assets to S3 (staging)'), 'before the upload');
+
+  const command = JSON.parse(read('.project/checks.json')).readBacks.servedCommit.staging;
+  const url = 'https://staging.ericreilly.com/version.txt';
+  assert.ok(command.includes(url), command);
+
+  // Run both for real: the step in a scratch repository, then the command on the file it
+  // wrote, and on the home page, which is what an address with no file returns today.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'served-commit-'));
+  try {
+    const sh = (cmd) => execFileSync('bash', ['-eo', 'pipefail', '-c', cmd], { cwd: tmp, encoding: 'utf8' });
+    const readBack = (file) => sh(command.replace(url, `file://${path.join(tmp, file)}`));
+    sh('git init -q . && git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m t && mkdir build');
+    sh(steps[stamp].run);
+    assert.equal(readBack('build/version.txt'), sh('git rev-parse HEAD'));
+    fs.copyFileSync(path.join(ROOT, 'public/index.html'), path.join(tmp, 'build/home.html'));
+    assert.throws(() => readBack('build/home.html'), 'a page is not a commit');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test('the jobs after the main-site deploy still wait for it', () => {
