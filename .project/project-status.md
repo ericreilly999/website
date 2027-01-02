@@ -78,7 +78,7 @@ Eric asked (~11:30 ET) whether the ops & maintenance backlog was running — it 
 
 - Run a test mail to both addresses and record the mail forwarder's apply (T-05, T-06).
 - Retiring prompted.ericreilly.com (owner, 2027-01-01): the repository part is done; removing it from AWS and DNS waits for the owner's yes to the exact list (CS-OPS-01).
-- With the owner's go-ahead: the CloudFront change that makes unknown addresses return a real 404 (B-REL-02).
+- With the owner's go-ahead: the CloudFront change that makes unknown addresses return a real 404 (B-REL-02). The steps and the undo are ready in `docs/runbooks/not-found-page.md`.
 - Small follow-ups in `backlog.md`: what is left of B-REL-01 and B-REL-02. B-QA-01 (PR 95), B-CI-01 (Node 24 actions, PR 101) and B-UI-01 (canonical tags, footer wording, PR 105) are done.
 - Owner items with no recorded result: GA4 enhanced measurement off, the Instagram and TikTok addresses for /links, and the Analytics property settings (DEV-305).
 - The prod SES mail identities for the contact form (WS-11) will probably need verifying again: the decision was reported as done, but no identities in the `website-prod` account are on record.

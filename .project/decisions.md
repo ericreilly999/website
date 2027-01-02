@@ -258,3 +258,9 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Deploy Staging no longer needs the `PROMPTED_*` settings, so they can be deleted from both GitHub environments after this merges, not before.
 - [auto] `terraform/modules/contact_form` drops the message-only format that only Prompted sent. That module is not the live contact API, which stays as it is.
 - [auto] Running Deploy Staging on a commit from before this change will fail its browser tests once the site is gone. Rolling production back to an older tag still works: the workflow on `main` deploys only the main site, and the older tags already have their green staging runs.
+
+## 2027-01-02: B-REL-02 (a) is applied with a targeted plan and a check script
+- [auto] The cause is the live CloudFront setting, not the code: PR 94 corrected `modules/static_site` and it was never applied. So this change adds the apply and undo steps (`docs/runbooks/not-found-page.md`), not new site code. Nothing was applied.
+- [auto] Terraform with `-target`, not a console or CLI edit, so the state and the code agree afterwards. The targets keep staging and production apart, and keep the other projects' DNS records in that root out of the plan.
+- [auto] `terraform/legacy/check-404-plan.mjs` refuses any saved plan that is not exactly the two expected updates. It is a one-purpose script: delete it with the root (B-Q43-06).
+- [auto] Addresses with a slash on the end, such as `/about/`, show the home page today and will show the not-found page. The site links to none. Redirecting them would need a CloudFront function, which is not part of this change.
