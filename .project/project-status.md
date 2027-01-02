@@ -1,15 +1,16 @@
 ---
 # Project Status
 
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 **Current stage:** Live / maintenance. Production is v0.4.2 (`73130b5`). Milestones M1-M5 are done, M6 (mail forwarding) and M7 (own AWS accounts) are open (`.project/milestones.md`). M5 `picks.ericreilly.com` DNS handoff is done: the alias is live (PR #23) and the live sign-off (T-03, AC-18) passed on 2026-12-22.
 **Route-to-live:** `main` → staging → prod, both started by hand (`Deploy Staging`, then `Deploy Production` with a semver tag, a verifier sign-off and the owner's review). Nothing deploys on a merge.
 **Linear project:** [website](https://linear.app/drinkupapp/project/website-b1cbb4812a78) (team Claude's Projects)
 
-## Where Things Stand (2027-01-01)
+## Where Things Stand (2027-01-02)
 
 - **Production:** v0.4.2 (`73130b5`), released 2027-01-01 (run [53192529476](https://github.com/ericreilly999/website/actions/runs/53192529476)) and checked live the same day. It adds Fractional leadership (PR 120) and removes Prompted and the fleet tooling from the main site (PR 117).
-- **Staging:** `73130b5`, deployed 2027-01-01 (run 53190919136, green), the same commit as production. New in v0.4.0, also 2027-01-01: one offer for small businesses on the home page, Loopworks on `/projects`, four case studies, the design clean-up, a 404 page, self-hosted fonts, the Search Console file, larger tap targets on the contact page, and new analytics banner wording (PRs 81, 94 to 97, 105, 106, 111 and 113).
+- **Staging:** `ac4998e`, deployed 2027-01-01 (run 53214361777, green). The main site's pages are the same as in production; the commits after v0.4.2 remove the Prompted site from the repository and update shared definitions and records.
+- **New in v0.4.0**, also 2027-01-01: one offer for small businesses on the home page, Loopworks on `/projects`, four case studies, the design clean-up, a 404 page, self-hosted fonts, the Search Console file, larger tap targets on the contact page, and new analytics banner wording (PRs 81, 94 to 97, 105, 106, 111 and 113).
 - **Releases since the entries below:** v0.2.0 and v0.2.1 (2026-11-27), v0.3.0 (2026-12-04), v0.3.1 (2026-12-09), v0.4.0, v0.4.1 and v0.4.2 (2027-01-01). Details in `deployment-log.md`.
 
 The "What We Just Completed" sections below are dated history and stay as written.
@@ -72,14 +73,16 @@ Eric asked (~11:30 ET) whether the ops & maintenance backlog was running — it 
 ## What's In Progress
 
 - **M6, mail forwarding for eric@ and contact@:** the code is merged (PR 74) and the MX was seen in public DNS on 2026-12-22. Who applied it and when is not recorded, and no test mail is recorded, so T-05 and T-06 stay open.
-- **M7, own AWS accounts (Q-43):** the Terraform and workflows are written; no apply is recorded. Blocked on platform account ids and on `website-infra` having a default branch (last checked 2026-11-23).
+- **M7, own AWS accounts (Q-43):** the Terraform and workflows are written; no apply is recorded. Blocked on platform account ids (none recorded here) and on `website-infra` having a `main` branch (still none, checked 2027-01-02).
 
 ## What's Coming Next
 
 - Run a test mail to both addresses and record the mail forwarder's apply (T-05, T-06).
-- Retiring prompted.ericreilly.com (owner, 2027-01-01): the repository part is done; removing it from AWS and DNS waits for the owner's yes to the exact list (CS-OPS-01).
+- Retiring prompted.ericreilly.com (owner, 2027-01-01): the repository part is done (PR 123) and its staging run is green; removing it from AWS and DNS is still open and tracked as CS-OPS-01. Nothing is deleted without the owner's yes to the exact list.
 - With the owner's go-ahead: the CloudFront change that makes unknown addresses return a real 404 (B-REL-02).
-- Small follow-ups in `backlog.md`: what is left of B-REL-01 and B-REL-02. B-QA-01 (PR 95), B-CI-01 (Node 24 actions, PR 101) and B-UI-01 (canonical tags, footer wording, PR 105) are done.
+- Small follow-ups in `backlog.md`: what is left of B-REL-01 and B-REL-02. B-QA-01, B-CI-01, B-UI-01 and B-A11Y-02 are done and in production.
+- The staging served-commit check (SB-OPS-02) is in the code; it closes after the next Deploy Staging run.
+- PR 79, the only old pull request still open: recommended for closing, see the newest entry in `workflow-state.md`.
 - Owner items with no recorded result: GA4 enhanced measurement off, the Instagram and TikTok addresses for /links, and the Analytics property settings (DEV-305).
 - The prod SES mail identities for the contact form (WS-11) will probably need verifying again: the decision was reported as done, but no identities in the `website-prod` account are on record.
 - Non-blocking follow-up from CLD-13: `contact.html` hardcodes the same production API endpoint in every environment, forcing 3 live-E2E tests in the theme-toggle spec to mock a network abort rather than exercise a real staging endpoint (pre-existing constraint, not new risk — see `lessons-learned.md` 2026-09-20). Provision a staging-only contact endpoint, or formally document the deviation in `test-signoff.md`'s conventions.
@@ -97,5 +100,5 @@ Eric asked (~11:30 ET) whether the ops & maintenance backlog was running — it 
 
 ## Blockers
 
-- M7 waits on platform (account ids) and on a default branch in `website-infra`.
+- M7 waits on platform (account ids) and on a `main` branch in `website-infra`.
 - Nothing blocks the live site.

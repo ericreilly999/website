@@ -258,3 +258,8 @@ Owner instruction (relayed by coordinator, chat): "don't deploy anything to prod
 - [auto] Deploy Staging no longer needs the `PROMPTED_*` settings, so they can be deleted from both GitHub environments after this merges, not before.
 - [auto] `terraform/modules/contact_form` drops the message-only format that only Prompted sent. That module is not the live contact API, which stays as it is.
 - [auto] Running Deploy Staging on a commit from before this change will fail its browser tests once the site is gone. Rolling production back to an older tag still works: the workflow on `main` deploys only the main site, and the older tags already have their green staging runs.
+
+## 2027-01-02: Staging says which commit it serves (SB-OPS-02)
+- [auto] The row asked only for a command in `.project/checks.json`, but staging had nothing for a command to read. Deploy Staging now writes the commit to `/version.txt`. The commit is already public, so the file reveals nothing new.
+- [auto] The command accepts only a full commit id, because an unknown address still returns the home page with status 200 (B-REL-02).
+- [auto] Staging only, as the verifier asked. Production gets no such file.

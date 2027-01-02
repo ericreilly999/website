@@ -7,7 +7,7 @@
 Nothing deploys on a push or a merge. `Deploy Staging` is started by hand, deploys `main` to `staging.ericreilly.com`, and runs the Playwright E2E gate. `Deploy Production` is started by hand with a semver tag and a verifier sign-off, and waits for the owner's review of the `production` environment. Older entries below describe the earlier automatic staging deploy.
 
 ## Current Stage
-**Live / Ongoing Maintenance. Production is v0.4.2 (`73130b5`), released 2027-01-01. Staging is the same commit.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
+**Live / Ongoing Maintenance. Production is v0.4.2 (`73130b5`), released 2027-01-01. Staging is `ac4998e` (run 53214361777), with the same site pages.** Open milestones: M6 (mail forwarding) and M7 (own AWS accounts). The newest dated entry is at the end of this file; everything between here and there is history.
 
 ## CLD-13 — Production Promotion (2026-09-21)
 
@@ -413,3 +413,13 @@ CLD-13 and CLD-14 both fully shipped/closed — no further action queued for eit
 ### RESUME (latest - in a pull request, nothing live has changed)
 - Done: the Prompted site's files, deploy jobs, tests and unapplied Terraform are gone (CS-DEV-04). prompted.ericreilly.com is still live.
 - Next: merge, then one Deploy Staging run to prove the workflow without the Prompted job. Then the owner's yes to the removal list, and CS-OPS-01 from the Mac. With the owner's go-ahead, the CloudFront 404 change (B-REL-02). SB-OPS-02 is open.
+
+## Session - 2027-01-02 (cloud thread, backlog records checked)
+### RESUME (latest - records checked against GitHub and the live site)
+- PR 123 is merged (`ac4998e`) and its Deploy Staging run 53214361777 is green. This replaces the "in a pull request" entry above. The run was missing from `deployment-log.md` and is added. The 2026-12-26 and 2026-12-31 staging runs were already there.
+- B-QA-01, B-CI-01, B-UI-01 and B-A11Y-02 are really done: each is in production, and the seven B-QA-01 tests now pass against production.
+- SB-OPS-02: the command is in `.project/checks.json` and Deploy Staging writes the `/version.txt` it reads. Close it once the command prints the commit after the next Deploy Staging run.
+- PR 81 merged on 2026-12-14 and is live. PR 79 (draft, pipeline access for the mail forwarder) is the only older pull request still open. Recommendation: close it without merging. Its purpose, letting the pipeline apply the forwarder in the management account, was replaced by WS-4 option A (the owner's operator applies it, 2026-12-10); the workflow changes it needs were never made; and M7 is meant to move mail out of that account. Before closing, check in AWS whether its two roles exist: the description says nothing was applied, but the last commit's message says it was, on 2026-12-09. If they exist, removing them needs the owner's yes.
+- Still open, waiting on the owner: T-05 and T-06 (record the forwarder's apply, send a test mail), DEV-305 (Instagram and TikTok addresses, Analytics settings), the branch protection row, B-REL-02, PR 79.
+- Still open, waiting on Platform: B-Q43-01 to 06, B-Q43-10, and B-REL-01 (f), on the reading that the live contact API gets its fix when the contact backend moves to the new accounts (M7).
+- Still open, waiting on nothing: B-REL-01 (c) (a line on which old tags can be redeployed), B-Q43-07 and B-Q43-09 (both for later). CS-OPS-01 is separate work; its condition stands: nothing is deleted without the owner's yes to the exact list.

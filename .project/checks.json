@@ -1,0 +1,7 @@
+{
+  "readBacks": {
+    "servedCommit": {
+      "staging": "curl -fsS https://staging.ericreilly.com/version.txt | grep -xE '[0-9a-f]{40}'"
+    }
+  }
+}
