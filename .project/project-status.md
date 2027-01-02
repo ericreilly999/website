@@ -78,7 +78,7 @@ Eric asked (~11:30 ET) whether the ops & maintenance backlog was running — it 
 ## What's Coming Next
 
 - Run a test mail to both addresses and record the mail forwarder's apply (T-05, T-06).
-- Retiring prompted.ericreilly.com (owner, 2027-01-01): the repository part is done (PR 123) and its staging run is green; removing it from AWS and DNS is still open and handled on its own (CS-OPS-01).
+- Retiring prompted.ericreilly.com (owner, 2027-01-01): the repository part is done (PR 123) and its staging run is green; removing it from AWS and DNS is still open and tracked as CS-OPS-01. Nothing is deleted without the owner's yes to the exact list.
 - With the owner's go-ahead: the CloudFront change that makes unknown addresses return a real 404 (B-REL-02).
 - Small follow-ups in `backlog.md`: what is left of B-REL-01 and B-REL-02. B-QA-01, B-CI-01, B-UI-01 and B-A11Y-02 are done and in production.
 - The staging served-commit check (SB-OPS-02) is in the code; it closes after the next Deploy Staging run.
